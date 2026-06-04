@@ -1,0 +1,268 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Enums ────────────────────────────────────────────────────────────────────
+
+enum Role {
+  ADMIN
+  MANAGER
+  EMPLOYEE
+}
+
+enum UserStatus {
+  AVAILABLE
+  BUSY
+  MEETING
+  REMOTE
+  OFFLINE
+}
+
+enum ChannelType {
+  DM
+  GROUP
+  ANNOUNCEMENT
+}
+
+enum ProjectStatus {
+  ACTIVE
+  ON_HOLD
+  COMPLETED
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  DONE
+}
+
+enum EventType {
+  MEETING
+  DEADLINE
+  COMPANY_EVENT
+}
+
+enum CallStatus {
+  COMPLETED
+  MISSED
+  DECLINED
+  FAILED
+}
+
+// ─── Models ───────────────────────────────────────────────────────────────────
+
+model User {
+  id         Int        @id @default(autoincrement())
+  name       String
+  email      String     @unique
+  password   String
+  role       Role
+  department String?
+  bio        String?
+  avatar     String?
+  status     UserStatus @default(OFFLINE)
+  isActive   Boolean    @default(true)
+  lastLogin  DateTime?
+  deletedAt  DateTime?
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+
+  // Notification preferences (persisted for settings page)
+  prefTaskAssigned  Boolean @default(true)
+  prefMeetingInvite Boolean @default(true)
+  prefAnnouncement  Boolean @default(true)
+  prefChatMention   Boolean @default(true)
+  prefCallMissed    Boolean @default(true)
+
+  // Relations
+  createdChannels    Channel[]
+  channels           ChannelMember[]
+  sentMessages       Message[]
+  messageReads       MessageRead[]
+  assignedTasks      Task[]            @relation("AssignedTasks")
+  projectMemberships ProjectMember[]
+  eventParticipants  EventParticipant[]
+  createdEvents      CalendarEvent[]   @relation("CreatedEvents")
+  createdProjects    Project[]         @relation("CreatedProjects")
+  initiatedCalls     CallLog[]         @relation("InitiatedCalls")
+  receivedCalls      CallLog[]         @relation("ReceivedCalls")
+  taskComments       TaskComment[]
+}
+
+model Channel {
+  id        Int         @id @default(autoincrement())
+  name      String?     // Optional: null or auto-generated for DM channels
+  type      ChannelType
+  createdBy Int
+  deletedAt DateTime?
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  creator  User            @relation(fields: [createdBy], references: [id])
+  members  ChannelMember[]
+  messages Message[]
+}
+
+model ChannelMember {
+  id         Int      @id @default(autoincrement())
+  channelId  Int
+  userId     Int
+  joinedAt   DateTime @default(now())
+  lastReadAt DateTime @default(now()) // Used to calculate unread message counts
+
+  channel Channel @relation(fields: [channelId], references: [id])
+  user    User    @relation(fields: [userId], references: [id])
+
+  @@unique([channelId, userId])
+}
+
+model Message {
+  id        Int       @id @default(autoincrement())
+  content   String
+  channelId Int
+  senderId  Int
+  isPinned  Boolean   @default(false)
+  deletedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  channel     Channel       @relation(fields: [channelId], references: [id])
+  sender      User          @relation(fields: [senderId], references: [id])
+  attachments Attachment[]
+  reads       MessageRead[]
+}
+
+model MessageRead {
+  id        Int      @id @default(autoincrement())
+  messageId Int
+  userId    Int
+  readAt    DateTime @default(now())
+
+  message Message @relation(fields: [messageId], references: [id])
+  user    User    @relation(fields: [userId], references: [id])
+
+  @@unique([messageId, userId])
+}
+
+model Attachment {
+  id        Int      @id @default(autoincrement())
+  messageId Int
+  fileUrl   String
+  fileName  String
+  fileSize  Int      /// Size in bytes
+  fileType  String
+  createdAt DateTime @default(now())
+
+  message Message @relation(fields: [messageId], references: [id])
+}
+
+model Project {
+  id          Int           @id @default(autoincrement())
+  name        String
+  description String?
+  status      ProjectStatus @default(ACTIVE)
+  createdBy   Int
+  deletedAt   DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  creator User            @relation("CreatedProjects", fields: [createdBy], references: [id])
+  members ProjectMember[]
+  tasks   Task[]
+}
+
+model ProjectMember {
+  id        Int      @id @default(autoincrement())
+  projectId Int
+  userId    Int
+  joinedAt  DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id])
+  user    User    @relation(fields: [userId], references: [id])
+
+  @@unique([projectId, userId])
+}
+
+model Task {
+  id          Int        @id @default(autoincrement())
+  title       String
+  description String?
+  projectId   Int
+  assigneeId  Int?
+  deadline    DateTime?
+  priority    Priority   @default(MEDIUM)
+  status      TaskStatus @default(TODO)
+  position    Float      @default(0) // Float allows inserting between positions without renumbering
+  deletedAt   DateTime?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  project       Project        @relation(fields: [projectId], references: [id])
+  assignee      User?          @relation("AssignedTasks", fields: [assigneeId], references: [id])
+  comments      TaskComment[]
+  calendarEvent CalendarEvent?
+}
+
+model TaskComment {
+  id        Int      @id @default(autoincrement())
+  taskId    Int
+  userId    Int
+  content   String
+  createdAt DateTime @default(now())
+
+  task Task @relation(fields: [taskId], references: [id])
+  user User @relation(fields: [userId], references: [id])
+}
+
+model CalendarEvent {
+  id        Int       @id @default(autoincrement())
+  title     String
+  type      EventType
+  startTime DateTime
+  endTime   DateTime?
+  createdBy Int
+  taskId    Int?      @unique // One-to-one with Task for auto-synced deadlines
+  deletedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  creator      User               @relation("CreatedEvents", fields: [createdBy], references: [id])
+  task         Task?              @relation(fields: [taskId], references: [id])
+  participants EventParticipant[]
+}
+
+model EventParticipant {
+  id      Int @id @default(autoincrement())
+  eventId Int
+  userId  Int
+
+  event CalendarEvent @relation(fields: [eventId], references: [id])
+  user  User          @relation(fields: [userId], references: [id])
+
+  @@unique([eventId, userId])
+}
+
+model CallLog {
+  id          Int        @id @default(autoincrement())
+  initiatorId Int
+  receiverId  Int
+  startedAt   DateTime?
+  endedAt     DateTime?
+  duration    Int?       /// Duration in seconds
+  status      CallStatus
+  createdAt   DateTime   @default(now())
+
+  initiator User @relation("InitiatedCalls", fields: [initiatorId], references: [id])
+  receiver  User @relation("ReceivedCalls", fields: [receiverId], references: [id])
+}

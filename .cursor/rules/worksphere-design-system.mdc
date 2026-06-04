@@ -1,0 +1,32 @@
+---
+description: WorkSphere UI/UX Ledger v3.1 design tokens and Tailwind usage
+globs: frontend/**
+alwaysApply: false
+---
+
+# Design System (UI/UX Ledger v3.1)
+
+## Colors — use Tailwind token classes, never hardcode hex in components
+
+| Token | Hex | Usage |
+|-------|-----|-------|
+| Warm Canvas | `#FAFAF9` | `bg-warm-canvas` — page background |
+| Surface | `#F5F5F4` | sidebars, inputs |
+| Card Base | `#FFFFFF` | cards, modals |
+| Ink Primary | `#1C1917` | `text-ink-primary` — main text |
+| Ink Muted | `#78716C` | secondary text |
+| Accent Warm | `#B4532C` | `bg-accent-warm` — primary actions |
+| Accent Hover | `#9A4222` | hover states |
+
+**Status:** Available `#10B981` · Busy `#F59E0B` · Meeting `#EF4444` · Remote `#3B82F6` · Offline `#9CA3AF`
+
+## Typography
+
+- Display: **Plus Jakarta Sans**
+- Body: **Inter**
+
+## Styling
+
+- Tailwind only — no inline `style={}` except truly dynamic values (e.g. progress bar width).
+- Follow custom config in `tailwind.config.js`.
+- Prefer token classes: `bg-warm-canvas`, `text-ink-primary`, `bg-accent-warm`, etc.

@@ -1,0 +1,35 @@
+---
+description: WorkSphere React frontend conventions
+globs: frontend/**/*
+alwaysApply: false
+---
+
+# Frontend Rules
+
+## Structure
+
+- One React component per file — never two components in one file.
+- API calls: `/frontend/src/services/` only — never `fetch()` inside a component.
+- Zustand stores: `/frontend/src/store/` — not React Context for global state.
+
+## UX
+
+- Data-fetching components show a **loading skeleton**, not a spinner.
+
+## Example — service layer
+
+```typescript
+// ✅ frontend/src/services/users.service.ts
+export async function getUsers() {
+  const res = await fetch(`${import.meta.env.VITE_API_URL}/users`, {
+    credentials: 'include',
+  });
+  return res.json();
+}
+
+// ❌ fetch() directly inside a component
+```
+
+## Socket.io events
+
+Use snake_case: `message_send`, `user_status_update`, etc.

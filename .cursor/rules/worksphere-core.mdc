@@ -1,0 +1,45 @@
+---
+description: WorkSphere project overview, architecture, and global constraints
+alwaysApply: true
+---
+
+# WorkSphere — Core
+
+## Project
+
+WorkSphere is a centralized internal workspace for small companies (5–50 employees): messaging, project management, calendar, voice calls, and employee directory. Solo developer: Houssem Sassi.
+
+## Stack & ports
+
+| Layer | Tech | Port |
+|-------|------|------|
+| Frontend | React + Vite | 5173 |
+| Backend | Node.js + Express | 3001 |
+| Database | PostgreSQL 17 + Prisma | — |
+| Real-time | Socket.io | — |
+| Auth | JWT in httpOnly SameSite=Strict cookies | — |
+| Files | Cloudinary | — |
+| State | Zustand | — |
+| Calls | WebRTC + Socket.io signaling | — |
+
+## Folder structure
+
+```
+/frontend   — React app (Vite)
+/backend    — Node.js Express API
+```
+
+## Global rules
+
+- Auth: httpOnly cookies only — NEVER localStorage, NEVER `Authorization` header.
+- Env: all secrets/URLs in `.env` — never hardcode.
+- async/await everywhere — no `.then()` chains.
+- API shape: `{ success: true, data: {} }` or `{ success: false, error: "message" }`.
+- Do NOT add features outside PRD v1.2 without asking first.
+
+## Do NOT
+
+- React Context for global or real-time state (use Zustand).
+- JWT in localStorage.
+- Raw SQL (use Prisma query API).
+- UI libraries (MUI, Ant Design, Chakra) — Tailwind only.

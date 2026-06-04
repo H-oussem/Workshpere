@@ -1,0 +1,49 @@
+---
+description: WorkSphere Express backend, Prisma, and security conventions
+globs: backend/**/*
+alwaysApply: false
+---
+
+# Backend Rules
+
+## Structure
+
+- Routes: `/backend/src/routes/` — one file per resource (`auth.routes.js`, `users.routes.js`, …).
+- Prisma queries: `/backend/src/services/` only — never query Prisma directly in route handlers.
+
+## Database
+
+- ALL schema changes via Prisma migrations — never manual `ALTER TABLE`.
+- Soft delete: `deleted_at` on users, messages, tasks, projects.
+- DM channels: max 2 members — enforce in application logic before insert.
+
+## Security
+
+- Validate ALL request bodies with express-validator before touching the database.
+- Never return password hashes — select specific fields in Prisma queries.
+- CORS (dev): allow only `http://localhost:5173`.
+
+## Example — route vs service
+
+```javascript
+// ✅ Route delegates to service
+router.get('/users', async (req, res) => {
+  const result = await userService.listUsers();
+  res.json({ success: true, data: result });
+});
+
+// ❌ Prisma in route handler
+router.get('/users', async (req, res) => {
+  const users = await prisma.user.findMany(); // move to service
+});
+```
+
+## API response shape
+
+```javascript
+// Success
+res.json({ success: true, data: users });
+
+// Error
+res.status(400).json({ success: false, error: 'Invalid email' });
+```

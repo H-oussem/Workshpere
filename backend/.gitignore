@@ -1,0 +1,4 @@
+# Backend-specific (root .gitignore covers node_modules, .env, dist)
+
+# Prisma client output if regenerated to a custom path
+src/generated/
