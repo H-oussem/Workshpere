@@ -28,12 +28,14 @@ app.use(cookieParser());
 app.use(express.json());
 
 const authRouter = require('./routes/auth.routes');
+const usersRouter = require('./routes/users.routes');
 
 app.get('/health', (req, res) => {
   res.json({ success: true, message: 'WorkSphere API running' });
 });
 
 app.use('/api/auth', authRouter);
+app.use('/api/users', usersRouter);
 
 app.listen(PORT, () => {
   console.log(`WorkSphere API running on port ${PORT}`);

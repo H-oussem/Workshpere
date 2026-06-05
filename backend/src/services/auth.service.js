@@ -1,27 +1,7 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const prisma = require('../utils/prisma');
-
-const USER_SELECT = {
-  id: true,
-  name: true,
-  email: true,
-  role: true,
-  department: true,
-  bio: true,
-  avatar: true,
-  status: true,
-  isActive: true,
-  lastLogin: true,
-  deletedAt: true,
-  createdAt: true,
-  updatedAt: true,
-  prefTaskAssigned: true,
-  prefMeetingInvite: true,
-  prefAnnouncement: true,
-  prefChatMention: true,
-  prefCallMissed: true,
-};
+const { USER_SELECT } = require('../utils/userSelect');
 
 async function registerUser(name, email, password, role) {
   const hashedPassword = await bcrypt.hash(password, 12);
