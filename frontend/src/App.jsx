@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import ProtectedRoute from './components/layout/ProtectedRoute';
+import AdminRouteGuard from './components/layout/AdminRouteGuard';
 import WorkspaceLayout from './components/layout/WorkspaceLayout';
 import ChatWorkspace from './pages/ChatWorkspace';
 import CompanyCalendar from './pages/CompanyCalendar';
@@ -40,8 +41,10 @@ function App() {
               <Route index element={<Navigate to="/settings/profile" replace />} />
               <Route path="profile" element={<SettingsProfile />} />
               <Route path="notifications" element={<SettingsNotifications />} />
-              <Route path="workspace" element={<SettingsWorkspace />} />
-              <Route path="members" element={<SettingsMembers />} />
+              <Route element={<AdminRouteGuard />}>
+                <Route path="workspace" element={<SettingsWorkspace />} />
+                <Route path="members" element={<SettingsMembers />} />
+              </Route>
             </Route>
           </Route>
         </Route>

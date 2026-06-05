@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
+import SettingsSubSidebar from '../settings/SettingsSubSidebar';
 import GlobalSidebar from './GlobalSidebar';
 import SubSidebar from './SubSidebar';
 import TopUtilityBar from './TopUtilityBar';
@@ -17,8 +18,12 @@ function WorkspaceLayout() {
     [location.pathname]
   );
 
-  const displayedContent =
-    contentPath === location.pathname ? subSidebarContent : null;
+  const isSettingsRoute = location.pathname.startsWith('/settings');
+  const displayedContent = isSettingsRoute ? (
+    <SettingsSubSidebar />
+  ) : contentPath === location.pathname ? (
+    subSidebarContent
+  ) : null;
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-warm-canvas text-ink-primary">

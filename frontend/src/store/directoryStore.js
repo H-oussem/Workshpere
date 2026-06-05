@@ -41,6 +41,14 @@ const useDirectoryStore = create((set, get) => ({
   setViewMode: (viewMode) => {
     set({ viewMode });
   },
+
+  updateUser: (updatedUser) => {
+    set((state) => ({
+      users: state.users.map((u) =>
+        Number(u.id) === Number(updatedUser.id) ? { ...u, ...updatedUser } : u
+      ),
+    }));
+  },
 }));
 
 export default useDirectoryStore;

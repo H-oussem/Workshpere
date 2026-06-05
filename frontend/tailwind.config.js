@@ -14,6 +14,7 @@ export default {
         'accent-hover': '#9A4222',
         semantic: {
           error: '#EF4444',
+          success: '#10B981',
         },
         status: {
           available: '#10B981',
@@ -28,6 +29,8 @@ export default {
         body: ['Inter', 'sans-serif'],
       },
       boxShadow: {
+        'premium-sm':
+          '0 1px 2px 0 rgba(28, 25, 23, 0.05), 0 1px 3px 0 rgba(28, 25, 23, 0.06)',
         'premium-md':
           '0 4px 6px -1px rgba(28, 25, 23, 0.08), 0 2px 4px -2px rgba(28, 25, 23, 0.06)',
         card: '0 1px 3px 0 rgba(28, 25, 23, 0.06), 0 1px 2px -1px rgba(28, 25, 23, 0.06)',
