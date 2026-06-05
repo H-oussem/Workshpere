@@ -1,0 +1,122 @@
+const { Server } = require('socket.io');
+const cookie = require('cookie');
+const jwt = require('jsonwebtoken');
+const prisma = require('../utils/prisma');
+const { createMessage } = require('../services/messages.service');
+
+function initSocket(server) {
+  const allowedOrigin =
+    process.env.FRONTEND_URL || process.env.CLIENT_URL || 'http://localhost:5173';
+
+  const io = new Server(server, {
+    cors: {
+      origin: allowedOrigin,
+      credentials: true,
+    },
+  });
+
+  io.use((socket, next) => {
+    try {
+      const parsedCookies = cookie.parse(socket.handshake.headers.cookie || '');
+      const token = parsedCookies.token;
+
+      if (!token) {
+        return next(new Error('Authentication failure: Target active connection session token is missing'));
+      }
+
+      const decoded = jwt.verify(token, process.env.JWT_SECRET);
+      socket.user = { userId: decoded.userId, role: decoded.role };
+      next();
+    } catch {
+      return next(new Error('Authentication failure: JWT verification signature exception'));
+    }
+  });
+
+  io.on('connection', (socket) => {
+    socket.join(`user:${socket.user.userId}`);
+
+    async function verifyChannelMembership(channelId) {
+      const cId = parseInt(channelId, 10);
+      if (Number.isNaN(cId)) return false;
+
+      const member = await prisma.channelMember.findUnique({
+        where: {
+          channelId_userId: {
+            channelId: cId,
+            userId: socket.user.userId,
+          },
+        },
+      });
+      return !!member;
+    }
+
+    socket.on('channel_join', async ({ channelId }) => {
+      try {
+        const hasAccess = await verifyChannelMembership(channelId);
+        if (!hasAccess) {
+          return socket.emit('session_error', {
+            success: false,
+            error: 'Forbidden: Missing access credentials for target stream room',
+          });
+        }
+        socket.join(`channel:${channelId}`);
+      } catch {
+        socket.emit('session_error', {
+          success: false,
+          error: 'System error handling room registration pipeline',
+        });
+      }
+    });
+
+    socket.on('channel_leave', ({ channelId }) => {
+      const cId = parseInt(channelId, 10);
+      if (!Number.isNaN(cId)) {
+        socket.leave(`channel:${cId}`);
+      }
+    });
+
+    socket.on('message_send', async ({ channelId, content }) => {
+      try {
+        const cId = parseInt(channelId, 10);
+        if (Number.isNaN(cId)) {
+          return socket.emit('session_error', {
+            success: false,
+            error: 'Malformed socket event transmission parameters',
+          });
+        }
+
+        const member = await prisma.channelMember.findFirst({
+          where: {
+            channelId: cId,
+            userId: socket.user.userId,
+            channel: { deletedAt: null },
+          },
+        });
+
+        if (!member) {
+          return socket.emit('session_error', {
+            success: false,
+            error: 'Forbidden: Active message dispatch denied',
+          });
+        }
+
+        const trimmed = content?.trim();
+        if (!trimmed || trimmed.length > 5000) {
+          return socket.emit('session_error', {
+            success: false,
+            error: 'Payload validation restriction fault',
+          });
+        }
+
+        const message = await createMessage(cId, socket.user.userId, trimmed);
+        io.to(`channel:${cId}`).emit('message_new', message);
+      } catch (error) {
+        socket.emit('session_error', { success: false, error: error.message });
+      }
+    });
+  });
+
+  return io;
+}
+
+module.exports = { initSocket };

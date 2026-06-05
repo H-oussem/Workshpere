@@ -1,0 +1,174 @@
+const express = require('express');
+const { body, param, query, validationResult } = require('express-validator');
+const { verifyToken } = require('../middleware/auth.middleware');
+const { requireChannelMember } = require('../middleware/channelMember.middleware');
+const channelsService = require('../services/channels.service');
+const messagesService = require('../services/messages.service');
+
+const router = express.Router();
+
+router.use(verifyToken);
+
+function handleValidation(req, res, next) {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    return res.status(400).json({ success: false, error: errors.array()[0].msg });
+  }
+  next();
+}
+
+router.get('/', async (req, res) => {
+  try {
+    const channels = await channelsService.listChannelsForUser(req.user.userId);
+    return res.status(200).json({ success: true, data: { channels } });
+  } catch (error) {
+    return res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+router.post(
+  '/dm',
+  body('userId')
+    .toInt()
+    .isInt({ min: 1 })
+    .withMessage('Target user ID must be a positive integer'),
+  handleValidation,
+  async (req, res) => {
+    try {
+      const targetUserId = parseInt(req.body.userId, 10);
+      const { channel, wasCreated } = await channelsService.findOrCreateDm(
+        req.user.userId,
+        targetUserId
+      );
+
+      if (wasCreated) {
+        const io = req.app.get('io');
+        io.to(`user:${targetUserId}`).emit('channel_new', channel);
+        io.to(`user:${req.user.userId}`).emit('channel_new', channel);
+      }
+
+      return res.status(200).json({ success: true, data: { channel, wasCreated } });
+    } catch (error) {
+      return res.status(error.status || 500).json({ success: false, error: error.message });
+    }
+  }
+);
+
+router.post(
+  '/',
+  body('name')
+    .trim()
+    .notEmpty()
+    .withMessage('Workspace channel name label is required')
+    .isLength({ max: 100 }),
+  body('memberIds').isArray().withMessage('Target members parameter must be passed as an array structure'),
+  handleValidation,
+  async (req, res) => {
+    try {
+      const { channel, memberIds } = await channelsService.createGroupChannel(
+        req.user.userId,
+        req.body
+      );
+      const io = req.app.get('io');
+
+      memberIds.forEach((uid) => {
+        io.to(`user:${uid}`).emit('channel_new', channel);
+      });
+
+      return res.status(201).json({ success: true, data: channel });
+    } catch (error) {
+      return res.status(500).json({ success: false, error: error.message });
+    }
+  }
+);
+
+router.get(
+  '/:channelId',
+  param('channelId').isInt(),
+  handleValidation,
+  requireChannelMember,
+  async (req, res) => {
+    try {
+      const channel = await channelsService.getChannelById(
+        parseInt(req.params.channelId, 10),
+        req.user.userId
+      );
+      return res.status(200).json({ success: true, data: channel });
+    } catch (error) {
+      return res.status(500).json({ success: false, error: error.message });
+    }
+  }
+);
+
+router.patch(
+  '/:channelId/read',
+  param('channelId').isInt(),
+  handleValidation,
+  requireChannelMember,
+  async (req, res) => {
+    try {
+      const channelId = parseInt(req.params.channelId, 10);
+      const userId = req.user.userId;
+      const lastReadAt = await channelsService.markChannelRead(channelId, userId);
+
+      const io = req.app.get('io');
+      io.to(`channel:${channelId}`).emit('channel_read_update', { channelId, userId, lastReadAt });
+
+      return res.status(200).json({ success: true, data: { lastReadAt } });
+    } catch (error) {
+      return res.status(500).json({ success: false, error: error.message });
+    }
+  }
+);
+
+router.get(
+  '/:channelId/messages',
+  param('channelId').isInt(),
+  query('beforeMessageId').optional().isInt(),
+  query('limit').optional().isInt({ min: 1, max: 100 }),
+  handleValidation,
+  requireChannelMember,
+  async (req, res) => {
+    try {
+      const messages = await messagesService.listMessages(
+        parseInt(req.params.channelId, 10),
+        req.user.userId,
+        req.query
+      );
+      return res.status(200).json({ success: true, data: { messages } });
+    } catch (error) {
+      return res.status(error.status || 500).json({ success: false, error: error.message });
+    }
+  }
+);
+
+router.post(
+  '/:channelId/messages',
+  param('channelId').isInt(),
+  body('content')
+    .trim()
+    .notEmpty()
+    .withMessage('Message content payload string cannot be blank')
+    .isLength({ max: 5000 }),
+  handleValidation,
+  requireChannelMember,
+  async (req, res) => {
+    try {
+      const channelId = parseInt(req.params.channelId, 10);
+      const message = await messagesService.createMessage(
+        channelId,
+        req.user.userId,
+        req.body.content
+      );
+
+      const io = req.app.get('io');
+      io.to(`channel:${channelId}`).emit('message_new', message);
+
+      return res.status(201).json({ success: true, data: message });
+    } catch (error) {
+      return res.status(error.status || 500).json({ success: false, error: error.message });
+    }
+  }
+);
+
+module.exports = router;

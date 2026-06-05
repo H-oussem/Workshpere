@@ -1,7 +1,69 @@
+import { useEffect } from 'react';
+import { useOutletContext, useSearchParams } from 'react-router-dom';
+import ChatEmptyState from '../components/messages/ChatEmptyState';
+import MessageThread from '../components/messages/MessageThread';
+import MessagesSubSidebar from '../components/messages/MessagesSubSidebar';
+import useAuthStore from '../store/authStore';
+import useMessagesStore from '../store/messagesStore';
+
 function ChatWorkspace() {
+  const { setSubSidebarContent } = useOutletContext();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const user = useAuthStore((state) => state.user);
+  const activeChannelId = useMessagesStore((state) => state.activeChannelId);
+  const error = useMessagesStore((state) => state.error);
+  const clearError = useMessagesStore((state) => state.clearError);
+  const fetchChannels = useMessagesStore((state) => state.fetchChannels);
+  const openDm = useMessagesStore((state) => state.openDm);
+  const deactivateChannel = useMessagesStore((state) => state.deactivateChannel);
+
+  useEffect(() => {
+    if (!user?.id) return;
+
+    setSubSidebarContent(<MessagesSubSidebar currentUserId={user.id} />);
+    fetchChannels();
+
+    return () => {
+      setSubSidebarContent(null);
+      deactivateChannel();
+    };
+  }, [user?.id, setSubSidebarContent, fetchChannels, deactivateChannel]);
+
+  useEffect(() => {
+    const dmUserId = searchParams.get('dmUserId');
+    if (!dmUserId || !user?.id) return;
+
+    const targetId = Number(dmUserId);
+    if (Number.isNaN(targetId) || targetId === Number(user.id)) {
+      setSearchParams({}, { replace: true });
+      return;
+    }
+
+    openDm(targetId).finally(() => {
+      setSearchParams({}, { replace: true });
+    });
+  }, [searchParams, user?.id, openDm, setSearchParams]);
+
   return (
-    <div className="flex flex-1 items-center justify-center">
-      <p className="font-display text-xl text-ink-muted">Messages</p>
+    <div className="flex min-h-0 flex-1 flex-col">
+      {error && !activeChannelId && (
+        <div className="flex items-center justify-between border-b border-stone-200/60 bg-semantic-error/5 px-4 py-2">
+          <p className="text-sm text-semantic-error">{error}</p>
+          <button
+            type="button"
+            onClick={clearError}
+            className="text-xs font-medium text-semantic-error hover:underline"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {activeChannelId ? (
+        <MessageThread channelId={activeChannelId} />
+      ) : (
+        <ChatEmptyState />
+      )}
     </div>
   );
 }

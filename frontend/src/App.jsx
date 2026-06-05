@@ -16,13 +16,24 @@ import SettingsNotifications from './pages/settings/SettingsNotifications';
 import SettingsProfile from './pages/settings/SettingsProfile';
 import SettingsWorkspace from './pages/settings/SettingsWorkspace';
 import useAuthStore from './store/authStore';
+import useMessagesStore from './store/messagesStore';
 
 function App() {
   const checkAuth = useAuthStore((state) => state.checkAuth);
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const user = useAuthStore((state) => state.user);
+  const initGlobalSocket = useMessagesStore((state) => state.initGlobalSocket);
+  const fetchChannels = useMessagesStore((state) => state.fetchChannels);
 
   useEffect(() => {
     checkAuth();
   }, [checkAuth]);
+
+  useEffect(() => {
+    if (!isAuthenticated || !user?.id) return;
+    initGlobalSocket();
+    fetchChannels();
+  }, [isAuthenticated, user?.id, initGlobalSocket, fetchChannels]);
 
   return (
     <BrowserRouter>

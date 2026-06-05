@@ -1,0 +1,83 @@
+import useAuthStore from '../../store/authStore';
+import useMessagesStore from '../../store/messagesStore';
+import { formatStatusLabel, getChannelTitle, getDmPeer } from '../../utils/channelDisplay';
+import MessageComposer from './MessageComposer';
+import MessageList from './MessageList';
+
+const STATUS_COLORS = {
+  AVAILABLE: 'bg-status-available',
+  BUSY: 'bg-status-busy',
+  MEETING: 'bg-status-meeting',
+  REMOTE: 'bg-status-remote',
+  OFFLINE: 'bg-status-offline',
+};
+
+const EMPTY_MESSAGES = [];
+
+function MessageThread({ channelId }) {
+  const user = useAuthStore((state) => state.user);
+  const channels = useMessagesStore((state) => state.channels);
+  const messages = useMessagesStore(
+    (state) => state.messagesByChannelId[channelId] ?? EMPTY_MESSAGES
+  );
+  const isSending = useMessagesStore((state) => state.isSending);
+  const sendMessage = useMessagesStore((state) => state.sendMessage);
+  const error = useMessagesStore((state) => state.error);
+
+  const channel = channels.find((c) => Number(c.id) === Number(channelId));
+  const title = getChannelTitle(channel, user?.id);
+  const peer = channel?.type === 'DM' ? getDmPeer(channel, user?.id) : null;
+  const statusColor = STATUS_COLORS[peer?.status] || STATUS_COLORS.OFFLINE;
+  const isReadOnly = channel?.type === 'ANNOUNCEMENT';
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <header className="flex items-center gap-3 border-b border-stone-200/60 bg-card-base px-4 py-3">
+        <div className="relative shrink-0">
+          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-warm-surface text-sm font-semibold text-ink-primary">
+            {title.slice(0, 2).toUpperCase()}
+          </div>
+          {peer && (
+            <span
+              className={`absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-card-base ${statusColor}`}
+            />
+          )}
+        </div>
+        <div className="min-w-0">
+          <h1 className="truncate font-display text-base font-semibold text-ink-primary">
+            {title}
+          </h1>
+          {peer?.status && (
+            <p className="text-xs text-ink-muted">{formatStatusLabel(peer.status)}</p>
+          )}
+          {channel?.type === 'GROUP' && (
+            <p className="text-xs text-ink-muted">Group channel</p>
+          )}
+          {channel?.type === 'ANNOUNCEMENT' && (
+            <p className="text-xs text-ink-muted">Announcements</p>
+          )}
+        </div>
+      </header>
+
+      {error && (
+        <p className="border-b border-stone-200/60 bg-semantic-error/5 px-4 py-2 text-sm text-semantic-error">
+          {error}
+        </p>
+      )}
+
+      <MessageList
+        channelId={channelId}
+        messages={messages}
+        currentUserId={user?.id}
+      />
+
+      <MessageComposer
+        onSend={sendMessage}
+        isSending={isSending}
+        isReadOnly={isReadOnly}
+      />
+    </div>
+  );
+}
+
+export default MessageThread;

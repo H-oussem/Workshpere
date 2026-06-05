@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import useAuthStore from '../../store/authStore';
+import useMessagesStore from '../../store/messagesStore';
 import NavIcon from './NavIcon';
 
 const NAV_ITEMS = [
@@ -41,6 +42,8 @@ function getStatusColor(status) {
 function GlobalSidebar() {
   const [expanded, setExpanded] = useState(false);
   const user = useAuthStore((state) => state.user);
+  const channels = useMessagesStore((state) => state.channels);
+  const totalUnread = channels.reduce((sum, channel) => sum + (channel.unreadCount || 0), 0);
 
   const initials = getInitials(user?.name);
   const displayRole = formatRole(user?.role);
@@ -75,8 +78,24 @@ function GlobalSidebar() {
               } ${expanded ? '' : 'justify-center px-0'}`
             }
           >
-            <NavIcon name={item.icon} />
-            {expanded && <span>{item.label}</span>}
+            <span className="relative shrink-0">
+              <NavIcon name={item.icon} />
+              {item.icon === 'messages' && totalUnread > 0 && (
+                <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent-warm px-1 text-[10px] font-semibold text-white">
+                  {totalUnread > 99 ? '99+' : totalUnread}
+                </span>
+              )}
+            </span>
+            {expanded && (
+              <span className="flex flex-1 items-center justify-between gap-2">
+                <span>{item.label}</span>
+                {item.icon === 'messages' && totalUnread > 0 && (
+                  <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-accent-warm px-1.5 text-xs font-semibold text-white">
+                    {totalUnread > 99 ? '99+' : totalUnread}
+                  </span>
+                )}
+              </span>
+            )}
             {!expanded && (
               <span className="pointer-events-none absolute left-full z-50 ml-2 hidden whitespace-nowrap rounded-md bg-ink-primary px-2 py-1 text-xs text-white group-hover:block">
                 {item.label}

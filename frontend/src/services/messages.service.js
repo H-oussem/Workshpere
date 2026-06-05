@@ -1,0 +1,26 @@
+import api from './api';
+
+export async function getChannels() {
+  const { data } = await api.get('/api/channels');
+  return data.data.channels;
+}
+
+export async function openDm(userId) {
+  const { data } = await api.post('/api/channels/dm', { userId: Number(userId) });
+  return data.data;
+}
+
+export async function getMessages(channelId, params = {}) {
+  const { data } = await api.get(`/api/channels/${channelId}/messages`, { params });
+  return data.data.messages;
+}
+
+export async function sendMessage(channelId, content) {
+  const { data } = await api.post(`/api/channels/${channelId}/messages`, { content });
+  return data.data;
+}
+
+export async function markChannelRead(channelId) {
+  const { data } = await api.patch(`/api/channels/${channelId}/read`);
+  return data.data;
+}

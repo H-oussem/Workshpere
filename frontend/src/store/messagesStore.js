@@ -1,0 +1,309 @@
+import { create } from 'zustand';
+import * as messagesService from '../services/messages.service';
+import {
+  connectSocket,
+  emitChannelJoin,
+  emitChannelLeave,
+} from '../services/socket.service';
+import { normalizeMessage } from '../utils/messageUtils';
+import useAuthStore from './authStore';
+
+const MESSAGE_LIMIT = 50;
+
+function dedupeMessages(messages) {
+  const seen = new Set();
+  return messages.filter((msg) => {
+    if (seen.has(msg.id)) return false;
+    seen.add(msg.id);
+    return true;
+  });
+}
+
+function sortChannelsByUpdatedAt(channels) {
+  return [...channels].sort(
+    (a, b) => new Date(b.updatedAt) - new Date(a.updatedAt)
+  );
+}
+
+function upsertChannel(channels, channel) {
+  const idx = channels.findIndex((c) => Number(c.id) === Number(channel.id));
+  if (idx === -1) {
+    return sortChannelsByUpdatedAt([channel, ...channels]);
+  }
+  const next = [...channels];
+  next[idx] = { ...next[idx], ...channel };
+  return sortChannelsByUpdatedAt(next);
+}
+
+const useMessagesStore = create((set, get) => ({
+  channels: [],
+  activeChannelId: null,
+  messagesByChannelId: {},
+  hasMoreByChannelId: {},
+  isLoadingChannels: false,
+  isLoadingMessages: false,
+  isSending: false,
+  error: null,
+  isSocketInitialized: false,
+
+  clearError: () => set({ error: null }),
+
+  deactivateChannel: () => {
+    const { activeChannelId } = get();
+    if (!activeChannelId) return;
+    emitChannelLeave(activeChannelId);
+    set({ activeChannelId: null });
+  },
+
+  fetchChannels: async () => {
+    set({ isLoadingChannels: true, error: null });
+    try {
+      const channels = await messagesService.getChannels();
+      set({ channels: sortChannelsByUpdatedAt(channels), isLoadingChannels: false });
+    } catch {
+      set({ isLoadingChannels: false, error: 'Failed to load conversations' });
+    }
+  },
+
+  openDm: async (userId) => {
+    try {
+      const { channel } = await messagesService.openDm(userId);
+      set((state) => ({
+        channels: upsertChannel(state.channels, channel),
+      }));
+      await get().setActiveChannel(channel.id);
+      return channel;
+    } catch (err) {
+      const msg = err.response?.data?.error || 'Failed to open conversation';
+      set({ error: msg });
+      return null;
+    }
+  },
+
+  setActiveChannel: async (channelId) => {
+    const id = Number(channelId);
+    const { activeChannelId, messagesByChannelId } = get();
+
+    if (activeChannelId === id) return;
+
+    if (activeChannelId) {
+      emitChannelLeave(activeChannelId);
+    }
+
+    set((state) => ({
+      activeChannelId: id,
+      channels: state.channels.map((c) =>
+        Number(c.id) === id ? { ...c, unreadCount: 0 } : c
+      ),
+    }));
+
+    emitChannelJoin(id);
+
+    try {
+      await messagesService.markChannelRead(id);
+    } catch {
+      // Non-blocking — optimistic clear already applied
+    }
+
+    if (!messagesByChannelId[id]?.length) {
+      await get().fetchMessages(id, { loadMore: false });
+    }
+  },
+
+  fetchMessages: async (channelId, { loadMore = false } = {}) => {
+    const id = Number(channelId);
+    set({ isLoadingMessages: true, error: null });
+
+    try {
+      const { messagesByChannelId } = get();
+      const existing = messagesByChannelId[id] || [];
+
+      const params = { limit: MESSAGE_LIMIT };
+      if (loadMore && existing.length > 0) {
+        params.beforeMessageId = existing[0].id;
+      }
+
+      const fetched = await messagesService.getMessages(id, params);
+      const chronological = [...fetched].reverse();
+
+      set((state) => {
+        const merged = loadMore
+          ? dedupeMessages([...chronological, ...existing])
+          : dedupeMessages(chronological);
+
+        return {
+          messagesByChannelId: {
+            ...state.messagesByChannelId,
+            [id]: merged,
+          },
+          hasMoreByChannelId: {
+            ...state.hasMoreByChannelId,
+            [id]: fetched.length === MESSAGE_LIMIT,
+          },
+          isLoadingMessages: false,
+        };
+      });
+    } catch {
+      set({ isLoadingMessages: false, error: 'Failed to load messages' });
+    }
+  },
+
+  sendMessage: async (content) => {
+    const { activeChannelId } = get();
+    if (!activeChannelId) return null;
+
+    const trimmed = content.trim();
+    if (!trimmed) return null;
+
+    set({ isSending: true, error: null });
+    try {
+      const authUserId = useAuthStore.getState().user?.id;
+      const rawMessage = await messagesService.sendMessage(activeChannelId, trimmed);
+      const message = normalizeMessage(rawMessage, authUserId);
+
+      set((state) => {
+        const existing = state.messagesByChannelId[activeChannelId] || [];
+        const messages = existing.some((m) => m.id === message.id)
+          ? existing
+          : [...existing, message];
+
+        const currentChannel = state.channels.find(
+          (c) => Number(c.id) === Number(activeChannelId)
+        );
+
+        return {
+          messagesByChannelId: {
+            ...state.messagesByChannelId,
+            [activeChannelId]: messages,
+          },
+          channels: upsertChannel(state.channels, {
+            ...currentChannel,
+            lastMessage: {
+              id: message.id,
+              content: message.content,
+              senderId: message.senderId,
+              createdAt: message.createdAt,
+            },
+            updatedAt: message.createdAt,
+            unreadCount: 0,
+          }),
+          isSending: false,
+        };
+      });
+
+      return message;
+    } catch {
+      set({ isSending: false, error: 'Failed to send message' });
+      return null;
+    }
+  },
+
+  initGlobalSocket: () => {
+    if (get().isSocketInitialized) return;
+
+    connectSocket({
+      getActiveChannelId: () => get().activeChannelId,
+
+      onChannelNew: (channel) => {
+        set((state) => {
+          const exists = state.channels.some(
+            (c) => Number(c.id) === Number(channel.id)
+          );
+          if (exists) return state;
+          return {
+            channels: sortChannelsByUpdatedAt([channel, ...state.channels]),
+          };
+        });
+      },
+
+      onMessageNew: (message) => {
+        const authUserId = useAuthStore.getState().user?.id;
+        const normalized = normalizeMessage(message, authUserId);
+        const channelId = Number(normalized.channelId);
+        const { activeChannelId } = get();
+        const isActive = Number(activeChannelId) === channelId;
+        const isOwn = Number(normalized.senderId) === Number(authUserId);
+
+        set((state) => {
+          const existing = state.messagesByChannelId[channelId] || [];
+          const messages = existing.some((m) => m.id === normalized.id)
+            ? existing
+            : [...existing, normalized];
+
+          const channelIndex = state.channels.findIndex(
+            (c) => Number(c.id) === channelId
+          );
+          let channels = [...state.channels];
+
+          if (channelIndex >= 0) {
+            const ch = channels[channelIndex];
+            channels[channelIndex] = {
+              ...ch,
+              lastMessage: {
+                id: normalized.id,
+                content: normalized.content,
+                senderId: normalized.senderId,
+                createdAt: normalized.createdAt,
+              },
+              updatedAt: normalized.createdAt,
+              unreadCount: isActive || isOwn ? 0 : (ch.unreadCount || 0) + 1,
+            };
+            channels = sortChannelsByUpdatedAt(channels);
+          } else {
+            channels = sortChannelsByUpdatedAt([
+              {
+                id: channelId,
+                type: 'DM',
+                name: null,
+                updatedAt: normalized.createdAt,
+                lastMessage: {
+                  id: normalized.id,
+                  content: normalized.content,
+                  senderId: normalized.senderId,
+                  createdAt: normalized.createdAt,
+                },
+                unreadCount: isActive || isOwn ? 0 : 1,
+              },
+              ...channels,
+            ]);
+            queueMicrotask(() => {
+              get().fetchChannels();
+            });
+          }
+
+          return {
+            messagesByChannelId: {
+              ...state.messagesByChannelId,
+              [channelId]: messages,
+            },
+            channels,
+          };
+        });
+      },
+
+      onChannelReadUpdate: ({ channelId, userId: readUserId }) => {
+        const authUserId = useAuthStore.getState().user?.id;
+        if (Number(readUserId) !== Number(authUserId)) return;
+
+        set((state) => ({
+          channels: state.channels.map((c) =>
+            Number(c.id) === Number(channelId) ? { ...c, unreadCount: 0 } : c
+          ),
+        }));
+      },
+
+      onSessionError: (err) => {
+        set({ error: err?.error || 'Connection error' });
+        setTimeout(() => {
+          if (get().error) {
+            get().clearError();
+          }
+        }, 4000);
+      },
+    });
+
+    set({ isSocketInitialized: true });
+  },
+}));
+
+export default useMessagesStore;

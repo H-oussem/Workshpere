@@ -1,8 +1,15 @@
 require('dotenv').config();
 
 const express = require('express');
+const http = require('http');
 const cors = require('cors');
 const cookieParser = require('cookie-parser');
+
+const authRouter = require('./routes/auth.routes');
+const usersRouter = require('./routes/users.routes');
+const channelsRouter = require('./routes/channels.routes');
+const messagesRouter = require('./routes/messages.routes');
+const { initSocket } = require('./socket');
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -12,7 +19,10 @@ app.use(
     origin(origin, callback) {
       if (!origin) return callback(null, true);
 
-      const allowed = process.env.CLIENT_URL || 'http://localhost:5173';
+      const allowed =
+        process.env.FRONTEND_URL ||
+        process.env.CLIENT_URL ||
+        'http://localhost:5173';
       const isLocalDev = /^http:\/\/localhost:\d+$/.test(origin);
 
       if (origin === allowed || (process.env.NODE_ENV !== 'production' && isLocalDev)) {
@@ -27,16 +37,19 @@ app.use(
 app.use(cookieParser());
 app.use(express.json());
 
-const authRouter = require('./routes/auth.routes');
-const usersRouter = require('./routes/users.routes');
-
 app.get('/health', (req, res) => {
   res.json({ success: true, message: 'WorkSphere API running' });
 });
 
 app.use('/api/auth', authRouter);
 app.use('/api/users', usersRouter);
+app.use('/api/channels', channelsRouter);
+app.use('/api/messages', messagesRouter);
 
-app.listen(PORT, () => {
+const server = http.createServer(app);
+const io = initSocket(server);
+app.set('io', io);
+
+server.listen(PORT, () => {
   console.log(`WorkSphere API running on port ${PORT}`);
 });
