@@ -26,6 +26,18 @@ function formatRole(role) {
   return role.charAt(0) + role.slice(1).toLowerCase();
 }
 
+const STATUS_COLORS = {
+  AVAILABLE: 'bg-status-available',
+  BUSY: 'bg-status-busy',
+  MEETING: 'bg-status-meeting',
+  REMOTE: 'bg-status-remote',
+  OFFLINE: 'bg-status-offline',
+};
+
+function getStatusColor(status) {
+  return STATUS_COLORS[status] || STATUS_COLORS.OFFLINE;
+}
+
 function GlobalSidebar() {
   const [expanded, setExpanded] = useState(false);
   const user = useAuthStore((state) => state.user);
@@ -102,7 +114,9 @@ function GlobalSidebar() {
             <div className="flex h-9 w-9 items-center justify-center rounded-full bg-warm-surface text-xs font-semibold text-ink-primary">
               {initials}
             </div>
-            <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-card-base bg-status-available" />
+            <span
+              className={`absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-card-base ${getStatusColor(user?.status)}`}
+            />
           </div>
           {expanded && (
             <div className="min-w-0">
