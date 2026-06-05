@@ -9,16 +9,31 @@ const PORT = process.env.PORT || 3001;
 
 app.use(
   cors({
-    origin: process.env.CLIENT_URL || 'http://localhost:5173',
+    origin(origin, callback) {
+      if (!origin) return callback(null, true);
+
+      const allowed = process.env.CLIENT_URL || 'http://localhost:5173';
+      const isLocalDev = /^http:\/\/localhost:\d+$/.test(origin);
+
+      if (origin === allowed || (process.env.NODE_ENV !== 'production' && isLocalDev)) {
+        return callback(null, true);
+      }
+
+      return callback(new Error('Not allowed by CORS'));
+    },
     credentials: true,
   })
 );
 app.use(cookieParser());
 app.use(express.json());
 
+const authRouter = require('./routes/auth.routes');
+
 app.get('/health', (req, res) => {
   res.json({ success: true, message: 'WorkSphere API running' });
 });
+
+app.use('/api/auth', authRouter);
 
 app.listen(PORT, () => {
   console.log(`WorkSphere API running on port ${PORT}`);

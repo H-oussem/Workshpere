@@ -5,12 +5,16 @@ export default {
     extend: {
       colors: {
         'warm-canvas': '#FAFAF9',
+        'warm-surface': '#F5F5F4',
         surface: '#F5F5F4',
         'card-base': '#FFFFFF',
         'ink-primary': '#1C1917',
         'ink-muted': '#78716C',
         'accent-warm': '#B4532C',
         'accent-hover': '#9A4222',
+        semantic: {
+          error: '#EF4444',
+        },
         status: {
           available: '#10B981',
           busy: '#F59E0B',
@@ -24,6 +28,8 @@ export default {
         body: ['Inter', 'sans-serif'],
       },
       boxShadow: {
+        'premium-md':
+          '0 4px 6px -1px rgba(28, 25, 23, 0.08), 0 2px 4px -2px rgba(28, 25, 23, 0.06)',
         card: '0 1px 3px 0 rgba(28, 25, 23, 0.06), 0 1px 2px -1px rgba(28, 25, 23, 0.06)',
         'card-hover':
           '0 4px 6px -1px rgba(28, 25, 23, 0.08), 0 2px 4px -2px rgba(28, 25, 23, 0.06)',
