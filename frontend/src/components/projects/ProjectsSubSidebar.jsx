@@ -1,0 +1,46 @@
+import { useNavigate } from 'react-router-dom';
+import useProjectsStore from '../../store/projectsStore';
+import ProjectListItem from './ProjectListItem';
+
+const SKELETON_COUNT = 6;
+
+function ProjectsSubSidebar({ activeProjectId = null }) {
+  const navigate = useNavigate();
+  const projects = useProjectsStore((state) => state.projects);
+  const isLoadingProjects = useProjectsStore((state) => state.isLoadingProjects);
+
+  function handleSelect(projectId) {
+    navigate(`/projects/${projectId}`);
+  }
+
+  return (
+    <div className="flex h-full flex-col">
+      <div className="border-b border-stone-200/60 px-4 py-3">
+        <h2 className="font-display text-sm font-semibold text-ink-primary">Projects</h2>
+      </div>
+
+      <div className="flex-1 overflow-y-auto p-2">
+        {isLoadingProjects ? (
+          <div className="flex flex-col gap-2">
+            {Array.from({ length: SKELETON_COUNT }, (_, i) => (
+              <div key={i} className="animate-pulse rounded-lg bg-stone-100 px-3 py-4" />
+            ))}
+          </div>
+        ) : projects.length === 0 ? (
+          <p className="px-3 py-4 text-xs text-ink-muted">No projects yet.</p>
+        ) : (
+          projects.map((project) => (
+            <ProjectListItem
+              key={project.id}
+              project={project}
+              isActive={Number(activeProjectId) === Number(project.id)}
+              onSelect={handleSelect}
+            />
+          ))
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default ProjectsSubSidebar;

@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import useAuthStore from '../../store/authStore';
 import useMessagesStore from '../../store/messagesStore';
+import useNotificationsStore from '../../store/notificationsStore';
+import useProjectsStore from '../../store/projectsStore';
+import { canManageProjects } from '../../utils/projectPermissions';
 import NavIcon from './NavIcon';
 
 const PAGE_TITLES = {
@@ -24,15 +27,6 @@ function getPageTitle(pathname) {
   return PAGE_TITLES[pathname] || 'WorkSphere';
 }
 
-function getCreateLabel(pathname) {
-  if (pathname.startsWith('/messages')) return 'New Message';
-  if (pathname.startsWith('/projects')) return 'New Project';
-  if (pathname.startsWith('/calendar')) return 'New Event';
-  if (pathname.startsWith('/directory')) return 'Add Member';
-  if (pathname.startsWith('/settings')) return 'New Setting';
-  return 'Create';
-}
-
 function getInitials(name) {
   if (!name) return '?';
   return name
@@ -46,14 +40,76 @@ function getInitials(name) {
 function TopUtilityBar({ title }) {
   const location = useLocation();
   const navigate = useNavigate();
+  const projectIdMatch = location.pathname.match(/^\/projects\/(\d+)/);
+  const projectId = projectIdMatch?.[1];
   const logout = useAuthStore((state) => state.logout);
   const user = useAuthStore((state) => state.user);
+  const unreadCount = useNotificationsStore((state) => state.unreadCount);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
 
   const pageTitle = title || getPageTitle(location.pathname);
-  const createLabel = getCreateLabel(location.pathname);
   const initials = getInitials(user?.name);
+  const canManage = canManageProjects(user?.role);
+
+  const isProjectsGrid = location.pathname === '/projects';
+  const isProjectDetail =
+    location.pathname.startsWith('/projects/') && location.pathname !== '/projects';
+
+  let createButton = null;
+
+  if (location.pathname.startsWith('/messages')) {
+    createButton = (
+      <button
+        type="button"
+        onClick={() => useMessagesStore.getState().openNewMessageModal()}
+        className="rounded-lg bg-accent-warm px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-accent-hover"
+      >
+        + New Message
+      </button>
+    );
+  } else if (isProjectsGrid && canManage) {
+    createButton = (
+      <button
+        type="button"
+        onClick={() => useProjectsStore.getState().openNewProjectModal()}
+        className="rounded-lg bg-accent-warm px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-accent-hover"
+      >
+        + New Project
+      </button>
+    );
+  } else if (isProjectDetail && canManage && projectId) {
+    createButton = (
+      <button
+        type="button"
+        onClick={() => useProjectsStore.getState().openNewTaskModal(Number(projectId))}
+        className="rounded-lg bg-accent-warm px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-accent-hover"
+      >
+        + New Task
+      </button>
+    );
+  } else if (
+    !location.pathname.startsWith('/projects') &&
+    !location.pathname.startsWith('/messages')
+  ) {
+    const labels = {
+      '/calendar': 'New Event',
+      '/directory': 'Add Member',
+      '/settings': 'New Setting',
+    };
+    const label = Object.entries(labels).find(([path]) =>
+      location.pathname.startsWith(path)
+    )?.[1] || 'Create';
+
+    createButton = (
+      <button
+        type="button"
+        className="rounded-lg bg-accent-warm px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-accent-hover"
+      >
+        + {label}
+      </button>
+    );
+  }
 
   useEffect(() => {
     function handleClickOutside(event) {
@@ -86,24 +142,17 @@ function TopUtilityBar({ title }) {
 
         <button
           type="button"
+          onClick={() => useNotificationsStore.getState().markRead()}
           className="relative rounded-lg p-2 text-ink-muted transition-colors hover:bg-warm-surface hover:text-ink-primary"
           aria-label="Notifications"
         >
           <NavIcon name="bell" className="h-5 w-5" />
-          <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-accent-warm" />
+          {unreadCount > 0 && (
+            <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-accent-warm" />
+          )}
         </button>
 
-        <button
-          type="button"
-          onClick={
-            location.pathname.startsWith('/messages')
-              ? () => useMessagesStore.getState().openNewMessageModal()
-              : undefined
-          }
-          className="rounded-lg bg-accent-warm px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-accent-hover"
-        >
-          + {createLabel}
-        </button>
+        {createButton}
 
         <div className="relative" ref={menuRef}>
           <button

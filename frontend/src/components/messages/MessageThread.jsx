@@ -1,8 +1,7 @@
 import useAuthStore from '../../store/authStore';
 import useMessagesStore from '../../store/messagesStore';
 import { formatStatusLabel, getChannelTitle, getDmPeer } from '../../utils/channelDisplay';
-import MessageComposer from './MessageComposer';
-import MessageList from './MessageList';
+import MessageStream from '../shared/MessageStream';
 
 const STATUS_COLORS = {
   AVAILABLE: 'bg-status-available',
@@ -21,7 +20,12 @@ function MessageThread({ channelId }) {
     (state) => state.messagesByChannelId[channelId] ?? EMPTY_MESSAGES
   );
   const isSending = useMessagesStore((state) => state.isSending);
+  const isLoadingMessages = useMessagesStore((state) => state.isLoadingMessages);
   const sendMessage = useMessagesStore((state) => state.sendMessage);
+  const fetchMessages = useMessagesStore((state) => state.fetchMessages);
+  const hasMore = useMessagesStore(
+    (state) => state.hasMoreByChannelId[channelId] ?? false
+  );
   const error = useMessagesStore((state) => state.error);
 
   const channel = channels.find((c) => Number(c.id) === Number(channelId));
@@ -31,6 +35,15 @@ function MessageThread({ channelId }) {
   const isAnnouncement = channel?.type === 'ANNOUNCEMENT';
   const canPostAnnouncement = user?.role === 'ADMIN' || user?.role === 'MANAGER';
   const isReadOnly = isAnnouncement && !canPostAnnouncement;
+  const layoutVariant = channel?.type === 'DM' ? 'dm' : 'group';
+
+  const handleSend = async (content) => {
+    await sendMessage(content);
+  };
+
+  const handleLoadMore = async () => {
+    await fetchMessages(channelId, { loadMore: true });
+  };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -67,16 +80,20 @@ function MessageThread({ channelId }) {
         </p>
       )}
 
-      <MessageList
-        channelId={channelId}
-        messages={messages}
+      <MessageStream
+        items={messages}
         currentUserId={user?.id}
-      />
-
-      <MessageComposer
-        onSend={sendMessage}
+        onSend={handleSend}
+        isLoading={isLoadingMessages}
         isSending={isSending}
         isReadOnly={isReadOnly}
+        layoutVariant={layoutVariant}
+        showReadReceipts={false}
+        showAttachments={false}
+        hasMore={hasMore}
+        onLoadMore={handleLoadMore}
+        isLoadingMore={isLoadingMessages}
+        emptyMessage="No messages yet. Start the conversation."
       />
     </div>
   );

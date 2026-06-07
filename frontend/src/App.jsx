@@ -17,6 +17,7 @@ import SettingsProfile from './pages/settings/SettingsProfile';
 import SettingsWorkspace from './pages/settings/SettingsWorkspace';
 import useAuthStore from './store/authStore';
 import useMessagesStore from './store/messagesStore';
+import useNotificationsStore from './store/notificationsStore';
 
 function App() {
   const checkAuth = useAuthStore((state) => state.checkAuth);
@@ -62,6 +63,7 @@ function App() {
 
     initGlobalSocket();
     fetchChannels();
+    useNotificationsStore.getState().clearNotifications();
   }, [isAuthenticated, user?.id, initGlobalSocket, fetchChannels, resetSession]);
 
   return (

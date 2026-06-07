@@ -9,6 +9,8 @@ const authRouter = require('./routes/auth.routes');
 const usersRouter = require('./routes/users.routes');
 const channelsRouter = require('./routes/channels.routes');
 const messagesRouter = require('./routes/messages.routes');
+const projectsRouter = require('./routes/projects.routes');
+const tasksRouter = require('./routes/tasks.routes');
 const { initSocket } = require('./socket');
 
 const app = express();
@@ -45,6 +47,9 @@ app.use('/api/auth', authRouter);
 app.use('/api/users', usersRouter);
 app.use('/api/channels', channelsRouter);
 app.use('/api/messages', messagesRouter);
+app.use('/api/projects', projectsRouter);
+// tasksRouter uses mergeParams: true so :projectId flows into projectMember middleware
+app.use('/api/projects/:projectId/tasks', tasksRouter);
 
 const server = http.createServer(app);
 const io = initSocket(server);

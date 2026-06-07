@@ -45,6 +45,10 @@ export function connectSocket(storeHandlers) {
       storeHandlers.onSessionError(err);
     });
 
+    socket.on('notification_receive', (notification) => {
+      storeHandlers.onNotificationReceive?.(notification);
+    });
+
     socket.on('connect_error', (err) => {
       if (err.message?.includes('Authentication')) {
         window.location.href = '/login';

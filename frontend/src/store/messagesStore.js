@@ -9,6 +9,7 @@ import {
 } from '../services/socket.service';
 import { normalizeMessage } from '../utils/messageUtils';
 import useAuthStore from './authStore';
+import useNotificationsStore from './notificationsStore';
 
 const MESSAGE_LIMIT = 50;
 
@@ -350,6 +351,10 @@ const useMessagesStore = create((set, get) => ({
             get().clearError();
           }
         }, 4000);
+      },
+
+      onNotificationReceive: (notification) => {
+        useNotificationsStore.getState().pushNotification(notification);
       },
     });
 
