@@ -41,3 +41,27 @@ export function partitionChannelsByType(channels = []) {
     dms: channels.filter((c) => c.type === 'DM'),
   };
 }
+
+export function getUnreadChannels(channels = [], { limit = 5 } = {}) {
+  return [...channels]
+    .filter((c) => (c.unreadCount || 0) > 0)
+    .sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt))
+    .slice(0, limit);
+}
+
+export function dedupeDmChannels(channels = [], currentUserId) {
+  const seenPeerIds = new Set();
+
+  return channels.filter((channel) => {
+    if (channel.type !== 'DM') return true;
+
+    const peerId = getDmPeer(channel, currentUserId)?.id;
+    if (peerId == null) return true;
+
+    const numericPeerId = Number(peerId);
+    if (seenPeerIds.has(numericPeerId)) return false;
+
+    seenPeerIds.add(numericPeerId);
+    return true;
+  });
+}

@@ -15,6 +15,7 @@ export default {
         semantic: {
           error: '#EF4444',
           success: '#10B981',
+          warning: '#D97706',
         },
         status: {
           available: '#10B981',

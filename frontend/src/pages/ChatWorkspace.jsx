@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useOutletContext, useSearchParams } from 'react-router-dom';
 import ChatEmptyState from '../components/messages/ChatEmptyState';
 import MessageThread from '../components/messages/MessageThread';
@@ -17,6 +17,7 @@ function ChatWorkspace() {
   const fetchChannels = useMessagesStore((state) => state.fetchChannels);
   const openDm = useMessagesStore((state) => state.openDm);
   const deactivateChannel = useMessagesStore((state) => state.deactivateChannel);
+  const dmOpenInFlightRef = useRef(null);
 
   useEffect(() => {
     if (!user?.id) return;
@@ -40,7 +41,14 @@ function ChatWorkspace() {
       return;
     }
 
+    const requestKey = `${user.id}:${targetId}`;
+    if (dmOpenInFlightRef.current === requestKey) return;
+    dmOpenInFlightRef.current = requestKey;
+
     openDm(targetId).finally(() => {
+      if (dmOpenInFlightRef.current === requestKey) {
+        dmOpenInFlightRef.current = null;
+      }
       setSearchParams({}, { replace: true });
     });
   }, [searchParams, user?.id, openDm, setSearchParams]);

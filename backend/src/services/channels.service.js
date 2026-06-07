@@ -75,12 +75,106 @@ async function assertCanPostToChannel(channelId, userId, role) {
   }
 }
 
+function getDmPeerUserId(channel, userId) {
+  if (channel?.type !== 'DM' || !channel.members) return null;
+  const peer = channel.members.find((m) => Number(m.userId) !== Number(userId));
+  return peer ? Number(peer.userId) : null;
+}
+
+function dedupeDmChannels(channels, userId) {
+  const seenPeerIds = new Set();
+  return channels.filter((ch) => {
+    if (ch.type !== 'DM') return true;
+    const peerId = getDmPeerUserId(ch, userId);
+    if (peerId == null) return true;
+    if (seenPeerIds.has(peerId)) return false;
+    seenPeerIds.add(peerId);
+    return true;
+  });
+}
+
+async function findDmChannelIdsForPair(tx, userIdA, userIdB) {
+  const rows = await tx.$queryRaw`
+    SELECT c.id
+    FROM "Channel" c
+    JOIN "ChannelMember" cm ON cm."channelId" = c.id
+    WHERE c.type = 'DM' AND c."deletedAt" IS NULL
+    GROUP BY c.id
+    HAVING COUNT(*) = 2
+      AND COUNT(*) FILTER (WHERE cm."userId" = ${userIdA}) = 1
+      AND COUNT(*) FILTER (WHERE cm."userId" = ${userIdB}) = 1
+    ORDER BY c.id ASC
+  `;
+  return rows.map((row) => Number(row.id));
+}
+
+async function consolidateDuplicateDmChannels(tx, channelIds) {
+  if (channelIds.length <= 1) return channelIds[0] ?? null;
+
+  const [canonicalId, ...duplicateIds] = channelIds;
+
+  for (const duplicateId of duplicateIds) {
+    const messageCount = await tx.message.count({
+      where: { channelId: duplicateId, deletedAt: null },
+    });
+
+    if (messageCount > 0) {
+      await tx.message.updateMany({
+        where: { channelId: duplicateId, deletedAt: null },
+        data: { channelId: canonicalId },
+      });
+    }
+
+    await tx.channel.update({
+      where: { id: duplicateId },
+      data: { deletedAt: new Date() },
+    });
+  }
+
+  return canonicalId;
+}
+
+async function loadChannelListItem(tx, channelId, userId) {
+  const ch = await tx.channel.findFirst({
+    where: { id: channelId, deletedAt: null },
+    select: {
+      ...CHANNEL_LIST_SELECT,
+      messages: {
+        where: { deletedAt: null },
+        orderBy: { createdAt: 'desc' },
+        take: 1,
+        select: MESSAGE_PREVIEW_SELECT,
+      },
+    },
+  });
+
+  if (!ch) return null;
+
+  const memberRow = ch.members.find((m) => Number(m.userId) === Number(userId));
+  const unreadCount = await tx.message.count({
+    where: {
+      channelId: ch.id,
+      deletedAt: null,
+      senderId: { not: userId },
+      createdAt: { gt: memberRow?.lastReadAt || new Date(0) },
+    },
+  });
+
+  const { messages, ...channelData } = ch;
+  return {
+    ...channelData,
+    lastMessage: messages[0] || null,
+    unreadCount,
+  };
+}
+
 async function listChannelsForUser(userId) {
+  const numericUserId = Number(userId);
   const channels = await prisma.channel.findMany({
     where: {
       deletedAt: null,
       members: {
-        some: { userId },
+        some: { userId: numericUserId },
       },
     },
     select: {
@@ -95,14 +189,14 @@ async function listChannelsForUser(userId) {
     orderBy: { updatedAt: 'desc' },
   });
 
-  return Promise.all(
+  const enriched = await Promise.all(
     channels.map(async (ch) => {
-      const memberRow = ch.members.find((m) => m.userId === userId);
+      const memberRow = ch.members.find((m) => Number(m.userId) === numericUserId);
       const unreadCount = await prisma.message.count({
         where: {
           channelId: ch.id,
           deletedAt: null,
-          senderId: { not: userId },
+          senderId: { not: numericUserId },
           createdAt: { gt: memberRow?.lastReadAt || new Date(0) },
         },
       });
@@ -115,17 +209,22 @@ async function listChannelsForUser(userId) {
       };
     })
   );
+
+  return dedupeDmChannels(enriched, numericUserId);
 }
 
 async function findOrCreateDm(currentUserId, targetUserId) {
-  if (currentUserId === targetUserId) {
+  const currentId = Number(currentUserId);
+  const targetId = Number(targetUserId);
+
+  if (currentId === targetId) {
     const error = new Error('Self-directed direct messaging contexts are strictly prohibited');
     error.status = 400;
     throw error;
   }
 
   const targetUser = await prisma.user.findFirst({
-    where: { id: targetUserId, isActive: true, deletedAt: null },
+    where: { id: targetId, isActive: true, deletedAt: null },
   });
 
   if (!targetUser) {
@@ -134,71 +233,37 @@ async function findOrCreateDm(currentUserId, targetUserId) {
     throw error;
   }
 
-  const existingChannel = await prisma.channel.findFirst({
-    where: {
-      type: 'DM',
-      deletedAt: null,
-      AND: [
-        { members: { some: { userId: currentUserId } } },
-        { members: { some: { userId: targetUserId } } },
-        { members: { every: { userId: { in: [currentUserId, targetUserId] } } } },
-      ],
-    },
-    select: {
-      ...CHANNEL_LIST_SELECT,
-      messages: {
-        where: { deletedAt: null },
-        orderBy: { createdAt: 'desc' },
-        take: 1,
-        select: MESSAGE_PREVIEW_SELECT,
-      },
-    },
-  });
+  const lockKey = Math.min(currentId, targetId) * 1_000_000 + Math.max(currentId, targetId);
 
-  if (existingChannel && existingChannel.members.length === 2) {
-    const { messages, ...channelData } = existingChannel;
-    return {
-      channel: {
-        ...channelData,
-        lastMessage: messages[0] || null,
-        unreadCount: 0,
-      },
-      wasCreated: false,
-    };
-  }
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${lockKey})`;
 
-  const newChannel = await prisma.$transaction(async (tx) => {
+    const existingIds = await findDmChannelIdsForPair(tx, currentId, targetId);
+
+    if (existingIds.length > 0) {
+      const canonicalId = await consolidateDuplicateDmChannels(tx, existingIds);
+      const channel = await loadChannelListItem(tx, canonicalId, currentId);
+      return { channel, wasCreated: false };
+    }
+
     const channel = await tx.channel.create({
       data: {
         type: 'DM',
-        createdBy: currentUserId,
+        createdBy: currentId,
         name: null,
       },
     });
 
     await tx.channelMember.createMany({
       data: [
-        { channelId: channel.id, userId: currentUserId, lastReadAt: new Date() },
-        { channelId: channel.id, userId: targetUserId, lastReadAt: new Date() },
+        { channelId: channel.id, userId: currentId, lastReadAt: new Date() },
+        { channelId: channel.id, userId: targetId, lastReadAt: new Date() },
       ],
     });
 
-    return channel;
+    const fullChannel = await loadChannelListItem(tx, channel.id, currentId);
+    return { channel: fullChannel, wasCreated: true };
   });
-
-  const fullChannel = await prisma.channel.findUnique({
-    where: { id: newChannel.id },
-    select: CHANNEL_LIST_SELECT,
-  });
-
-  return {
-    channel: {
-      ...fullChannel,
-      lastMessage: null,
-      unreadCount: 0,
-    },
-    wasCreated: true,
-  };
 }
 
 async function createGroupChannel(creatorId, { name, memberIds }) {

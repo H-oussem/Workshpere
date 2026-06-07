@@ -41,6 +41,37 @@ async function sendTaskAssignedEmail({ to, assigneeName, taskTitle, projectName,
   }
 }
 
+async function sendMeetingInviteEmail({
+  to,
+  participantName,
+  eventTitle,
+  startTime,
+  endTime,
+  actorName,
+}) {
+  const transport = getTransporter();
+  if (!transport) {
+    console.warn('[email] EMAIL_* env vars not configured; skipping meeting invite email');
+    return;
+  }
+
+  const start = new Date(startTime).toLocaleString();
+  const end = endTime ? new Date(endTime).toLocaleString() : 'open-ended';
+
+  try {
+    await transport.sendMail({
+      from: process.env.EMAIL_USER,
+      to,
+      subject: `Meeting invite: ${eventTitle}`,
+      text: `Hi ${participantName},\n\n${actorName} invited you to "${eventTitle}" (${start} – ${end}).\n\n— WorkSphere`,
+      html: `<p>Hi ${participantName},</p><p><strong>${actorName}</strong> invited you to <strong>${eventTitle}</strong> (${start} – ${end}).</p><p>— WorkSphere</p>`,
+    });
+  } catch (err) {
+    console.error('[email] Failed to send meeting invite email', { to, err: err.message });
+  }
+}
+
 module.exports = {
   sendTaskAssignedEmail,
+  sendMeetingInviteEmail,
 };

@@ -46,3 +46,27 @@ export function formatDeadline(isoString) {
   const date = new Date(isoString);
   return date.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
 }
+
+export function flattenTasksWithProjectId(tasksByProjectId) {
+  const flat = [];
+  for (const [projectId, tasks] of Object.entries(tasksByProjectId || {})) {
+    for (const task of tasks) {
+      flat.push({ ...task, projectId: Number(projectId) });
+    }
+  }
+  return flat;
+}
+
+export function getMyAssignedTasks(tasksByProjectId, userId, { limit = 5 } = {}) {
+  if (!userId) return [];
+  const numericUserId = Number(userId);
+  return flattenTasksWithProjectId(tasksByProjectId)
+    .filter((t) => Number(t.assigneeId) === numericUserId && t.status !== 'DONE')
+    .sort((a, b) => {
+      if (!a.deadline && !b.deadline) return 0;
+      if (!a.deadline) return 1;
+      if (!b.deadline) return -1;
+      return new Date(a.deadline) - new Date(b.deadline);
+    })
+    .slice(0, limit);
+}

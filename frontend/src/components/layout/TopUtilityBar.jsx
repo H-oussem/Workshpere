@@ -3,7 +3,10 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import useAuthStore from '../../store/authStore';
 import useMessagesStore from '../../store/messagesStore';
 import useNotificationsStore from '../../store/notificationsStore';
+import useCalendarStore from '../../store/calendarStore';
 import useProjectsStore from '../../store/projectsStore';
+import NotificationPanel from '../notifications/NotificationPanel';
+import { canManageCalendarEvents } from '../../utils/eventDisplay';
 import { canManageProjects } from '../../utils/projectPermissions';
 import NavIcon from './NavIcon';
 
@@ -46,7 +49,9 @@ function TopUtilityBar({ title }) {
   const user = useAuthStore((state) => state.user);
   const unreadCount = useNotificationsStore((state) => state.unreadCount);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
   const menuRef = useRef(null);
+  const notifRef = useRef(null);
 
   const pageTitle = title || getPageTitle(location.pathname);
   const initials = getInitials(user?.name);
@@ -89,24 +94,16 @@ function TopUtilityBar({ title }) {
       </button>
     );
   } else if (
-    !location.pathname.startsWith('/projects') &&
-    !location.pathname.startsWith('/messages')
+    location.pathname.startsWith('/calendar') &&
+    canManageCalendarEvents(user?.role)
   ) {
-    const labels = {
-      '/calendar': 'New Event',
-      '/directory': 'Add Member',
-      '/settings': 'New Setting',
-    };
-    const label = Object.entries(labels).find(([path]) =>
-      location.pathname.startsWith(path)
-    )?.[1] || 'Create';
-
     createButton = (
       <button
         type="button"
+        onClick={() => useCalendarStore.getState().openNewEventModal()}
         className="rounded-lg bg-accent-warm px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-accent-hover"
       >
-        + {label}
+        + New Event
       </button>
     );
   }
@@ -115,6 +112,9 @@ function TopUtilityBar({ title }) {
     function handleClickOutside(event) {
       if (menuRef.current && !menuRef.current.contains(event.target)) {
         setMenuOpen(false);
+      }
+      if (notifRef.current && !notifRef.current.contains(event.target)) {
+        setNotifOpen(false);
       }
     }
     document.addEventListener('mousedown', handleClickOutside);
@@ -140,17 +140,21 @@ function TopUtilityBar({ title }) {
           <kbd className="rounded border border-stone-200/60 bg-card-base px-1.5 py-0.5 text-xs">⌘K</kbd>
         </button>
 
-        <button
-          type="button"
-          onClick={() => useNotificationsStore.getState().markRead()}
-          className="relative rounded-lg p-2 text-ink-muted transition-colors hover:bg-warm-surface hover:text-ink-primary"
-          aria-label="Notifications"
-        >
-          <NavIcon name="bell" className="h-5 w-5" />
-          {unreadCount > 0 && (
-            <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-accent-warm" />
-          )}
-        </button>
+        <div className="relative" ref={notifRef}>
+          <button
+            type="button"
+            onClick={() => setNotifOpen((prev) => !prev)}
+            className="relative rounded-lg p-2 text-ink-muted transition-colors hover:bg-warm-surface hover:text-ink-primary"
+            aria-label="Notifications"
+            aria-expanded={notifOpen}
+          >
+            <NavIcon name="bell" className="h-5 w-5" />
+            {unreadCount > 0 && (
+              <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-accent-warm" />
+            )}
+          </button>
+          <NotificationPanel isOpen={notifOpen} onClose={() => setNotifOpen(false)} />
+        </div>
 
         {createButton}
 

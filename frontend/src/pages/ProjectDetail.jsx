@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { useOutletContext, useParams } from 'react-router-dom';
+import { useOutletContext, useParams, useSearchParams } from 'react-router-dom';
 import ProjectsSubSidebar from '../components/projects/ProjectsSubSidebar';
 import ProjectSubHeader from '../components/projects/ProjectSubHeader';
 import KanbanBoard from '../components/projects/KanbanBoard';
@@ -13,6 +13,7 @@ const EMPTY_TASKS = [];
 
 function ProjectDetail() {
   const { projectId } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const numericProjectId = Number(projectId);
   const { setSubSidebarContent } = useOutletContext();
 
@@ -38,6 +39,23 @@ function ProjectDetail() {
     fetchProject(projectId);
     fetchTasks(projectId);
   }, [projectId, fetchProject, fetchTasks]);
+
+  useEffect(() => {
+    const activeTask = searchParams.get('activeTask');
+    if (!activeTask || isLoadingTasks) return;
+
+    const taskId = Number(activeTask);
+    if (Number.isNaN(taskId)) {
+      setSearchParams({}, { replace: true });
+      return;
+    }
+
+    const taskExists = tasks.some((t) => Number(t.id) === taskId);
+    if (taskExists) {
+      openTaskDrawer(taskId);
+    }
+    setSearchParams({}, { replace: true });
+  }, [searchParams, isLoadingTasks, tasks, openTaskDrawer, setSearchParams]);
 
   const isProjectReady =
     activeProject && Number(activeProject.id) === numericProjectId;

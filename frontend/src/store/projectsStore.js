@@ -18,6 +18,7 @@ const useProjectsStore = create((set, get) => ({
   activeProject: null,
   tasksByProjectId: {},
   activeTaskId: null,
+  activeTaskProjectId: null,
   commentsByTaskId: {},
   isLoadingProjects: false,
   isLoadingTasks: false,
@@ -297,13 +298,28 @@ const useProjectsStore = create((set, get) => ({
       return {
         tasksByProjectId: { ...state.tasksByProjectId, [projectId]: tasks },
         activeTaskId: Number(state.activeTaskId) === Number(taskId) ? null : state.activeTaskId,
+        activeTaskProjectId:
+          Number(state.activeTaskId) === Number(taskId) ? null : state.activeTaskProjectId,
         projects: updateProjectProgress(state.projects, projectId, tasks),
       };
     });
   },
 
-  openTaskDrawer: (taskId) => set({ activeTaskId: Number(taskId) }),
-  closeTaskDrawer: () => set({ activeTaskId: null }),
+  openTaskDrawer: (taskId, projectId) =>
+    set({
+      activeTaskId: Number(taskId),
+      activeTaskProjectId: projectId ? Number(projectId) : null,
+    }),
+  closeTaskDrawer: () => set({ activeTaskId: null, activeTaskProjectId: null }),
+
+  refreshAllProjectTasks: async () => {
+    const { projects, fetchProjects, fetchTasks } = get();
+    if (!projects.length) {
+      await fetchProjects();
+    }
+    const list = get().projects;
+    await Promise.all(list.map((p) => fetchTasks(p.id)));
+  },
 
   fetchTaskComments: async (projectId, taskId) => {
     const key = Number(taskId);

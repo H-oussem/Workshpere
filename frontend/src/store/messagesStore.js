@@ -8,8 +8,10 @@ import {
   rejoinActiveChannel as socketRejoinActiveChannel,
 } from '../services/socket.service';
 import { normalizeMessage } from '../utils/messageUtils';
+import { dedupeDmChannels } from '../utils/channelDisplay';
 import useAuthStore from './authStore';
 import useNotificationsStore from './notificationsStore';
+import useDashboardStore from './dashboardStore';
 
 const MESSAGE_LIMIT = 50;
 
@@ -101,7 +103,9 @@ const useMessagesStore = create((set, get) => ({
     set({ isLoadingChannels: true, error: null });
     try {
       const channels = await messagesService.getChannels();
-      set({ channels: sortChannelsByUpdatedAt(channels), isLoadingChannels: false });
+      const userId = useAuthStore.getState().user?.id;
+      const deduped = userId != null ? dedupeDmChannels(channels, userId) : channels;
+      set({ channels: sortChannelsByUpdatedAt(deduped), isLoadingChannels: false });
     } catch {
       set({ isLoadingChannels: false, error: 'Failed to load conversations' });
     }
@@ -355,6 +359,7 @@ const useMessagesStore = create((set, get) => ({
 
       onNotificationReceive: (notification) => {
         useNotificationsStore.getState().pushNotification(notification);
+        useDashboardStore.getState().handleSocketNotification(notification);
       },
     });
 

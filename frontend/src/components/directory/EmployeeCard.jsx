@@ -1,31 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import useAuthStore from '../../store/authStore';
-
-const AVATAR_VARIANTS = [
-  'bg-accent-warm/10 text-accent-warm',
-  'bg-stone-200 text-ink-primary',
-  'bg-stone-300 text-ink-muted',
-  'bg-warm-surface text-ink-primary border border-stone-300',
-];
-
-const STATUS_COLORS = {
-  AVAILABLE: 'bg-status-available',
-  BUSY: 'bg-status-busy',
-  MEETING: 'bg-status-meeting',
-  REMOTE: 'bg-status-remote',
-  OFFLINE: 'bg-status-offline',
-};
-
-function getInitials(name) {
-  if (!name) return '?';
-  return name
-    .split(' ')
-    .map((part) => part[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
-}
+import AvatarWithPresence from '../shared/AvatarWithPresence';
 
 function formatRole(role) {
   if (!role) return '';
@@ -38,10 +14,6 @@ function EmployeeCard({ user, viewMode = 'grid' }) {
   const currentUserId = useAuthStore((state) => state.user?.id);
   const isCurrentUser =
     currentUserId != null && Number(user.id) === Number(currentUserId);
-
-  const initials = getInitials(user.name);
-  const avatarVariant = AVATAR_VARIANTS[Number(user.id) % 4];
-  const statusColor = STATUS_COLORS[user.status] || STATUS_COLORS.OFFLINE;
 
   const handleCardClick = () => {
     if (isCurrentUser) {
@@ -83,26 +55,7 @@ function EmployeeCard({ user, viewMode = 'grid' }) {
     </div>
   );
 
-  const avatar = (
-    <div className="relative shrink-0">
-      {user.avatar ? (
-        <img
-          src={user.avatar}
-          alt={user.name}
-          className="h-12 w-12 rounded-full object-cover"
-        />
-      ) : (
-        <div
-          className={`flex h-12 w-12 items-center justify-center rounded-full text-sm font-semibold ${avatarVariant}`}
-        >
-          {initials}
-        </div>
-      )}
-      <span
-        className={`absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-card-base ${statusColor}`}
-      />
-    </div>
-  );
+  const avatar = <AvatarWithPresence user={user} size="md" />;
 
   if (viewMode === 'list') {
     return (
