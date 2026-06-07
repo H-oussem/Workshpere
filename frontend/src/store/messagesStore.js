@@ -2,8 +2,10 @@ import { create } from 'zustand';
 import * as messagesService from '../services/messages.service';
 import {
   connectSocket,
+  disconnectSocket,
   emitChannelJoin,
   emitChannelLeave,
+  rejoinActiveChannel as socketRejoinActiveChannel,
 } from '../services/socket.service';
 import { normalizeMessage } from '../utils/messageUtils';
 import useAuthStore from './authStore';
@@ -47,6 +49,30 @@ const useMessagesStore = create((set, get) => ({
   isSocketInitialized: false,
 
   clearError: () => set({ error: null }),
+
+  rejoinActiveChannel: () => {
+    const { activeChannelId } = get();
+    socketRejoinActiveChannel(activeChannelId);
+  },
+
+  resetSession: () => {
+    const { activeChannelId } = get();
+    if (activeChannelId) {
+      emitChannelLeave(activeChannelId);
+    }
+    disconnectSocket();
+    set({
+      channels: [],
+      activeChannelId: null,
+      messagesByChannelId: {},
+      hasMoreByChannelId: {},
+      isLoadingChannels: false,
+      isLoadingMessages: false,
+      isSending: false,
+      error: null,
+      isSocketInitialized: false,
+    });
+  },
 
   deactivateChannel: () => {
     const { activeChannelId } = get();
@@ -159,12 +185,20 @@ const useMessagesStore = create((set, get) => ({
     try {
       const authUserId = useAuthStore.getState().user?.id;
       const rawMessage = await messagesService.sendMessage(activeChannelId, trimmed);
-      const message = normalizeMessage(rawMessage, authUserId);
+      const message = normalizeMessage(rawMessage);
+
+      if (
+        authUserId != null &&
+        message.senderId != null &&
+        Number(message.senderId) !== Number(authUserId)
+      ) {
+        await useAuthStore.getState().checkAuth();
+      }
 
       set((state) => {
         const existing = state.messagesByChannelId[activeChannelId] || [];
         const messages = existing.some((m) => m.id === message.id)
-          ? existing
+          ? existing.map((m) => (m.id === message.id ? message : m))
           : [...existing, message];
 
         const currentChannel = state.channels.find(
@@ -218,7 +252,9 @@ const useMessagesStore = create((set, get) => ({
 
       onMessageNew: (message) => {
         const authUserId = useAuthStore.getState().user?.id;
-        const normalized = normalizeMessage(message, authUserId);
+        const normalized = normalizeMessage(message);
+        if (normalized.senderId == null) return;
+
         const channelId = Number(normalized.channelId);
         const { activeChannelId } = get();
         const isActive = Number(activeChannelId) === channelId;

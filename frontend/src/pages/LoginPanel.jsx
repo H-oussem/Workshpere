@@ -2,10 +2,12 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import * as authService from '../services/auth.service';
 import useAuthStore from '../store/authStore';
+import useMessagesStore from '../store/messagesStore';
 
 function LoginPanel() {
   const navigate = useNavigate();
   const setUser = useAuthStore((state) => state.setUser);
+  const resetSession = useMessagesStore((state) => state.resetSession);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -19,6 +21,7 @@ function LoginPanel() {
     try {
       const response = await authService.login(email, password);
       if (response.success) {
+        resetSession();
         setUser(response.data.user);
         navigate('/dashboard');
       } else {

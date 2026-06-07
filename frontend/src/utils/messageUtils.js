@@ -8,7 +8,7 @@ export function isOwnMessage(message, currentUserId) {
   return Number(senderId) === Number(currentUserId);
 }
 
-export function normalizeMessage(message, fallbackSenderId) {
-  const senderId = getMessageSenderId(message) ?? fallbackSenderId;
+export function normalizeMessage(message) {
+  const senderId = getMessageSenderId(message);
   return senderId != null ? { ...message, senderId } : message;
 }

@@ -12,7 +12,7 @@ async function main() {
     where: { email: 'houssem@worksphere.com', isActive: true, deletedAt: null },
   });
   const userB = await prisma.user.findFirst({
-    where: { email: 'houssem@worksphere.local', isActive: true, deletedAt: null },
+    where: { email: 'khalil@worksphere.com', isActive: true, deletedAt: null },
   });
 
   checks.push(['User A exists', !!userA]);

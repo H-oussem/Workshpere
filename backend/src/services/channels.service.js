@@ -218,10 +218,30 @@ async function markChannelRead(channelId, userId) {
   return now;
 }
 
+async function getChannelMemberUserIds(channelId) {
+  const members = await prisma.channelMember.findMany({
+    where: {
+      channelId,
+      channel: { deletedAt: null },
+    },
+    select: { userId: true },
+  });
+  return members.map((m) => m.userId);
+}
+
+function broadcastMessageNew(io, channelId, message, memberIds) {
+  io.to(`channel:${channelId}`).emit('message_new', message);
+  memberIds.forEach((userId) => {
+    io.to(`user:${userId}`).emit('message_new', message);
+  });
+}
+
 module.exports = {
   listChannelsForUser,
   findOrCreateDm,
   createGroupChannel,
   getChannelById,
   markChannelRead,
+  getChannelMemberUserIds,
+  broadcastMessageNew,
 };

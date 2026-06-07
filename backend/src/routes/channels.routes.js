@@ -162,7 +162,8 @@ router.post(
       );
 
       const io = req.app.get('io');
-      io.to(`channel:${channelId}`).emit('message_new', message);
+      const memberIds = await channelsService.getChannelMemberUserIds(channelId);
+      channelsService.broadcastMessageNew(io, channelId, message, memberIds);
 
       return res.status(201).json({ success: true, data: message });
     } catch (error) {

@@ -2,15 +2,29 @@ const { Server } = require('socket.io');
 const cookie = require('cookie');
 const jwt = require('jsonwebtoken');
 const prisma = require('../utils/prisma');
+const channelsService = require('../services/channels.service');
 const { createMessage } = require('../services/messages.service');
 
-function initSocket(server) {
-  const allowedOrigin =
+function resolveSocketCorsOrigin() {
+  const allowed =
     process.env.FRONTEND_URL || process.env.CLIENT_URL || 'http://localhost:5173';
 
+  return (origin, callback) => {
+    if (!origin) return callback(null, true);
+
+    const isLocalDev = /^http:\/\/localhost:\d+$/.test(origin);
+    if (origin === allowed || (process.env.NODE_ENV !== 'production' && isLocalDev)) {
+      return callback(null, true);
+    }
+
+    return callback(new Error('Not allowed by CORS'));
+  };
+}
+
+function initSocket(server) {
   const io = new Server(server, {
     cors: {
-      origin: allowedOrigin,
+      origin: resolveSocketCorsOrigin(),
       credentials: true,
     },
   });
@@ -109,7 +123,8 @@ function initSocket(server) {
         }
 
         const message = await createMessage(cId, socket.user.userId, trimmed);
-        io.to(`channel:${cId}`).emit('message_new', message);
+        const memberIds = await channelsService.getChannelMemberUserIds(cId);
+        channelsService.broadcastMessageNew(io, cId, message, memberIds);
       } catch (error) {
         socket.emit('session_error', { success: false, error: error.message });
       }

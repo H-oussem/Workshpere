@@ -2,10 +2,21 @@ import { io } from 'socket.io-client';
 
 let socket = null;
 let listenersBound = false;
+let pendingChannelJoinId = null;
 
 function getSocketUrl() {
   const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:3001';
   return apiUrl.replace(/\/api\/?$/, '');
+}
+
+function flushChannelJoin(getActiveChannelId) {
+  const channelId =
+    pendingChannelJoinId != null ? pendingChannelJoinId : getActiveChannelId?.();
+
+  if (channelId != null) {
+    pendingChannelJoinId = null;
+    emitChannelJoin(channelId);
+  }
 }
 
 export function connectSocket(storeHandlers) {
@@ -41,17 +52,11 @@ export function connectSocket(storeHandlers) {
     });
 
     socket.on('connect', () => {
-      const activeChannelId = storeHandlers.getActiveChannelId();
-      if (activeChannelId) {
-        emitChannelJoin(activeChannelId);
-      }
+      flushChannelJoin(storeHandlers.getActiveChannelId);
     });
 
     socket.on('reconnect', () => {
-      const activeChannelId = storeHandlers.getActiveChannelId();
-      if (activeChannelId) {
-        emitChannelJoin(activeChannelId);
-      }
+      flushChannelJoin(storeHandlers.getActiveChannelId);
     });
 
     listenersBound = true;
@@ -66,6 +71,7 @@ export function disconnectSocket() {
     socket.disconnect();
     socket = null;
     listenersBound = false;
+    pendingChannelJoinId = null;
   }
 }
 
@@ -74,13 +80,32 @@ export function getSocket() {
 }
 
 export function emitChannelJoin(channelId) {
+  const id = Number(channelId);
+  if (Number.isNaN(id)) return;
+
   if (socket?.connected) {
-    socket.emit('channel_join', { channelId });
+    socket.emit('channel_join', { channelId: id });
+    pendingChannelJoinId = null;
+  } else {
+    pendingChannelJoinId = id;
   }
 }
 
 export function emitChannelLeave(channelId) {
+  const id = Number(channelId);
+  if (Number.isNaN(id)) return;
+
+  if (pendingChannelJoinId === id) {
+    pendingChannelJoinId = null;
+  }
+
   if (socket?.connected) {
-    socket.emit('channel_leave', { channelId });
+    socket.emit('channel_leave', { channelId: id });
+  }
+}
+
+export function rejoinActiveChannel(activeChannelId) {
+  if (activeChannelId != null) {
+    emitChannelJoin(activeChannelId);
   }
 }

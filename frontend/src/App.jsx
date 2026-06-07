@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import ProtectedRoute from './components/layout/ProtectedRoute';
 import AdminRouteGuard from './components/layout/AdminRouteGuard';
@@ -20,20 +20,49 @@ import useMessagesStore from './store/messagesStore';
 
 function App() {
   const checkAuth = useAuthStore((state) => state.checkAuth);
+  const refreshAuth = useAuthStore((state) => state.refreshAuth);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const user = useAuthStore((state) => state.user);
   const initGlobalSocket = useMessagesStore((state) => state.initGlobalSocket);
   const fetchChannels = useMessagesStore((state) => state.fetchChannels);
+  const resetSession = useMessagesStore((state) => state.resetSession);
+  const rejoinActiveChannel = useMessagesStore((state) => state.rejoinActiveChannel);
+  const prevUserIdRef = useRef(null);
 
   useEffect(() => {
     checkAuth();
   }, [checkAuth]);
 
   useEffect(() => {
-    if (!isAuthenticated || !user?.id) return;
+    const syncSession = () => {
+      if (document.visibilityState !== 'visible') return;
+      refreshAuth();
+      rejoinActiveChannel();
+    };
+
+    document.addEventListener('visibilitychange', syncSession);
+    window.addEventListener('focus', syncSession);
+    return () => {
+      document.removeEventListener('visibilitychange', syncSession);
+      window.removeEventListener('focus', syncSession);
+    };
+  }, [refreshAuth, rejoinActiveChannel]);
+
+  useEffect(() => {
+    if (!isAuthenticated || !user?.id) {
+      prevUserIdRef.current = null;
+      return;
+    }
+
+    const prevUserId = prevUserIdRef.current;
+    if (prevUserId != null && Number(prevUserId) !== Number(user.id)) {
+      resetSession();
+    }
+    prevUserIdRef.current = user.id;
+
     initGlobalSocket();
     fetchChannels();
-  }, [isAuthenticated, user?.id, initGlobalSocket, fetchChannels]);
+  }, [isAuthenticated, user?.id, initGlobalSocket, fetchChannels, resetSession]);
 
   return (
     <BrowserRouter>

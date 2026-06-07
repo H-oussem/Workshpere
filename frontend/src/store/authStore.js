@@ -33,6 +33,19 @@ const useAuthStore = create((set) => ({
       set({ isLoading: false });
     }
   },
+
+  refreshAuth: async () => {
+    try {
+      const response = await authService.getMe();
+      if (response.success) {
+        set({ user: response.data.user, isAuthenticated: true });
+      } else {
+        set({ user: null, isAuthenticated: false });
+      }
+    } catch {
+      set({ user: null, isAuthenticated: false });
+    }
+  },
 }));
 
 export default useAuthStore;
