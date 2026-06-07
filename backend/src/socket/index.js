@@ -3,6 +3,7 @@ const cookie = require('cookie');
 const jwt = require('jsonwebtoken');
 const prisma = require('../utils/prisma');
 const channelsService = require('../services/channels.service');
+const { assertCanPostToChannel } = require('../services/channels.service');
 const { createMessage } = require('../services/messages.service');
 
 function resolveSocketCorsOrigin() {
@@ -91,6 +92,12 @@ function initSocket(server) {
 
     socket.on('message_send', async ({ channelId, content }) => {
       try {
+        try {
+          await assertCanPostToChannel(channelId, socket.user.userId, socket.user.role);
+        } catch (err) {
+          return socket.emit('session_error', { success: false, error: err.message });
+        }
+
         const cId = parseInt(channelId, 10);
         if (Number.isNaN(cId)) {
           return socket.emit('session_error', {

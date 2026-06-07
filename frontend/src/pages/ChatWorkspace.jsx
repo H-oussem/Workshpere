@@ -3,6 +3,7 @@ import { useOutletContext, useSearchParams } from 'react-router-dom';
 import ChatEmptyState from '../components/messages/ChatEmptyState';
 import MessageThread from '../components/messages/MessageThread';
 import MessagesSubSidebar from '../components/messages/MessagesSubSidebar';
+import NewMessageModal from '../components/messages/NewMessageModal';
 import useAuthStore from '../store/authStore';
 import useMessagesStore from '../store/messagesStore';
 
@@ -64,6 +65,8 @@ function ChatWorkspace() {
       ) : (
         <ChatEmptyState />
       )}
+
+      <NewMessageModal />
     </div>
   );
 }

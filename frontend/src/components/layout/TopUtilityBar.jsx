@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import useAuthStore from '../../store/authStore';
+import useMessagesStore from '../../store/messagesStore';
 import NavIcon from './NavIcon';
 
 const PAGE_TITLES = {
@@ -94,6 +95,11 @@ function TopUtilityBar({ title }) {
 
         <button
           type="button"
+          onClick={
+            location.pathname.startsWith('/messages')
+              ? () => useMessagesStore.getState().openNewMessageModal()
+              : undefined
+          }
           className="rounded-lg bg-accent-warm px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-accent-hover"
         >
           + {createLabel}

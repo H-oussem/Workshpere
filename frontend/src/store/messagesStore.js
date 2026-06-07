@@ -47,8 +47,23 @@ const useMessagesStore = create((set, get) => ({
   isSending: false,
   error: null,
   isSocketInitialized: false,
+  isNewMessageModalOpen: false,
 
   clearError: () => set({ error: null }),
+
+  openNewMessageModal: () => set({ isNewMessageModalOpen: true }),
+  closeNewMessageModal: () => set({ isNewMessageModalOpen: false }),
+
+  createGroup: async (name, memberIds) => {
+    const { createGroupChannel } = await import('../services/messages.service');
+    const channel = await createGroupChannel(name, memberIds);
+    set((state) => ({
+      channels: upsertChannel(state.channels, { ...channel, unreadCount: 0 }),
+    }));
+    await get().setActiveChannel(channel.id);
+    set({ isNewMessageModalOpen: false });
+    return channel;
+  },
 
   rejoinActiveChannel: () => {
     const { activeChannelId } = get();

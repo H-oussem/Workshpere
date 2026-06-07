@@ -3,6 +3,7 @@ const { body, param, query, validationResult } = require('express-validator');
 const { verifyToken } = require('../middleware/auth.middleware');
 const { requireChannelMember } = require('../middleware/channelMember.middleware');
 const channelsService = require('../services/channels.service');
+const { assertCanPostToChannel } = require('../services/channels.service');
 const messagesService = require('../services/messages.service');
 
 const router = express.Router();
@@ -154,6 +155,12 @@ router.post(
   requireChannelMember,
   async (req, res) => {
     try {
+      try {
+        await assertCanPostToChannel(req.params.channelId, req.user.userId, req.user.role);
+      } catch (err) {
+        return res.status(err.status || 500).json({ success: false, error: err.message });
+      }
+
       const channelId = parseInt(req.params.channelId, 10);
       const message = await messagesService.createMessage(
         channelId,

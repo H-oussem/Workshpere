@@ -11,6 +11,16 @@ async function registerUser(name, email, password, role) {
     select: USER_SELECT,
   });
 
+  const { syncAnnouncementMembers } = require('./channels.service');
+  const announcementChannel = await prisma.channel.findFirst({
+    where: { type: 'ANNOUNCEMENT', deletedAt: null },
+  });
+  if (announcementChannel) {
+    await prisma.channelMember.create({
+      data: { channelId: announcementChannel.id, userId: user.id },
+    }).catch(() => {}); // Skip if already a member
+  }
+
   return user;
 }
 

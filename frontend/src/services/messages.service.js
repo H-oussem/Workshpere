@@ -10,6 +10,11 @@ export async function openDm(userId) {
   return data.data;
 }
 
+export async function createGroupChannel(name, memberIds) {
+  const { data } = await api.post('/api/channels', { name, memberIds });
+  return data.data;
+}
+
 export async function getMessages(channelId, params = {}) {
   const { data } = await api.get(`/api/channels/${channelId}/messages`, { params });
   return data.data.messages;

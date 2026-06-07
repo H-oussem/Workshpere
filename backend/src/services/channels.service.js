@@ -1,6 +1,80 @@
 const prisma = require('../utils/prisma');
 const { CHANNEL_LIST_SELECT, MESSAGE_PREVIEW_SELECT } = require('../utils/channelSelect');
 
+const ANNOUNCEMENT_CHANNEL_NAME = 'Announcements';
+
+async function ensureAnnouncementChannel() {
+  // Find existing announcement channel
+  let channel = await prisma.channel.findFirst({
+    where: { type: 'ANNOUNCEMENT', deletedAt: null },
+  });
+
+  if (!channel) {
+    // Find first active admin to be creator, fallback to lowest-id active user
+    const creator = await prisma.user.findFirst({
+      where: { isActive: true, deletedAt: null, role: 'ADMIN' },
+      orderBy: { id: 'asc' },
+    }) || await prisma.user.findFirst({
+      where: { isActive: true, deletedAt: null },
+      orderBy: { id: 'asc' },
+    });
+
+    if (!creator) return null; // No users yet — skip silently
+
+    channel = await prisma.channel.create({
+      data: {
+        name: ANNOUNCEMENT_CHANNEL_NAME,
+        type: 'ANNOUNCEMENT',
+        createdBy: creator.id,
+      },
+    });
+  }
+
+  await syncAnnouncementMembers(channel.id);
+  return channel;
+}
+
+async function syncAnnouncementMembers(channelId) {
+  const allActiveUsers = await prisma.user.findMany({
+    where: { isActive: true, deletedAt: null },
+    select: { id: true },
+  });
+
+  const existingMembers = await prisma.channelMember.findMany({
+    where: { channelId },
+    select: { userId: true },
+  });
+
+  const existingIds = new Set(existingMembers.map((m) => m.userId));
+  const missing = allActiveUsers.filter((u) => !existingIds.has(u.id));
+
+  if (missing.length > 0) {
+    await prisma.channelMember.createMany({
+      data: missing.map((u) => ({ channelId, userId: u.id })),
+      skipDuplicates: true,
+    });
+  }
+}
+
+async function assertCanPostToChannel(channelId, userId, role) {
+  const channel = await prisma.channel.findFirst({
+    where: { id: Number(channelId), deletedAt: null },
+  });
+
+  if (!channel) throw { status: 404, message: 'Channel not found' };
+
+  // Check membership
+  const member = await prisma.channelMember.findUnique({
+    where: { channelId_userId: { channelId: Number(channelId), userId: Number(userId) } },
+  });
+  if (!member) throw { status: 403, message: 'You are not a member of this channel' };
+
+  // Announcement channels: only ADMIN and MANAGER can post
+  if (channel.type === 'ANNOUNCEMENT' && role === 'EMPLOYEE') {
+    throw { status: 403, message: 'Only admins and managers can post in announcement channels' };
+  }
+}
+
 async function listChannelsForUser(userId) {
   const channels = await prisma.channel.findMany({
     where: {
@@ -237,6 +311,9 @@ function broadcastMessageNew(io, channelId, message, memberIds) {
 }
 
 module.exports = {
+  ensureAnnouncementChannel,
+  syncAnnouncementMembers,
+  assertCanPostToChannel,
   listChannelsForUser,
   findOrCreateDm,
   createGroupChannel,

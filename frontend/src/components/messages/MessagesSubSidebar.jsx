@@ -1,5 +1,6 @@
+import { partitionChannelsByType } from '../../utils/channelDisplay';
 import useMessagesStore from '../../store/messagesStore';
-import ChannelListItem from './ChannelListItem';
+import ChannelListSection from './ChannelListSection';
 
 const SKELETON_COUNT = 6;
 
@@ -8,6 +9,9 @@ function MessagesSubSidebar({ currentUserId }) {
   const activeChannelId = useMessagesStore((state) => state.activeChannelId);
   const isLoadingChannels = useMessagesStore((state) => state.isLoadingChannels);
   const setActiveChannel = useMessagesStore((state) => state.setActiveChannel);
+  const openNewMessageModal = useMessagesStore((state) => state.openNewMessageModal);
+
+  const { announcements, groups, dms } = partitionChannelsByType(channels);
 
   return (
     <div className="flex h-full flex-col">
@@ -28,22 +32,38 @@ function MessagesSubSidebar({ currentUserId }) {
               </div>
             ))}
           </div>
-        ) : channels.length === 0 ? (
-          <p className="px-2 py-4 text-center text-xs text-ink-muted">
-            No conversations yet
-          </p>
         ) : (
-          <div className="flex flex-col gap-0.5">
-            {channels.map((channel) => (
-              <ChannelListItem
-                key={channel.id}
-                channel={channel}
-                currentUserId={currentUserId}
-                isActive={Number(activeChannelId) === Number(channel.id)}
-                onSelect={setActiveChannel}
-              />
-            ))}
-          </div>
+          <>
+            <ChannelListSection
+              title="Announcements"
+              channels={announcements}
+              activeChannelId={activeChannelId}
+              onSelect={setActiveChannel}
+              emptyMessage="No announcements channel"
+              showCreate={false}
+              onCreate={null}
+            />
+
+            <ChannelListSection
+              title="Groups"
+              channels={groups}
+              activeChannelId={activeChannelId}
+              onSelect={setActiveChannel}
+              emptyMessage="No group channels yet"
+              showCreate
+              onCreate={openNewMessageModal}
+            />
+
+            <ChannelListSection
+              title="Direct Messages"
+              channels={dms}
+              activeChannelId={activeChannelId}
+              onSelect={setActiveChannel}
+              emptyMessage="No conversations yet"
+              showCreate={false}
+              onCreate={null}
+            />
+          </>
         )}
       </div>
     </div>

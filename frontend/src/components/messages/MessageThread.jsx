@@ -28,7 +28,9 @@ function MessageThread({ channelId }) {
   const title = getChannelTitle(channel, user?.id);
   const peer = channel?.type === 'DM' ? getDmPeer(channel, user?.id) : null;
   const statusColor = STATUS_COLORS[peer?.status] || STATUS_COLORS.OFFLINE;
-  const isReadOnly = channel?.type === 'ANNOUNCEMENT';
+  const isAnnouncement = channel?.type === 'ANNOUNCEMENT';
+  const canPostAnnouncement = user?.role === 'ADMIN' || user?.role === 'MANAGER';
+  const isReadOnly = isAnnouncement && !canPostAnnouncement;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">

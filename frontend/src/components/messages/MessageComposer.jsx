@@ -15,6 +15,9 @@ function MessageComposer({ onSend, isSending, isReadOnly }) {
     textarea.value = '';
     textarea.style.height = 'auto';
     await onSend(content);
+    requestAnimationFrame(() => {
+      textareaRef.current?.focus();
+    });
   }, [onSend, isReadOnly, isSending]);
 
   const handleKeyDown = (e) => {
@@ -34,7 +37,7 @@ function MessageComposer({ onSend, isSending, isReadOnly }) {
     return (
       <div className="border-t border-stone-200/60 bg-warm-surface/50 px-4 py-3">
         <p className="text-center text-sm text-ink-muted">
-          This is an announcement channel. Only admins can post here.
+          This is an announcement channel. Only admins and managers can post here.
         </p>
       </div>
     );
@@ -50,11 +53,11 @@ function MessageComposer({ onSend, isSending, isReadOnly }) {
           placeholder="Type a message..."
           onKeyDown={handleKeyDown}
           onInput={handleInput}
-          disabled={isSending}
-          className="max-h-[120px] min-h-[40px] flex-1 resize-none rounded-lg border border-stone-200/60 bg-warm-surface px-3 py-2 text-sm text-ink-primary placeholder:text-ink-muted focus:border-accent-warm focus:outline-none disabled:opacity-60"
+          className="max-h-[120px] min-h-[40px] flex-1 resize-none rounded-lg border border-stone-200/60 bg-warm-surface px-3 py-2 text-sm text-ink-primary placeholder:text-ink-muted focus:border-accent-warm focus:outline-none"
         />
         <button
           type="button"
+          onMouseDown={(e) => e.preventDefault()}
           onClick={handleSend}
           disabled={isSending}
           aria-label="Send message"

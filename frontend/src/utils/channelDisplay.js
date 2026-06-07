@@ -33,3 +33,11 @@ export function formatStatusLabel(status) {
   if (!status) return 'Offline';
   return status.charAt(0) + status.slice(1).toLowerCase();
 }
+
+export function partitionChannelsByType(channels = []) {
+  return {
+    announcements: channels.filter((c) => c.type === 'ANNOUNCEMENT'),
+    groups: channels.filter((c) => c.type === 'GROUP'),
+    dms: channels.filter((c) => c.type === 'DM'),
+  };
+}
