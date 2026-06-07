@@ -71,7 +71,28 @@ async function sendMeetingInviteEmail({
   }
 }
 
+async function sendMissedCallEmail({ to, calleeName, callerName }) {
+  const transport = getTransporter();
+  if (!transport) {
+    console.warn('[email] EMAIL_* env vars not configured; skipping missed call email');
+    return;
+  }
+
+  try {
+    await transport.sendMail({
+      from: process.env.EMAIL_USER,
+      to,
+      subject: `Missed call from ${callerName}`,
+      text: `Hi ${calleeName},\n\nYou missed a voice call from ${callerName}.\n\n— WorkSphere`,
+      html: `<p>Hi ${calleeName},</p><p>You missed a voice call from <strong>${callerName}</strong>.</p><p>— WorkSphere</p>`,
+    });
+  } catch (err) {
+    console.error('[email] Failed to send missed call email', { to, err: err.message });
+  }
+}
+
 module.exports = {
   sendTaskAssignedEmail,
   sendMeetingInviteEmail,
+  sendMissedCallEmail,
 };

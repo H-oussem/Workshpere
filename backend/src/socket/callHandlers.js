@@ -1,0 +1,239 @@
+const callsService = require('../services/calls.service');
+const { notifyCallMissed } = require('../services/notification.service');
+
+function emitToUser(io, userId, event, payload) {
+  io.to(`user:${userId}`).emit(event, payload);
+}
+
+function relayToPeer(io, session, fromUserId, event, payload) {
+  const peerId = callsService.getPeerUserId(session, fromUserId);
+  if (peerId) {
+    emitToUser(io, peerId, event, payload);
+  }
+}
+
+async function handleRingTimeout(io, callSessionId) {
+  const session = callsService.getSession(callSessionId);
+  if (!session || session.acceptedAt) return;
+
+  const callLog = await callsService.finalizeCall({
+    session,
+    status: 'MISSED',
+    endedAt: new Date(),
+  });
+
+  emitToUser(io, session.initiatorId, 'call_end', {
+    callSessionId,
+    status: 'MISSED',
+  });
+  emitToUser(io, session.receiverId, 'call_end', {
+    callSessionId,
+    status: 'MISSED',
+  });
+
+  await notifyCallMissed(io, {
+    calleeId: session.receiverId,
+    callerId: session.initiatorId,
+    callLogId: callLog?.id,
+  });
+}
+
+function registerCallHandlers(io, socket) {
+  const userId = socket.user.userId;
+
+  socket.on('call_initiate', async ({ receiverId }) => {
+    try {
+      if (callsService.isUserInCall(userId)) {
+        return socket.emit('call_error', { error: 'You are already in a call' });
+      }
+
+      const receiver = Number(receiverId);
+      if (callsService.isUserInCall(receiver)) {
+        return socket.emit('call_busy', { receiverId: receiver });
+      }
+
+      const { caller, callee } = await callsService.assertCanCall(userId, receiver);
+      const session = callsService.createSession(userId, receiver);
+
+      emitToUser(io, session.receiverId, 'call_incoming', {
+        callSessionId: session.callSessionId,
+        caller: {
+          id: caller.id,
+          name: caller.name,
+          avatar: caller.avatar,
+        },
+      });
+
+      socket.emit('call_initiated', {
+        callSessionId: session.callSessionId,
+        receiver: {
+          id: callee.id,
+          name: callee.name,
+          avatar: callee.avatar,
+        },
+      });
+
+      callsService.scheduleRingTimeout(session.callSessionId, (callSessionId) => {
+        handleRingTimeout(io, callSessionId).catch((err) => {
+          console.error('[calls] ring timeout error:', err.message);
+        });
+      });
+    } catch (error) {
+      socket.emit('call_error', { error: error.message || 'Failed to initiate call' });
+    }
+  });
+
+  socket.on('call_accept', ({ callSessionId }) => {
+    const session = callsService.getSession(callSessionId);
+    if (!session) {
+      return socket.emit('call_error', { error: 'Call session not found' });
+    }
+    if (Number(session.receiverId) !== Number(userId)) {
+      return socket.emit('call_error', { error: 'Forbidden' });
+    }
+
+    callsService.markSessionAccepted(callSessionId);
+    emitToUser(io, session.initiatorId, 'call_accepted', { callSessionId });
+    socket.emit('call_accepted', { callSessionId });
+  });
+
+  socket.on('call_offer', ({ callSessionId, sdp }) => {
+    const session = callsService.getSession(callSessionId);
+    if (!session) return;
+    if (
+      Number(session.initiatorId) !== Number(userId) &&
+      Number(session.receiverId) !== Number(userId)
+    ) {
+      return;
+    }
+    relayToPeer(io, session, userId, 'call_offer', { callSessionId, sdp });
+  });
+
+  socket.on('call_answer', ({ callSessionId, sdp }) => {
+    const session = callsService.getSession(callSessionId);
+    if (!session) return;
+    if (
+      Number(session.initiatorId) !== Number(userId) &&
+      Number(session.receiverId) !== Number(userId)
+    ) {
+      return;
+    }
+    relayToPeer(io, session, userId, 'call_answer', { callSessionId, sdp });
+  });
+
+  socket.on('call_ice_candidate', ({ callSessionId, candidate }) => {
+    const session = callsService.getSession(callSessionId);
+    if (!session) return;
+    if (
+      Number(session.initiatorId) !== Number(userId) &&
+      Number(session.receiverId) !== Number(userId)
+    ) {
+      return;
+    }
+    relayToPeer(io, session, userId, 'call_ice_candidate', { callSessionId, candidate });
+  });
+
+  socket.on('call_decline', async ({ callSessionId }) => {
+    const session = callsService.getSession(callSessionId);
+    if (!session) return;
+    if (Number(session.receiverId) !== Number(userId)) {
+      return socket.emit('call_error', { error: 'Forbidden' });
+    }
+
+    await callsService.finalizeCall({ session, status: 'DECLINED', endedAt: new Date() });
+    emitToUser(io, session.initiatorId, 'call_end', {
+      callSessionId,
+      status: 'DECLINED',
+    });
+  });
+
+  socket.on('call_cancel', async ({ callSessionId }) => {
+    const session = callsService.getSession(callSessionId);
+    if (!session) return;
+    if (Number(session.initiatorId) !== Number(userId)) {
+      return socket.emit('call_error', { error: 'Forbidden' });
+    }
+    if (session.acceptedAt) {
+      return socket.emit('call_error', { error: 'Call already accepted' });
+    }
+
+    const callLog = await callsService.finalizeCall({
+      session,
+      status: 'MISSED',
+      endedAt: new Date(),
+    });
+
+    emitToUser(io, session.receiverId, 'call_end', {
+      callSessionId,
+      status: 'MISSED',
+    });
+
+    await notifyCallMissed(io, {
+      calleeId: session.receiverId,
+      callerId: session.initiatorId,
+      callLogId: callLog?.id,
+    });
+  });
+
+  socket.on('call_end', async ({ callSessionId }) => {
+    const session = callsService.getSession(callSessionId);
+    if (!session) return;
+    if (
+      Number(session.initiatorId) !== Number(userId) &&
+      Number(session.receiverId) !== Number(userId)
+    ) {
+      return;
+    }
+
+    const status = session.acceptedAt ? 'COMPLETED' : 'MISSED';
+    await callsService.finalizeCall({
+      session,
+      status,
+      startedAt: session.startedAt,
+      endedAt: new Date(),
+    });
+
+    relayToPeer(io, session, userId, 'call_end', { callSessionId, status });
+  });
+
+  socket.on('call_retry_request', ({ callSessionId }) => {
+    const session = callsService.getSession(callSessionId);
+    if (!session) return;
+    if (Number(session.receiverId) !== Number(userId)) return;
+    relayToPeer(io, session, userId, 'call_retry_request', { callSessionId });
+  });
+}
+
+async function handleUserDisconnect(io, userId) {
+  if (!callsService.isUserInCall(userId)) return;
+
+  const session = callsService.getSessionForUser(userId);
+  if (!session) return;
+
+  const peerId = callsService.getPeerUserId(session, userId);
+  const status = session.acceptedAt ? 'FAILED' : 'MISSED';
+
+  const callLog = await callsService.finalizeCall({
+    session,
+    status,
+    startedAt: session.startedAt,
+    endedAt: new Date(),
+  });
+
+  if (peerId) {
+    emitToUser(io, peerId, 'call_end', {
+      callSessionId: session.callSessionId,
+      status,
+    });
+  }
+
+  if (status === 'MISSED' && Number(userId) === Number(session.initiatorId)) {
+    await notifyCallMissed(io, {
+      calleeId: session.receiverId,
+      callerId: session.initiatorId,
+      callLogId: callLog?.id,
+    });
+  }
+}
+
+module.exports = { registerCallHandlers, handleUserDisconnect };

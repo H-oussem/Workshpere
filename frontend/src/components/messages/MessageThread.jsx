@@ -1,6 +1,7 @@
 import useAuthStore from '../../store/authStore';
 import useMessagesStore from '../../store/messagesStore';
 import { formatStatusLabel, getChannelTitle, getDmPeer } from '../../utils/channelDisplay';
+import CallButton from '../calls/CallButton';
 import MessageStream from '../shared/MessageStream';
 
 const STATUS_COLORS = {
@@ -58,7 +59,7 @@ function MessageThread({ channelId }) {
             />
           )}
         </div>
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <h1 className="truncate font-display text-base font-semibold text-ink-primary">
             {title}
           </h1>
@@ -72,6 +73,9 @@ function MessageThread({ channelId }) {
             <p className="text-xs text-ink-muted">Announcements</p>
           )}
         </div>
+        {peer && (
+          <CallButton peerId={peer.id} peerName={peer.name} />
+        )}
       </header>
 
       {error && (

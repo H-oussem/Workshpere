@@ -1,0 +1,195 @@
+const crypto = require('crypto');
+const prisma = require('../utils/prisma');
+
+const RING_TIMEOUT_MS = 30_000;
+
+/** @type {Map<string, object>} */
+const activeSessions = new Map();
+
+/** @type {Map<string, NodeJS.Timeout>} */
+const ringTimers = new Map();
+
+function getPeerUserId(session, userId) {
+  const uid = Number(userId);
+  if (Number(session.initiatorId) === uid) return session.receiverId;
+  if (Number(session.receiverId) === uid) return session.initiatorId;
+  return null;
+}
+
+async function assertCanCall(initiatorId, receiverId) {
+  const initiator = Number(initiatorId);
+  const receiver = Number(receiverId);
+
+  if (!initiator || !receiver) {
+    const error = new Error('Invalid user id');
+    error.status = 400;
+    throw error;
+  }
+
+  if (initiator === receiver) {
+    const error = new Error('Cannot call yourself');
+    error.status = 400;
+    throw error;
+  }
+
+  const users = await prisma.user.findMany({
+    where: {
+      id: { in: [initiator, receiver] },
+      isActive: true,
+      deletedAt: null,
+    },
+    select: { id: true, name: true, avatar: true },
+  });
+
+  if (users.length !== 2) {
+    const error = new Error('One or both users are invalid');
+    error.status = 400;
+    throw error;
+  }
+
+  const caller = users.find((u) => u.id === initiator);
+  const callee = users.find((u) => u.id === receiver);
+
+  return { caller, callee };
+}
+
+function isUserInCall(userId) {
+  const uid = Number(userId);
+  for (const session of activeSessions.values()) {
+    if (Number(session.initiatorId) === uid || Number(session.receiverId) === uid) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function getSession(callSessionId) {
+  return activeSessions.get(callSessionId) || null;
+}
+
+function getSessionForUser(userId) {
+  const uid = Number(userId);
+  for (const session of activeSessions.values()) {
+    if (Number(session.initiatorId) === uid || Number(session.receiverId) === uid) {
+      return session;
+    }
+  }
+  return null;
+}
+
+function clearRingTimer(callSessionId) {
+  const timer = ringTimers.get(callSessionId);
+  if (timer) {
+    clearTimeout(timer);
+    ringTimers.delete(callSessionId);
+  }
+}
+
+function createSession(initiatorId, receiverId) {
+  const callSessionId = crypto.randomUUID();
+  const session = {
+    callSessionId,
+    initiatorId: Number(initiatorId),
+    receiverId: Number(receiverId),
+    acceptedAt: null,
+    startedAt: null,
+    createdAt: new Date(),
+  };
+  activeSessions.set(callSessionId, session);
+  return session;
+}
+
+function markSessionAccepted(callSessionId) {
+  const session = activeSessions.get(callSessionId);
+  if (!session) return null;
+  session.acceptedAt = new Date();
+  session.startedAt = session.acceptedAt;
+  clearRingTimer(callSessionId);
+  return session;
+}
+
+function endSession(callSessionId) {
+  clearRingTimer(callSessionId);
+  activeSessions.delete(callSessionId);
+}
+
+async function finalizeCall({ session, status, startedAt, endedAt }) {
+  if (!session) return null;
+
+  const ended = endedAt || new Date();
+  const started = startedAt || session.startedAt || session.createdAt;
+  const durationSeconds = Math.max(
+    0,
+    Math.floor((ended.getTime() - new Date(started).getTime()) / 1000)
+  );
+
+  const callLog = await prisma.callLog.create({
+    data: {
+      initiatorId: session.initiatorId,
+      receiverId: session.receiverId,
+      startedAt: status === 'COMPLETED' ? started : null,
+      endedAt: ended,
+      duration: status === 'COMPLETED' ? durationSeconds : null,
+      status,
+    },
+  });
+
+  endSession(session.callSessionId);
+  return callLog;
+}
+
+function scheduleRingTimeout(callSessionId, onTimeout) {
+  clearRingTimer(callSessionId);
+  const timer = setTimeout(() => {
+    ringTimers.delete(callSessionId);
+    onTimeout(callSessionId);
+  }, RING_TIMEOUT_MS);
+  ringTimers.set(callSessionId, timer);
+}
+
+async function listRecentCalls(userId, limit = 10) {
+  const uid = Number(userId);
+  const take = Math.min(Math.max(Number(limit) || 10, 1), 50);
+
+  const logs = await prisma.callLog.findMany({
+    where: {
+      OR: [{ initiatorId: uid }, { receiverId: uid }],
+    },
+    orderBy: { createdAt: 'desc' },
+    take,
+    include: {
+      initiator: { select: { id: true, name: true, avatar: true } },
+      receiver: { select: { id: true, name: true, avatar: true } },
+    },
+  });
+
+  return logs.map((log) => ({
+    id: log.id,
+    status: log.status,
+    duration: log.duration,
+    startedAt: log.startedAt,
+    endedAt: log.endedAt,
+    createdAt: log.createdAt,
+    initiator: log.initiator,
+    receiver: log.receiver,
+    peer: Number(log.initiatorId) === uid ? log.receiver : log.initiator,
+    direction: Number(log.initiatorId) === uid ? 'outgoing' : 'incoming',
+  }));
+}
+
+module.exports = {
+  RING_TIMEOUT_MS,
+  activeSessions,
+  assertCanCall,
+  isUserInCall,
+  getSession,
+  getSessionForUser,
+  getPeerUserId,
+  createSession,
+  markSessionAccepted,
+  endSession,
+  finalizeCall,
+  scheduleRingTimeout,
+  clearRingTimer,
+  listRecentCalls,
+};

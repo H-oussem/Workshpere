@@ -1,4 +1,9 @@
 import { Navigate, Outlet } from 'react-router-dom';
+import ActiveCallOverlay from '../calls/ActiveCallOverlay';
+import CallConnectionFailedBanner from '../calls/CallConnectionFailedBanner';
+import CallMinimizedPill from '../calls/CallMinimizedPill';
+import CallPermissionCard from '../calls/CallPermissionCard';
+import IncomingCallModal from '../calls/IncomingCallModal';
 import useAuthStore from '../../store/authStore';
 
 function ProtectedRoute() {
@@ -17,7 +22,16 @@ function ProtectedRoute() {
     return <Navigate to="/login" replace />;
   }
 
-  return <Outlet />;
+  return (
+    <>
+      <IncomingCallModal />
+      <ActiveCallOverlay />
+      <CallMinimizedPill />
+      <CallConnectionFailedBanner />
+      <CallPermissionCard />
+      <Outlet />
+    </>
+  );
 }
 
 export default ProtectedRoute;

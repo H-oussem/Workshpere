@@ -2,6 +2,7 @@ import { io } from 'socket.io-client';
 
 let socket = null;
 let listenersBound = false;
+let callListenersBound = false;
 let pendingChannelJoinId = null;
 
 function getSocketUrl() {
@@ -69,12 +70,66 @@ export function connectSocket(storeHandlers) {
   return socket;
 }
 
+export function bindCallHandlers(handlers) {
+  if (!socket || callListenersBound || !handlers) return;
+
+  socket.on('call_initiated', (payload) => handlers.onCallInitiated?.(payload));
+  socket.on('call_incoming', (payload) => handlers.onCallIncoming?.(payload));
+  socket.on('call_accepted', (payload) => handlers.onCallAccepted?.(payload));
+  socket.on('call_offer', (payload) => handlers.onCallOffer?.(payload));
+  socket.on('call_answer', (payload) => handlers.onCallAnswer?.(payload));
+  socket.on('call_ice_candidate', (payload) => handlers.onCallIceCandidate?.(payload));
+  socket.on('call_end', (payload) => handlers.onCallEnd?.(payload));
+  socket.on('call_busy', (payload) => handlers.onCallBusy?.(payload));
+  socket.on('call_error', (payload) => handlers.onCallError?.(payload));
+  socket.on('call_retry_request', (payload) => handlers.onCallRetryRequest?.(payload));
+
+  callListenersBound = true;
+}
+
+export function emitCallInitiate(receiverId) {
+  socket?.emit('call_initiate', { receiverId: Number(receiverId) });
+}
+
+export function emitCallAccept(callSessionId) {
+  socket?.emit('call_accept', { callSessionId });
+}
+
+export function emitCallOffer(callSessionId, sdp) {
+  socket?.emit('call_offer', { callSessionId, sdp });
+}
+
+export function emitCallAnswer(callSessionId, sdp) {
+  socket?.emit('call_answer', { callSessionId, sdp });
+}
+
+export function emitCallIceCandidate(callSessionId, candidate) {
+  socket?.emit('call_ice_candidate', { callSessionId, candidate });
+}
+
+export function emitCallDecline(callSessionId) {
+  socket?.emit('call_decline', { callSessionId });
+}
+
+export function emitCallCancel(callSessionId) {
+  socket?.emit('call_cancel', { callSessionId });
+}
+
+export function emitCallEnd(callSessionId) {
+  socket?.emit('call_end', { callSessionId });
+}
+
+export function emitCallRetryRequest(callSessionId) {
+  socket?.emit('call_retry_request', { callSessionId });
+}
+
 export function disconnectSocket() {
   if (socket) {
     socket.removeAllListeners();
     socket.disconnect();
     socket = null;
     listenersBound = false;
+    callListenersBound = false;
     pendingChannelJoinId = null;
   }
 }

@@ -16,8 +16,10 @@ import SettingsNotifications from './pages/settings/SettingsNotifications';
 import SettingsProfile from './pages/settings/SettingsProfile';
 import SettingsWorkspace from './pages/settings/SettingsWorkspace';
 import useAuthStore from './store/authStore';
+import useCallsStore from './store/callsStore';
 import useMessagesStore from './store/messagesStore';
 import useNotificationsStore from './store/notificationsStore';
+import { bindCallHandlers } from './services/socket.service';
 
 function App() {
   const checkAuth = useAuthStore((state) => state.checkAuth);
@@ -62,6 +64,7 @@ function App() {
     prevUserIdRef.current = user.id;
 
     initGlobalSocket();
+    useCallsStore.getState().initCallSocket(bindCallHandlers);
     fetchChannels();
     useNotificationsStore.getState().clearNotifications();
   }, [isAuthenticated, user?.id, initGlobalSocket, fetchChannels, resetSession]);

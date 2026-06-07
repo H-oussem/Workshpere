@@ -19,6 +19,10 @@ function getNotificationLabel(notification) {
       return notification.title || 'Meeting invite';
     case 'TASK_ASSIGNED':
       return notification.title || 'Task assigned';
+    case 'CALL_MISSED':
+      return notification.callerName
+        ? `Missed call from ${notification.callerName}`
+        : 'Missed voice call';
     default:
       return notification.title || notification.type || 'Notification';
   }
@@ -35,6 +39,10 @@ function NotificationPanel({ isOpen, onClose }) {
     if (notification.type === 'MEETING_INVITE' && notification.eventId) {
       onClose();
       navigate(`/calendar?eventId=${notification.eventId}`);
+    }
+    if (notification.type === 'CALL_MISSED' && notification.callerId) {
+      onClose();
+      navigate(`/messages?dmUserId=${notification.callerId}`);
     }
   }
 
@@ -54,7 +62,7 @@ function NotificationPanel({ isOpen, onClose }) {
         ) : (
           <ul className="py-1">
             {notifications.map((notification, index) => (
-              <li key={`${notification.type}-${notification.eventId || notification.taskId || index}`}>
+              <li key={`${notification.type}-${notification.eventId || notification.taskId || notification.callerId || index}`}>
                 <button
                   type="button"
                   onClick={() => handleNotificationClick(notification)}
