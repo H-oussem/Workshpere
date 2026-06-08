@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import useAuthStore from '../../store/authStore';
 import useDirectoryStore from '../../store/directoryStore';
+import useWorkspaceStore, { selectWorkspaceDepartments } from '../../store/workspaceStore';
 import { updateProfile, updateStatus } from '../../services/users.service';
 
 const INPUT_CLASS =
@@ -39,6 +40,7 @@ function SettingsProfile() {
   const isLoading = useAuthStore((state) => state.isLoading);
   const setUser = useAuthStore((state) => state.setUser);
   const updateUserInDirectory = useDirectoryStore((state) => state.updateUser);
+  const departmentOptions = useWorkspaceStore(selectWorkspaceDepartments);
 
   const [draft, setDraft] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -182,13 +184,19 @@ function SettingsProfile() {
             >
               Department
             </label>
-            <input
+            <select
               id="profile-department"
-              type="text"
               value={formValues.department}
               onChange={(e) => updateField('department', e.target.value)}
               className={INPUT_CLASS}
-            />
+            >
+              <option value="">None</option>
+              {departmentOptions.map((dept) => (
+                <option key={dept} value={dept}>
+                  {dept}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div>

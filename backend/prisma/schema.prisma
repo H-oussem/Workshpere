@@ -62,6 +62,13 @@ enum CallStatus {
 
 // ─── Models ───────────────────────────────────────────────────────────────────
 
+model Workspace {
+  id          Int      @id @default(autoincrement())
+  name        String   @default("WorkSphere")
+  departments String[]
+  updatedAt   DateTime @updatedAt
+}
+
 model User {
   id         Int        @id @default(autoincrement())
   name       String

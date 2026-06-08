@@ -16,6 +16,7 @@ import SettingsNotifications from './pages/settings/SettingsNotifications';
 import SettingsProfile from './pages/settings/SettingsProfile';
 import SettingsWorkspace from './pages/settings/SettingsWorkspace';
 import useAuthStore from './store/authStore';
+import useWorkspaceStore from './store/workspaceStore';
 import useCallsStore from './store/callsStore';
 import useMessagesStore from './store/messagesStore';
 import useNotificationsStore from './store/notificationsStore';
@@ -67,6 +68,7 @@ function App() {
     useCallsStore.getState().initCallSocket(bindCallHandlers);
     fetchChannels();
     useNotificationsStore.getState().clearNotifications();
+    useWorkspaceStore.getState().fetchWorkspace();
   }, [isAuthenticated, user?.id, initGlobalSocket, fetchChannels, resetSession]);
 
   return (

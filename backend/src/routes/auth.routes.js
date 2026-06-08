@@ -13,40 +13,6 @@ const cookieOptions = {
 };
 
 router.post(
-  '/register',
-  [
-    body('name').notEmpty().withMessage('Name is required'),
-    body('email').isEmail().withMessage('Valid email is required'),
-    body('password')
-      .isLength({ min: 8 })
-      .withMessage('Password must be at least 8 characters'),
-    body('role')
-      .isIn(['ADMIN', 'MANAGER', 'EMPLOYEE'])
-      .withMessage('Role must be ADMIN, MANAGER, or EMPLOYEE'),
-  ],
-  async (req, res) => {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      return res.status(400).json({ success: false, error: errors.array()[0].msg });
-    }
-
-    try {
-      const { name, email, password, role } = req.body;
-      const user = await authService.registerUser(name, email, password, role);
-      const token = authService.generateToken(user.id, user.role);
-      res.cookie('token', token, cookieOptions);
-      res.json({ success: true, data: { user } });
-    } catch (err) {
-      if (err.code === 'P2002') {
-        return res.status(409).json({ success: false, error: 'Email already in use' });
-      }
-      console.error('Register error:', err);
-      res.status(500).json({ success: false, error: 'Registration failed' });
-    }
-  }
-);
-
-router.post(
   '/login',
   [
     body('email').isEmail().withMessage('Valid email is required'),

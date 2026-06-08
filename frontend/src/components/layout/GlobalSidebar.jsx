@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import useAuthStore from '../../store/authStore';
 import useMessagesStore from '../../store/messagesStore';
+import useWorkspaceStore, { selectWorkspaceName } from '../../store/workspaceStore';
 import NavIcon from './NavIcon';
 
 const NAV_ITEMS = [
@@ -42,6 +43,7 @@ function getStatusColor(status) {
 function GlobalSidebar() {
   const [expanded, setExpanded] = useState(false);
   const user = useAuthStore((state) => state.user);
+  const workspaceName = useWorkspaceStore(selectWorkspaceName);
   const channels = useMessagesStore((state) => state.channels);
   const totalUnread = channels.reduce((sum, channel) => sum + (channel.unreadCount || 0), 0);
 
@@ -57,10 +59,13 @@ function GlobalSidebar() {
       <div className={`flex h-14 items-center border-b border-stone-200/60 ${expanded ? 'px-5' : 'justify-center'}`}>
         {expanded ? (
           <span className="font-display text-lg font-semibold text-ink-primary">
-            WorkSphere<span className="text-accent-warm">.</span>
+            {workspaceName}
+            <span className="text-accent-warm">.</span>
           </span>
         ) : (
-          <span className="font-display text-xl font-bold text-accent-warm">W</span>
+          <span className="font-display text-xl font-bold text-accent-warm">
+            {workspaceName.charAt(0).toUpperCase()}
+          </span>
         )}
       </div>
 

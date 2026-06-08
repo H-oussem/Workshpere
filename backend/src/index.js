@@ -13,6 +13,8 @@ const projectsRouter = require('./routes/projects.routes');
 const tasksRouter = require('./routes/tasks.routes');
 const calendarRouter = require('./routes/calendar.routes');
 const callsRouter = require('./routes/calls.routes');
+const workspaceRouter = require('./routes/workspace.routes');
+const adminRouter = require('./routes/admin.routes');
 const { initSocket } = require('./socket');
 
 const app = express();
@@ -54,6 +56,8 @@ app.use('/api/projects', projectsRouter);
 app.use('/api/projects/:projectId/tasks', tasksRouter);
 app.use('/api/calendar', calendarRouter);
 app.use('/api/calls', callsRouter);
+app.use('/api/workspace', workspaceRouter);
+app.use('/api/admin', adminRouter);
 
 const server = http.createServer(app);
 const io = initSocket(server);

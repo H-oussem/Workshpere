@@ -16,6 +16,7 @@ const USER_SELECT = {
   prefAnnouncement: true,
   prefChatMention: true,
   prefCallMissed: true,
+  updatedAt: true,
 };
 
 module.exports = { USER_SELECT };

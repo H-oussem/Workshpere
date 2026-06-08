@@ -2,26 +2,10 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const prisma = require('../utils/prisma');
 const { USER_SELECT } = require('../utils/userSelect');
+const { provisionUser } = require('../utils/userProvisioning');
 
-async function registerUser(name, email, password, role) {
-  const hashedPassword = await bcrypt.hash(password, 12);
-
-  const user = await prisma.user.create({
-    data: { name, email, password: hashedPassword, role },
-    select: USER_SELECT,
-  });
-
-  const { syncAnnouncementMembers } = require('./channels.service');
-  const announcementChannel = await prisma.channel.findFirst({
-    where: { type: 'ANNOUNCEMENT', deletedAt: null },
-  });
-  if (announcementChannel) {
-    await prisma.channelMember.create({
-      data: { channelId: announcementChannel.id, userId: user.id },
-    }).catch(() => {}); // Skip if already a member
-  }
-
-  return user;
+async function registerUser(name, email, password, role, department) {
+  return provisionUser({ name, email, password, role, department });
 }
 
 async function loginUser(email, password) {

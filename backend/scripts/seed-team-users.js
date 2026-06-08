@@ -79,7 +79,7 @@ async function main() {
   for (const user of stale) {
     await prisma.user.update({
       where: { id: user.id },
-      data: { deletedAt: new Date(), isActive: false },
+      data: { isActive: false },
     });
     console.log(`Deactivated stale account: ${user.name} <${user.email}>`);
   }
