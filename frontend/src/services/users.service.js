@@ -24,3 +24,14 @@ export async function updateNotificationPrefs(prefs) {
   const { data } = await api.patch('/api/users/me', prefs);
   return data.data.user;
 }
+
+export async function uploadAvatar(file) {
+  const formData = new FormData();
+  formData.append('file', file);
+
+  const { data } = await api.post('/api/users/me/avatar', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
+
+  return data.data.user;
+}

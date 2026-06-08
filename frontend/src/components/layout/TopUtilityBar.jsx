@@ -9,6 +9,7 @@ import NotificationPanel from '../notifications/NotificationPanel';
 import { canManageCalendarEvents } from '../../utils/eventDisplay';
 import { canManageProjects } from '../../utils/projectPermissions';
 import NavIcon from './NavIcon';
+import UserAvatar from '../shared/UserAvatar';
 
 const PAGE_TITLES = {
   '/dashboard': 'Dashboard',
@@ -30,16 +31,6 @@ function getPageTitle(pathname) {
   return PAGE_TITLES[pathname] || 'WorkSphere';
 }
 
-function getInitials(name) {
-  if (!name) return '?';
-  return name
-    .split(' ')
-    .map((part) => part[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
-}
-
 function TopUtilityBar({ title }) {
   const location = useLocation();
   const navigate = useNavigate();
@@ -54,7 +45,6 @@ function TopUtilityBar({ title }) {
   const notifRef = useRef(null);
 
   const pageTitle = title || getPageTitle(location.pathname);
-  const initials = getInitials(user?.name);
   const canManage = canManageProjects(user?.role);
 
   const isProjectsGrid = location.pathname === '/projects';
@@ -162,11 +152,11 @@ function TopUtilityBar({ title }) {
           <button
             type="button"
             onClick={() => setMenuOpen((prev) => !prev)}
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-warm-surface text-xs font-semibold text-ink-primary transition-colors hover:bg-warm-surface/80"
+            className="overflow-hidden rounded-full transition-opacity hover:opacity-90"
             aria-label="User menu"
             aria-expanded={menuOpen}
           >
-            {initials}
+            <UserAvatar key={user?.avatar || user?.id} user={user} size="sm" />
           </button>
 
           {menuOpen && (

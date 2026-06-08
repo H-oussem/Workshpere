@@ -38,8 +38,8 @@ function MessageThread({ channelId }) {
   const isReadOnly = isAnnouncement && !canPostAnnouncement;
   const layoutVariant = channel?.type === 'DM' ? 'dm' : 'group';
 
-  const handleSend = async (content) => {
-    await sendMessage(content);
+  const handleSend = async (payload) => {
+    await sendMessage(payload);
   };
 
   const handleLoadMore = async () => {
@@ -93,7 +93,7 @@ function MessageThread({ channelId }) {
         isReadOnly={isReadOnly}
         layoutVariant={layoutVariant}
         showReadReceipts={false}
-        showAttachments={false}
+        showAttachments
         hasMore={hasMore}
         onLoadMore={handleLoadMore}
         isLoadingMore={isLoadingMessages}

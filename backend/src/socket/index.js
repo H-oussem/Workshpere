@@ -91,7 +91,7 @@ function initSocket(server) {
       }
     });
 
-    socket.on('message_send', async ({ channelId, content }) => {
+    socket.on('message_send', async ({ channelId, content, attachments }) => {
       try {
         try {
           await assertCanPostToChannel(channelId, socket.user.userId, socket.user.role);
@@ -122,15 +122,22 @@ function initSocket(server) {
           });
         }
 
-        const trimmed = content?.trim();
-        if (!trimmed || trimmed.length > 5000) {
+        const trimmed = content?.trim() || '';
+        const hasAttachments = Array.isArray(attachments) && attachments.length > 0;
+        if (!trimmed && !hasAttachments) {
+          return socket.emit('session_error', {
+            success: false,
+            error: 'Message requires content or attachments',
+          });
+        }
+        if (trimmed.length > 5000) {
           return socket.emit('session_error', {
             success: false,
             error: 'Payload validation restriction fault',
           });
         }
 
-        const message = await createMessage(cId, socket.user.userId, trimmed);
+        const message = await createMessage(cId, socket.user.userId, trimmed, attachments);
         const memberIds = await channelsService.getChannelMemberUserIds(cId);
         channelsService.broadcastMessageNew(io, cId, message, memberIds);
       } catch (error) {

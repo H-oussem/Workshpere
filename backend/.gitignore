@@ -7,3 +7,9 @@
 
 # Prisma client output if regenerated to a custom path
 src/generated/
+
+# Local curl/API test session cookies (never commit)
+cookies*.txt
+
+# Local dev upload storage (when Cloudinary is not configured)
+uploads/

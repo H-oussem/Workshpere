@@ -2,20 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import useAuthStore from '../../store/authStore';
 import useDirectoryStore from '../../store/directoryStore';
 import useWorkspaceStore, { selectWorkspaceDepartments } from '../../store/workspaceStore';
-import { updateProfile, updateStatus } from '../../services/users.service';
+import UserAvatar from '../../components/shared/UserAvatar';
+import { updateProfile, updateStatus, uploadAvatar } from '../../services/users.service';
 
 const INPUT_CLASS =
   'w-full rounded-lg border border-stone-200/60 bg-warm-surface px-3 py-2 text-sm focus:border-accent-warm focus:outline-none focus:ring-2 focus:ring-accent-warm/30';
 
 const CARD_CLASS =
   'mb-6 rounded-xl border border-stone-200/60 bg-card-base p-6 shadow-premium-sm';
-
-const AVATAR_VARIANTS = [
-  'bg-accent-warm/10 text-accent-warm',
-  'bg-stone-200 text-ink-primary',
-  'bg-stone-300 text-ink-muted',
-  'bg-warm-surface text-ink-primary border border-stone-300',
-];
 
 const STATUS_OPTIONS = [
   { value: 'AVAILABLE', label: 'Available', dotClass: 'bg-status-available' },
@@ -24,16 +18,6 @@ const STATUS_OPTIONS = [
   { value: 'REMOTE', label: 'Remote', dotClass: 'bg-status-remote' },
   { value: 'OFFLINE', label: 'Offline', dotClass: 'bg-status-offline' },
 ];
-
-function getInitials(name) {
-  if (!name) return '?';
-  return name
-    .split(' ')
-    .map((part) => part[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
-}
 
 function SettingsProfile() {
   const user = useAuthStore((state) => state.user);
@@ -44,7 +28,9 @@ function SettingsProfile() {
 
   const [draft, setDraft] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
+  const avatarInputRef = useRef(null);
   const [successMessage, setSuccessMessage] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
   const successTimeoutRef = useRef(null);
@@ -74,8 +60,26 @@ function SettingsProfile() {
     };
   }, []);
 
-  const avatarVariant = AVATAR_VARIANTS[Number(user?.id ?? 0) % 4];
-  const initials = getInitials(formValues.name || user?.name);
+  const handleAvatarChange = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setErrorMessage('');
+    setSuccessMessage('');
+    setIsUploadingAvatar(true);
+    try {
+      const updatedUser = await uploadAvatar(file);
+      setUser(updatedUser);
+      updateUserInDirectory(updatedUser);
+      setSuccessMessage('Profile photo updated');
+      successTimeoutRef.current = setTimeout(() => setSuccessMessage(''), 3000);
+    } catch (err) {
+      setErrorMessage(err.response?.data?.error || err.message || 'Failed to upload photo');
+    } finally {
+      setIsUploadingAvatar(false);
+    }
+  };
 
   const handleSaveProfile = async (e) => {
     e.preventDefault();
@@ -148,19 +152,33 @@ function SettingsProfile() {
 
         <form onSubmit={handleSaveProfile} className="mt-6 space-y-4">
           <div className="flex items-center gap-4">
-            <div
-              className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-full text-lg font-semibold ${avatarVariant}`}
-            >
-              {initials}
+            <UserAvatar
+              key={user?.avatar || 'no-avatar'}
+              user={user}
+              size="lg"
+              className="h-16 w-16 text-lg"
+            />
+            <div>
+              <input
+                ref={avatarInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/gif"
+                className="hidden"
+                onChange={handleAvatarChange}
+              />
+              <button
+                type="button"
+                disabled={isUploadingAvatar}
+                onClick={() => avatarInputRef.current?.click()}
+                className="rounded-lg border border-stone-200/60 bg-warm-surface px-3 py-2 text-sm font-medium text-ink-primary transition-colors hover:bg-stone-200/40 disabled:opacity-60"
+              >
+                {isUploadingAvatar ? 'Uploading…' : 'Change photo'}
+              </button>
+              <p className="mt-1 text-xs text-ink-muted">JPEG, PNG, WebP, or GIF up to 2 MB</p>
+              {errorMessage && (
+                <p className="mt-2 text-xs text-semantic-error">{errorMessage}</p>
+              )}
             </div>
-            <button
-              type="button"
-              disabled
-              title="Available in V2"
-              className="cursor-not-allowed rounded-lg border border-stone-200/60 bg-warm-surface px-3 py-2 text-sm text-ink-muted opacity-60"
-            >
-              Change photo
-            </button>
           </div>
 
           <div>

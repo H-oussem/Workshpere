@@ -1,5 +1,6 @@
 const prisma = require('../utils/prisma');
 const { MESSAGE_SELECT } = require('../utils/messageSelect');
+const { validateAttachments } = require('../utils/attachmentValidation');
 
 async function listMessages(channelId, userId, { beforeMessageId, limit = 50 }) {
   const takeLimit = Math.min(parseInt(limit, 10) || 50, 100);
@@ -30,11 +31,19 @@ async function listMessages(channelId, userId, { beforeMessageId, limit = 50 }) 
   });
 }
 
-async function createMessage(channelId, senderId, content) {
-  const normalizedContent = content?.trim();
-  if (!normalizedContent || normalizedContent.length > 5000) {
+async function createMessage(channelId, senderId, content, attachments = []) {
+  const normalizedContent = content?.trim() || '';
+  const validatedAttachments = validateAttachments(attachments);
+
+  if (!normalizedContent && validatedAttachments.length === 0) {
+    const error = new Error('Message requires content or attachments');
+    error.status = 400;
+    throw error;
+  }
+
+  if (normalizedContent.length > 5000) {
     const error = new Error(
-      'Payload size constraint violation: empty content or exceeds maximum boundary'
+      'Payload size constraint violation: content exceeds maximum boundary'
     );
     error.status = 400;
     throw error;
@@ -46,6 +55,16 @@ async function createMessage(channelId, senderId, content) {
         channelId,
         senderId,
         content: normalizedContent,
+        ...(validatedAttachments.length > 0 && {
+          attachments: {
+            create: validatedAttachments.map((item) => ({
+              fileUrl: item.fileUrl,
+              fileName: item.fileName,
+              fileSize: item.fileSize,
+              fileType: item.fileType,
+            })),
+          },
+        }),
       },
       select: MESSAGE_SELECT,
     });

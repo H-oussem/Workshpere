@@ -1,4 +1,5 @@
 import MessageBubble from '../messages/MessageBubble';
+import MessageAttachments from '../messages/MessageAttachments';
 import { isOwnMessage } from '../../utils/messageUtils';
 
 const AVATAR_VARIANTS = [
@@ -30,6 +31,7 @@ function normalizeItem(item) {
     id: item.id,
     content: item.content,
     createdAt: item.createdAt,
+    attachments: item.attachments,
     user,
     userId: item.userId ?? user?.id,
   };
@@ -71,7 +73,10 @@ function GroupItem({ item }) {
           <span className="text-[10px] text-ink-muted">{formatTime(item.createdAt)}</span>
         </div>
         <div className="rounded-2xl rounded-tl-md bg-warm-surface px-4 py-2.5">
-          <p className="whitespace-pre-wrap break-words text-sm text-ink-primary">{item.content}</p>
+          {item.content ? (
+            <p className="whitespace-pre-wrap break-words text-sm text-ink-primary">{item.content}</p>
+          ) : null}
+          <MessageAttachments attachments={item.attachments} />
         </div>
       </div>
     </div>
@@ -99,7 +104,10 @@ function StandardItem({ item }) {
           <span className="text-xs font-semibold text-ink-primary">{user?.name || 'Unknown'}</span>
           <span className="text-[10px] text-ink-muted">{formatTime(item.createdAt)}</span>
         </div>
-        <p className="whitespace-pre-wrap break-words text-sm text-ink-primary">{item.content}</p>
+        {item.content ? (
+          <p className="whitespace-pre-wrap break-words text-sm text-ink-primary">{item.content}</p>
+        ) : null}
+        <MessageAttachments attachments={item.attachments} />
       </div>
     </div>
   );

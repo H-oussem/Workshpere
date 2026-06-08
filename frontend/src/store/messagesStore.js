@@ -15,6 +15,12 @@ import useDashboardStore from './dashboardStore';
 
 const MESSAGE_LIMIT = 50;
 
+function getLastMessagePreview(message) {
+  if (message?.content?.trim()) return message.content;
+  if (message?.attachments?.length) return 'Attachment';
+  return '';
+}
+
 function dedupeMessages(messages) {
   const seen = new Set();
   return messages.filter((msg) => {
@@ -194,17 +200,21 @@ const useMessagesStore = create((set, get) => ({
     }
   },
 
-  sendMessage: async (content) => {
+  sendMessage: async ({ content = '', attachments = [] } = {}) => {
     const { activeChannelId } = get();
     if (!activeChannelId) return null;
 
     const trimmed = content.trim();
-    if (!trimmed) return null;
+    const hasAttachments = Array.isArray(attachments) && attachments.length > 0;
+    if (!trimmed && !hasAttachments) return null;
 
     set({ isSending: true, error: null });
     try {
       const authUserId = useAuthStore.getState().user?.id;
-      const rawMessage = await messagesService.sendMessage(activeChannelId, trimmed);
+      const rawMessage = await messagesService.sendMessage(activeChannelId, {
+        content: trimmed,
+        attachments,
+      });
       const message = normalizeMessage(rawMessage);
 
       if (
@@ -234,7 +244,7 @@ const useMessagesStore = create((set, get) => ({
             ...currentChannel,
             lastMessage: {
               id: message.id,
-              content: message.content,
+              content: getLastMessagePreview(message),
               senderId: message.senderId,
               createdAt: message.createdAt,
             },
@@ -246,9 +256,10 @@ const useMessagesStore = create((set, get) => ({
       });
 
       return message;
-    } catch {
-      set({ isSending: false, error: 'Failed to send message' });
-      return null;
+    } catch (err) {
+      const message = err.response?.data?.error || err.message || 'Failed to send message';
+      set({ isSending: false, error: message });
+      throw err;
     }
   },
 
@@ -297,7 +308,7 @@ const useMessagesStore = create((set, get) => ({
               ...ch,
               lastMessage: {
                 id: normalized.id,
-                content: normalized.content,
+                content: getLastMessagePreview(normalized),
                 senderId: normalized.senderId,
                 createdAt: normalized.createdAt,
               },
@@ -314,7 +325,7 @@ const useMessagesStore = create((set, get) => ({
                 updatedAt: normalized.createdAt,
                 lastMessage: {
                   id: normalized.id,
-                  content: normalized.content,
+                  content: getLastMessagePreview(normalized),
                   senderId: normalized.senderId,
                   createdAt: normalized.createdAt,
                 },

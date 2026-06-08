@@ -1,5 +1,6 @@
 require('dotenv').config();
 
+const path = require('path');
 const express = require('express');
 const http = require('http');
 const cors = require('cors');
@@ -15,6 +16,7 @@ const calendarRouter = require('./routes/calendar.routes');
 const callsRouter = require('./routes/calls.routes');
 const workspaceRouter = require('./routes/workspace.routes');
 const adminRouter = require('./routes/admin.routes');
+const uploadsRouter = require('./routes/uploads.routes');
 const { initSocket } = require('./socket');
 
 const app = express();
@@ -42,6 +44,7 @@ app.use(
 );
 app.use(cookieParser());
 app.use(express.json());
+app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
 
 app.get('/health', (req, res) => {
   res.json({ success: true, message: 'WorkSphere API running' });
@@ -58,6 +61,7 @@ app.use('/api/calendar', calendarRouter);
 app.use('/api/calls', callsRouter);
 app.use('/api/workspace', workspaceRouter);
 app.use('/api/admin', adminRouter);
+app.use('/api/uploads', uploadsRouter);
 
 const server = http.createServer(app);
 const io = initSocket(server);

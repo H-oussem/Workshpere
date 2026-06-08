@@ -8,6 +8,9 @@ const {
   updateStatus,
   updateNotificationPrefs,
 } = require('../services/users.service');
+const { isAllowedFileUrl, canUpload } = require('../config/cloudinary');
+const { uploadAvatar, handleMulterError } = require('../middleware/upload.middleware');
+const { uploadAvatarFromPath } = require('../services/upload.service');
 
 const router = express.Router();
 
@@ -45,7 +48,15 @@ router.patch(
     body('name').optional().isString().trim().notEmpty(),
     body('department').optional().isString().trim(),
     body('bio').optional().isString().trim(),
-    body('avatar').optional({ checkFalsy: true }).isURL(),
+    body('avatar')
+      .optional({ checkFalsy: true })
+      .isURL()
+      .custom((url) => {
+        if (!isAllowedFileUrl(url)) {
+          throw new Error('Avatar must be from an allowed upload source');
+        }
+        return true;
+      }),
     body('prefTaskAssigned').optional().isBoolean(),
     body('prefMeetingInvite').optional().isBoolean(),
     body('prefAnnouncement').optional().isBoolean(),
@@ -106,6 +117,33 @@ router.patch(
       res.json({ success: true, data: { user } });
     } catch (err) {
       res.status(500).json({ success: false, error: err.message });
+    }
+  }
+);
+
+// POST /api/users/me/avatar — upload profile photo
+router.post(
+  '/me/avatar',
+  (req, res, next) => {
+    if (!canUpload()) {
+      return res.status(503).json({ success: false, error: 'File uploads are not configured' });
+    }
+    return next();
+  },
+  uploadAvatar.single('file'),
+  handleMulterError,
+  async (req, res) => {
+    try {
+      if (!req.file) {
+        return res.status(400).json({ success: false, error: 'No file provided' });
+      }
+
+      const userId = req.user.userId;
+      const uploaded = await uploadAvatarFromPath(req.file.path, userId, req.file);
+      const user = await updateProfile(userId, { avatar: uploaded.fileUrl });
+      return res.status(200).json({ success: true, data: { user } });
+    } catch (err) {
+      return res.status(err.status || 500).json({ success: false, error: err.message });
     }
   }
 );

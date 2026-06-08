@@ -1,3 +1,5 @@
+import MessageAttachments from './MessageAttachments';
+
 function formatMessageTime(isoString) {
   if (!isoString) return '';
   const date = new Date(isoString);
@@ -5,24 +7,38 @@ function formatMessageTime(isoString) {
 }
 
 function MessageBubble({ message, isOwn }) {
+  const hasText = Boolean(message.content?.trim());
+  const hasAttachments = message.attachments?.length > 0;
+
   return (
     <div className={`flex ${isOwn ? 'justify-end' : 'justify-start'}`}>
-      <div
-        className={`max-w-[75%] rounded-2xl px-4 py-2.5 ${
-          isOwn
-            ? 'rounded-br-md bg-accent-warm text-white'
-            : 'rounded-bl-md bg-warm-surface text-ink-primary'
-        }`}
-      >
+      <div className={`flex max-w-[75%] flex-col ${isOwn ? 'items-end' : 'items-start'}`}>
         {!isOwn && message.sender?.name && (
-          <p className="mb-1 text-xs font-medium text-ink-muted">{message.sender.name}</p>
+          <p className="mb-1 px-0.5 text-xs font-medium text-ink-muted">{message.sender.name}</p>
         )}
-        <p className="whitespace-pre-wrap break-words text-sm">{message.content}</p>
-        <p
-          className={`mt-1 text-right text-[10px] ${
-            isOwn ? 'text-white/70' : 'text-ink-muted'
-          }`}
-        >
+
+        {hasText && (
+          <div
+            className={`rounded-2xl px-4 py-2.5 ${
+              isOwn
+                ? 'rounded-br-md bg-accent-warm text-white'
+                : 'rounded-bl-md bg-warm-surface text-ink-primary'
+            }`}
+          >
+            <p className="whitespace-pre-wrap break-words text-sm">{message.content}</p>
+          </div>
+        )}
+
+        {hasAttachments && (
+          <div className={hasText ? 'mt-1.5' : ''}>
+            <MessageAttachments
+              attachments={message.attachments}
+              variant="natural"
+            />
+          </div>
+        )}
+
+        <p className="mt-1 px-0.5 text-[10px] text-ink-muted">
           {formatMessageTime(message.createdAt)}
         </p>
       </div>

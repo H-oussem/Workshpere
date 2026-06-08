@@ -20,8 +20,13 @@ export async function getMessages(channelId, params = {}) {
   return data.data.messages;
 }
 
-export async function sendMessage(channelId, content) {
-  const { data } = await api.post(`/api/channels/${channelId}/messages`, { content });
+export async function sendMessage(channelId, { content = '', attachments = [] } = {}) {
+  const payload = {};
+  const trimmed = content?.trim();
+  if (trimmed) payload.content = trimmed;
+  if (attachments?.length > 0) payload.attachments = attachments;
+
+  const { data } = await api.post(`/api/channels/${channelId}/messages`, payload);
   return data.data;
 }
 

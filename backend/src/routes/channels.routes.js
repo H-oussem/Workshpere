@@ -5,6 +5,8 @@ const { requireChannelMember } = require('../middleware/channelMember.middleware
 const channelsService = require('../services/channels.service');
 const { assertCanPostToChannel } = require('../services/channels.service');
 const messagesService = require('../services/messages.service');
+const { isAllowedFileUrl } = require('../config/cloudinary');
+const { MAX_ATTACHMENTS } = require('../utils/attachmentValidation');
 
 const router = express.Router();
 
@@ -146,11 +148,33 @@ router.get(
 router.post(
   '/:channelId/messages',
   param('channelId').isInt(),
-  body('content')
-    .trim()
-    .notEmpty()
-    .withMessage('Message content payload string cannot be blank')
-    .isLength({ max: 5000 }),
+  body('content').optional().trim().isLength({ max: 5000 }),
+  body('attachments')
+    .optional()
+    .isArray({ max: MAX_ATTACHMENTS })
+    .withMessage(`Maximum ${MAX_ATTACHMENTS} attachments per message`)
+    .custom((arr) => {
+      if (!arr) return true;
+      return arr.every(
+        (item) =>
+          item &&
+          typeof item.fileUrl === 'string' &&
+          isAllowedFileUrl(item.fileUrl) &&
+          typeof item.fileName === 'string' &&
+          typeof item.fileSize === 'number' &&
+          typeof item.fileType === 'string'
+      );
+    })
+    .withMessage('Each attachment requires valid Cloudinary fileUrl, fileName, fileSize, and fileType'),
+  body().custom((_, { req }) => {
+    const hasContent = Boolean(req.body.content?.trim());
+    const hasAttachments =
+      Array.isArray(req.body.attachments) && req.body.attachments.length > 0;
+    if (!hasContent && !hasAttachments) {
+      throw new Error('Message requires content or attachments');
+    }
+    return true;
+  }),
   handleValidation,
   requireChannelMember,
   async (req, res) => {
@@ -165,7 +189,8 @@ router.post(
       const message = await messagesService.createMessage(
         channelId,
         req.user.userId,
-        req.body.content
+        req.body.content,
+        req.body.attachments
       );
 
       const io = req.app.get('io');
