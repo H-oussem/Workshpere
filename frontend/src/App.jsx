@@ -8,6 +8,7 @@ import CompanyCalendar from './pages/CompanyCalendar';
 import Dashboard from './pages/Dashboard';
 import EmployeeDirectory from './pages/EmployeeDirectory';
 import LoginPanel from './pages/LoginPanel';
+import ProjectsLayout from './components/projects/ProjectsLayout';
 import ProjectDetail from './pages/ProjectDetail';
 import ProjectGrid from './pages/ProjectGrid';
 import SettingsView from './pages/SettingsView';
@@ -80,8 +81,10 @@ function App() {
           <Route element={<WorkspaceLayout />}>
             <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/messages" element={<ChatWorkspace />} />
-            <Route path="/projects" element={<ProjectGrid />} />
-            <Route path="/projects/:projectId" element={<ProjectDetail />} />
+            <Route path="/projects" element={<ProjectsLayout />}>
+              <Route index element={<ProjectGrid />} />
+              <Route path=":projectId" element={<ProjectDetail />} />
+            </Route>
             <Route path="/calendar" element={<CompanyCalendar />} />
             <Route path="/directory" element={<EmployeeDirectory />} />
             <Route path="/settings" element={<SettingsView />}>

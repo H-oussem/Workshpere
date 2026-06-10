@@ -54,14 +54,8 @@ async function updateProfile(userId, { name, department, bio, avatar }) {
   });
 }
 
-// Update presence status
-async function updateStatus(userId, status) {
-  return prisma.user.update({
-    where: { id: Number(userId) },
-    data: { status },
-    select: USER_SELECT,
-  });
-}
+// Presence status changes live in presence.service.js (setUserStatus) —
+// single write path that also broadcasts user_status_update.
 
 // Update notification preferences
 async function updateNotificationPrefs(userId, prefs) {
@@ -214,7 +208,6 @@ module.exports = {
   listUsers,
   getUserById,
   updateProfile,
-  updateStatus,
   updateNotificationPrefs,
   listUsersAdmin,
   inviteUser,

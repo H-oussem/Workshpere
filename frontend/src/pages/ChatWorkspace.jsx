@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useOutletContext, useSearchParams } from 'react-router-dom';
 import ChatEmptyState from '../components/messages/ChatEmptyState';
 import MessageThread from '../components/messages/MessageThread';
@@ -19,17 +19,17 @@ function ChatWorkspace() {
   const deactivateChannel = useMessagesStore((state) => state.deactivateChannel);
   const dmOpenInFlightRef = useRef(null);
 
-  useEffect(() => {
-    if (!user?.id) return;
-
+  useLayoutEffect(() => {
+    if (!user?.id) return undefined;
     setSubSidebarContent(<MessagesSubSidebar currentUserId={user.id} />);
-    fetchChannels();
+    return () => setSubSidebarContent(null);
+  }, [user?.id, setSubSidebarContent]);
 
-    return () => {
-      setSubSidebarContent(null);
-      deactivateChannel();
-    };
-  }, [user?.id, setSubSidebarContent, fetchChannels, deactivateChannel]);
+  useEffect(() => {
+    if (!user?.id) return undefined;
+    fetchChannels();
+    return () => deactivateChannel();
+  }, [user?.id, fetchChannels, deactivateChannel]);
 
   useEffect(() => {
     const dmUserId = searchParams.get('dmUserId');

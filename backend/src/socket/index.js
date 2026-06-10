@@ -6,6 +6,7 @@ const channelsService = require('../services/channels.service');
 const { assertCanPostToChannel } = require('../services/channels.service');
 const { createMessage } = require('../services/messages.service');
 const { registerCallHandlers, handleUserDisconnect } = require('./callHandlers');
+const presenceService = require('../services/presence.service');
 
 function resolveSocketCorsOrigin() {
   const allowed =
@@ -50,6 +51,17 @@ function initSocket(server) {
 
   io.on('connection', (socket) => {
     socket.join(`user:${socket.user.userId}`);
+
+    const { isFirstConnection } = presenceService.registerSocket(
+      socket.user.userId,
+      socket.id
+    );
+
+    if (isFirstConnection) {
+      presenceService.handleUserConnected(io, socket.user.userId).catch((err) => {
+        console.error('[presence] handleUserConnected error:', err.message);
+      });
+    }
 
     async function verifyChannelMembership(channelId) {
       const cId = parseInt(channelId, 10);
@@ -154,6 +166,8 @@ function initSocket(server) {
       handleUserDisconnect(io, disconnectedUserId).catch((err) => {
         console.error('[calls] disconnect cleanup error:', err.message);
       });
+
+      presenceService.trackDisconnection(io, disconnectedUserId, socket.id);
     });
   });
 

@@ -1,3 +1,5 @@
+import { formatPresenceLabel } from './presenceDisplay';
+
 export function getDmPeer(channel, currentUserId) {
   if (!channel || channel.type !== 'DM' || !channel.members) return null;
   const peerMember = channel.members.find(
@@ -30,8 +32,7 @@ export function getChannelSubtitle(channel, currentUserId) {
 }
 
 export function formatStatusLabel(status) {
-  if (!status) return 'Offline';
-  return status.charAt(0) + status.slice(1).toLowerCase();
+  return formatPresenceLabel(status);
 }
 
 export function partitionChannelsByType(channels = []) {

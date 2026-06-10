@@ -60,6 +60,23 @@ const useMessagesStore = create((set, get) => ({
 
   clearError: () => set({ error: null }),
 
+  updateMemberStatus: (userId, status) => {
+    const uid = Number(userId);
+    set((state) => ({
+      channels: state.channels.map((channel) => {
+        if (!channel.members?.length) return channel;
+        return {
+          ...channel,
+          members: channel.members.map((member) => {
+            const memberUserId = Number(member.userId ?? member.user?.id);
+            if (memberUserId !== uid || !member.user) return member;
+            return { ...member, user: { ...member.user, status } };
+          }),
+        };
+      }),
+    }));
+  },
+
   openNewMessageModal: () => set({ isNewMessageModalOpen: true }),
   closeNewMessageModal: () => set({ isNewMessageModalOpen: false }),
 

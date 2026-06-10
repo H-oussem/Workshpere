@@ -1,13 +1,36 @@
 import { io } from 'socket.io-client';
+import useAuthStore from '../store/authStore';
+import useDirectoryStore from '../store/directoryStore';
+import useMessagesStore from '../store/messagesStore';
+import useProjectsStore from '../store/projectsStore';
 
 let socket = null;
 let listenersBound = false;
 let callListenersBound = false;
+let presenceListenersBound = false;
 let pendingChannelJoinId = null;
 
 function getSocketUrl() {
   const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:3001';
   return apiUrl.replace(/\/api\/?$/, '');
+}
+
+function bindPresenceListeners(sock) {
+  if (presenceListenersBound) return;
+
+  sock.on('user_status_update', ({ userId, status }) => {
+    const uid = Number(userId);
+    useDirectoryStore.getState().updateUser({ id: uid, status });
+    useMessagesStore.getState().updateMemberStatus(uid, status);
+    useProjectsStore.getState().updateMemberStatus(uid, status);
+
+    const self = useAuthStore.getState().user;
+    if (self && Number(self.id) === uid) {
+      useAuthStore.getState().setUser({ ...self, status });
+    }
+  });
+
+  presenceListenersBound = true;
 }
 
 function flushChannelJoin(getActiveChannelId) {
@@ -28,6 +51,8 @@ export function connectSocket(storeHandlers) {
     transports: ['websocket', 'polling'],
     autoConnect: true,
   });
+
+  bindPresenceListeners(socket);
 
   if (!listenersBound && storeHandlers) {
     socket.on('channel_new', (channel) => {
@@ -130,6 +155,7 @@ export function disconnectSocket() {
     socket = null;
     listenersBound = false;
     callListenersBound = false;
+    presenceListenersBound = false;
     pendingChannelJoinId = null;
   }
 }

@@ -1,6 +1,4 @@
 import { useEffect } from 'react';
-import { useOutletContext } from 'react-router-dom';
-import ProjectsSubSidebar from '../components/projects/ProjectsSubSidebar';
 import ProjectCard from '../components/projects/ProjectCard';
 import NewProjectModal from '../components/projects/NewProjectModal';
 import useProjectsStore from '../store/projectsStore';
@@ -8,18 +6,14 @@ import useProjectsStore from '../store/projectsStore';
 const SKELETON_COUNT = 6;
 
 function ProjectGrid() {
-  const { setSubSidebarContent } = useOutletContext();
   const projects = useProjectsStore((state) => state.projects);
   const isLoadingProjects = useProjectsStore((state) => state.isLoadingProjects);
   const error = useProjectsStore((state) => state.error);
   const fetchProjects = useProjectsStore((state) => state.fetchProjects);
 
   useEffect(() => {
-    setSubSidebarContent(<ProjectsSubSidebar />);
     fetchProjects();
-
-    return () => setSubSidebarContent(null);
-  }, [setSubSidebarContent, fetchProjects]);
+  }, [fetchProjects]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">

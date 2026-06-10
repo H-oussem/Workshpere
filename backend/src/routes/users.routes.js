@@ -5,9 +5,9 @@ const {
   listUsers,
   getUserById,
   updateProfile,
-  updateStatus,
   updateNotificationPrefs,
 } = require('../services/users.service');
+const presenceService = require('../services/presence.service');
 const { isAllowedFileUrl, canUpload } = require('../config/cloudinary');
 const { uploadAvatar, handleMulterError } = require('../middleware/upload.middleware');
 const { uploadAvatarFromPath } = require('../services/upload.service');
@@ -162,7 +162,12 @@ router.patch(
       return res.status(400).json({ success: false, error: errors.array() });
 
     try {
-      const user = await updateStatus(req.user.userId, req.body.status);
+      const io = req.app.get('io');
+      const user = await presenceService.setUserStatus(
+        io,
+        req.user.userId,
+        req.body.status
+      );
       res.json({ success: true, data: { user } });
     } catch (err) {
       res.status(500).json({ success: false, error: err.message });

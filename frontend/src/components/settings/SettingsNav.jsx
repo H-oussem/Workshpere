@@ -1,8 +1,9 @@
 import { NavLink } from 'react-router-dom';
 import useAuthStore from '../../store/authStore';
 
-const BASE_LINK_CLASS =
-  'block text-sm text-ink-muted hover:text-ink-primary hover:bg-warm-surface/50 px-3 py-2 rounded-lg transition-all';
+const TAB_BASE =
+  'shrink-0 px-3 py-2 text-sm text-ink-muted transition-colors hover:text-ink-primary';
+const TAB_ACTIVE = 'border-b-2 border-accent-warm font-medium text-accent-warm';
 
 const NAV_LINKS = [
   { label: 'Profile', to: '/settings/profile' },
@@ -11,24 +12,20 @@ const NAV_LINKS = [
   { label: 'Members', to: '/settings/members', adminOnly: true },
 ];
 
-function SettingsSubSidebar() {
+function SettingsNav() {
   const user = useAuthStore((state) => state.user);
 
   return (
-    <div className="flex flex-col p-4">
-      <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-ink-muted">
-        Settings
-      </h2>
-      <nav className="flex flex-col">
+    <div className="flex flex-wrap items-center justify-between gap-4 border-b border-stone-200/60 px-6 py-4">
+      <h1 className="font-display text-lg font-semibold text-ink-primary">Settings</h1>
+      <nav className="flex flex-wrap gap-1 overflow-x-auto">
         {NAV_LINKS.filter((link) => !link.adminOnly || user?.role === 'ADMIN').map(
           (link) => (
             <NavLink
               key={link.to}
               to={link.to}
               className={({ isActive }) =>
-                isActive
-                  ? `${BASE_LINK_CLASS} bg-warm-surface font-medium text-accent-warm`
-                  : BASE_LINK_CLASS
+                isActive ? `${TAB_BASE} ${TAB_ACTIVE}` : TAB_BASE
               }
             >
               {link.label}
@@ -40,4 +37,4 @@ function SettingsSubSidebar() {
   );
 }
 
-export default SettingsSubSidebar;
+export default SettingsNav;

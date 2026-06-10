@@ -1,6 +1,5 @@
 import { useEffect } from 'react';
-import { useOutletContext, useParams, useSearchParams } from 'react-router-dom';
-import ProjectsSubSidebar from '../components/projects/ProjectsSubSidebar';
+import { useParams, useSearchParams } from 'react-router-dom';
 import ProjectSubHeader from '../components/projects/ProjectSubHeader';
 import KanbanBoard from '../components/projects/KanbanBoard';
 import NewTaskModal from '../components/projects/NewTaskModal';
@@ -15,7 +14,6 @@ function ProjectDetail() {
   const { projectId } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const numericProjectId = Number(projectId);
-  const { setSubSidebarContent } = useOutletContext();
 
   const activeProject = useProjectsStore((state) => state.activeProject);
   const activeProjectId = useProjectsStore((state) => state.activeProjectId);
@@ -28,11 +26,6 @@ function ProjectDetail() {
   const fetchTasks = useProjectsStore((state) => state.fetchTasks);
   const openTaskDrawer = useProjectsStore((state) => state.openTaskDrawer);
   const openMembersModal = useProjectsStore((state) => state.openMembersModal);
-
-  useEffect(() => {
-    setSubSidebarContent(<ProjectsSubSidebar activeProjectId={projectId} />);
-    return () => setSubSidebarContent(null);
-  }, [setSubSidebarContent, projectId]);
 
   useEffect(() => {
     if (!projectId) return;

@@ -368,6 +368,23 @@ const useProjectsStore = create((set, get) => ({
     }
   },
 
+  updateMemberStatus: (userId, status) => {
+    const uid = Number(userId);
+    set((state) => {
+      // TaskDetailDrawer derives the open task from tasksByProjectId,
+      // so patching assignees here covers the drawer as well.
+      const tasksByProjectId = {};
+      for (const [projectId, tasks] of Object.entries(state.tasksByProjectId)) {
+        tasksByProjectId[projectId] = tasks.map((task) =>
+          task.assignee?.id === uid
+            ? { ...task, assignee: { ...task.assignee, status } }
+            : task
+        );
+      }
+      return { tasksByProjectId };
+    });
+  },
+
   getProgressPercent: (projectId) => {
     const state = get();
     const project =

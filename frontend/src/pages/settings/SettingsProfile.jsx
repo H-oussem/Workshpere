@@ -3,21 +3,15 @@ import useAuthStore from '../../store/authStore';
 import useDirectoryStore from '../../store/directoryStore';
 import useWorkspaceStore, { selectWorkspaceDepartments } from '../../store/workspaceStore';
 import UserAvatar from '../../components/shared/UserAvatar';
-import { updateProfile, updateStatus, uploadAvatar } from '../../services/users.service';
+import { usePresenceStatus } from '../../hooks/usePresenceStatus';
+import { OVERRIDE_STATUS_OPTIONS } from '../../utils/presenceDisplay';
+import { updateProfile, uploadAvatar } from '../../services/users.service';
 
 const INPUT_CLASS =
   'w-full rounded-lg border border-stone-200/60 bg-warm-surface px-3 py-2 text-sm focus:border-accent-warm focus:outline-none focus:ring-2 focus:ring-accent-warm/30';
 
 const CARD_CLASS =
   'mb-6 rounded-xl border border-stone-200/60 bg-card-base p-6 shadow-premium-sm';
-
-const STATUS_OPTIONS = [
-  { value: 'AVAILABLE', label: 'Available', dotClass: 'bg-status-available' },
-  { value: 'BUSY', label: 'Busy', dotClass: 'bg-status-busy' },
-  { value: 'MEETING', label: 'In a Meeting', dotClass: 'bg-status-meeting' },
-  { value: 'REMOTE', label: 'Remote', dotClass: 'bg-status-remote' },
-  { value: 'OFFLINE', label: 'Offline', dotClass: 'bg-status-offline' },
-];
 
 function SettingsProfile() {
   const user = useAuthStore((state) => state.user);
@@ -29,7 +23,8 @@ function SettingsProfile() {
   const [draft, setDraft] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
-  const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
+  const { setStatus, isUpdating: isUpdatingStatus, error: statusError, clearError } =
+    usePresenceStatus();
   const avatarInputRef = useRef(null);
   const [successMessage, setSuccessMessage] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
@@ -114,19 +109,8 @@ function SettingsProfile() {
   };
 
   const handleStatusChange = async (status) => {
-    if (isUpdatingStatus || status === user?.status) return;
-
-    setErrorMessage('');
-    setIsUpdatingStatus(true);
-    try {
-      const updatedUser = await updateStatus(status);
-      setUser(updatedUser);
-      updateUserInDirectory(updatedUser);
-    } catch (err) {
-      setErrorMessage(err.response?.data?.error || 'Failed to update status');
-    } finally {
-      setIsUpdatingStatus(false);
-    }
+    clearError();
+    await setStatus(status);
   };
 
   if (isLoading || !user) {
@@ -254,15 +238,15 @@ function SettingsProfile() {
           Availability Status
         </h2>
         <p className="mb-4 mt-2 text-sm text-ink-muted">
-          This status is visible to all team members.
+          You appear Available when using WorkSphere. Use the sidebar menu (bottom-left) for
+          quick status changes.
         </p>
 
         <div
           className={`flex flex-wrap gap-2 ${isUpdatingStatus ? 'pointer-events-none opacity-70' : ''}`}
         >
-          {STATUS_OPTIONS.map((option) => {
+          {OVERRIDE_STATUS_OPTIONS.map((option) => {
             const isActive = user?.status === option.value;
-            const isLoading = isUpdatingStatus && isActive;
 
             return (
               <button
@@ -274,7 +258,7 @@ function SettingsProfile() {
                   isActive
                     ? 'border-accent-warm bg-accent-warm font-medium text-white'
                     : 'border-stone-200/60 bg-warm-surface text-ink-muted hover:border-stone-300'
-                } ${isLoading ? 'animate-pulse' : ''}`}
+                }`}
               >
                 <span
                   className={`mr-2 inline-block h-2 w-2 rounded-full ${
@@ -286,6 +270,33 @@ function SettingsProfile() {
             );
           })}
         </div>
+
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          {user?.status !== 'AVAILABLE' && (
+            <button
+              type="button"
+              onClick={() => handleStatusChange('AVAILABLE')}
+              disabled={isUpdatingStatus}
+              className="rounded-lg border border-stone-200/60 bg-warm-surface px-3 py-2 text-sm font-medium text-ink-primary transition-colors hover:bg-stone-200/40 disabled:opacity-60"
+            >
+              Set as Available
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => handleStatusChange('OFFLINE')}
+            disabled={isUpdatingStatus || user?.status === 'OFFLINE'}
+            className="rounded-lg border border-stone-200/60 px-3 py-2 text-sm text-ink-muted transition-colors hover:bg-warm-surface hover:text-ink-primary disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            Appear offline
+          </button>
+        </div>
+        <p className="mt-2 text-xs text-ink-muted">
+          Appear offline is session-scoped and clears when you reconnect.
+        </p>
+        {statusError && (
+          <p className="mt-2 text-sm text-semantic-error">{statusError}</p>
+        )}
       </div>
 
       <div className={CARD_CLASS}>

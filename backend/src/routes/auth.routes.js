@@ -1,6 +1,7 @@
 const express = require('express');
 const { body, validationResult } = require('express-validator');
 const authService = require('../services/auth.service');
+const presenceService = require('../services/presence.service');
 const { optionalVerifyToken } = require('../middleware/auth.middleware');
 
 const router = express.Router();
@@ -40,13 +41,23 @@ router.post(
   }
 );
 
-router.post('/logout', (req, res) => {
-  res.clearCookie('token', {
-    httpOnly: true,
-    sameSite: 'strict',
-    secure: process.env.NODE_ENV === 'production',
-  });
-  res.json({ success: true });
+router.post('/logout', optionalVerifyToken, async (req, res) => {
+  try {
+    if (req.user?.userId) {
+      const io = req.app.get('io');
+      await presenceService.markUserLoggedOut(io, req.user.userId);
+    }
+
+    res.clearCookie('token', {
+      httpOnly: true,
+      sameSite: 'strict',
+      secure: process.env.NODE_ENV === 'production',
+    });
+    res.json({ success: true });
+  } catch (err) {
+    console.error('Logout error:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
 });
 
 router.get('/me', optionalVerifyToken, async (req, res) => {
