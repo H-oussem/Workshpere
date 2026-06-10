@@ -70,6 +70,16 @@ function getMonday(date) {
   return d;
 }
 
+export function getVisibleRange({ viewMode, visibleYear, visibleMonth, visibleWeekStart }) {
+  if (viewMode === 'week') {
+    const { weekStart, weekEnd } = getWeekRange(visibleWeekStart);
+    return { rangeStart: weekStart, rangeEnd: weekEnd };
+  }
+
+  const { gridStart, gridEnd } = getMonthGridRange(visibleYear, visibleMonth);
+  return { rangeStart: gridStart, rangeEnd: gridEnd };
+}
+
 export function getMonthGridRange(year, month) {
   const firstOfMonth = new Date(year, month, 1);
   const gridStart = getMonday(firstOfMonth);

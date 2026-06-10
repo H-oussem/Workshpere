@@ -15,6 +15,48 @@ function handleValidation(req, res, next) {
   next();
 }
 
+const MAX_EXPORT_RANGE_MS = 180 * 24 * 60 * 60 * 1000;
+
+router.get(
+  '/export.ics',
+  query('start').isISO8601().withMessage('start is required'),
+  query('end').isISO8601().withMessage('end is required'),
+  query('start').custom((start, { req }) => {
+    const startDate = new Date(start);
+    const endDate = new Date(req.query.end);
+    if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) {
+      throw new Error('Invalid start or end date');
+    }
+    if (endDate <= startDate) {
+      throw new Error('end must be after start');
+    }
+    if (endDate.getTime() - startDate.getTime() > MAX_EXPORT_RANGE_MS) {
+      throw new Error('Export range cannot exceed 180 days');
+    }
+    return true;
+  }),
+  handleValidation,
+  async (req, res) => {
+    try {
+      const ics = await calendarService.exportEventsToIcs(
+        req.user.userId,
+        req.user.role,
+        req.query.start,
+        req.query.end
+      );
+      const exportDate = new Date().toISOString().slice(0, 10);
+      res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="worksphere-calendar-${exportDate}.ics"`
+      );
+      return res.status(200).send(ics);
+    } catch (error) {
+      return res.status(error.status || 500).json({ success: false, error: error.message });
+    }
+  }
+);
+
 router.get(
   '/events',
   query('start').isISO8601().withMessage('start is required'),

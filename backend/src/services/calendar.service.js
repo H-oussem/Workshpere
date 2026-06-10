@@ -1,5 +1,6 @@
 const prisma = require('../utils/prisma');
 const { EVENT_SELECT } = require('../utils/eventSelect');
+const { buildIcsCalendar } = require('../utils/icalExport');
 const { notifyMeetingInvite } = require('./notification.service');
 
 function isAdminOrManager(role) {
@@ -292,10 +293,16 @@ async function deleteEvent(eventId, userId, role) {
   return { deleted: true };
 }
 
+async function exportEventsToIcs(userId, role, start, end) {
+  const events = await listEventsInRange(userId, role, start, end);
+  return buildIcsCalendar(events, { calendarName: 'WorkSphere' });
+}
+
 module.exports = {
   listEventsInRange,
   getEventById,
   createEvent,
   updateEvent,
   deleteEvent,
+  exportEventsToIcs,
 };

@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import * as calendarService from '../services/calendar.service';
-import { anchorCalendarToEvent, getMonthGridRange, getWeekRange } from '../utils/eventDisplay';
+import { anchorCalendarToEvent, getVisibleRange, getWeekRange } from '../utils/eventDisplay';
 
 const now = new Date();
 
@@ -15,8 +15,11 @@ const useCalendarStore = create((set, get) => ({
   isNewEventModalOpen: false,
   selectedEventId: null,
   isSaving: false,
+  isExporting: false,
+  exportError: null,
 
   clearError: () => set({ error: null }),
+  clearExportError: () => set({ exportError: null }),
 
   openNewEventModal: () => set({ isNewEventModalOpen: true }),
   closeNewEventModal: () => set({ isNewEventModalOpen: false }),
@@ -87,19 +90,7 @@ const useCalendarStore = create((set, get) => ({
   },
 
   fetchEventsForVisibleRange: async () => {
-    const { viewMode, visibleYear, visibleMonth, visibleWeekStart } = get();
-    let rangeStart;
-    let rangeEnd;
-
-    if (viewMode === 'week') {
-      const { weekStart, weekEnd } = getWeekRange(visibleWeekStart);
-      rangeStart = weekStart;
-      rangeEnd = weekEnd;
-    } else {
-      const { gridStart, gridEnd } = getMonthGridRange(visibleYear, visibleMonth);
-      rangeStart = gridStart;
-      rangeEnd = gridEnd;
-    }
+    const { rangeStart, rangeEnd } = getVisibleRange(get());
 
     set({ isLoadingEvents: true, error: null });
     try {
@@ -150,6 +141,23 @@ const useCalendarStore = create((set, get) => ({
         error: err.response?.data?.error || 'Failed to update event',
       });
       throw err;
+    }
+  },
+
+  exportVisibleRange: async () => {
+    const { rangeStart, rangeEnd } = getVisibleRange(get());
+    set({ isExporting: true, exportError: null });
+    try {
+      await calendarService.exportCalendarIcs(
+        rangeStart.toISOString(),
+        rangeEnd.toISOString()
+      );
+      set({ isExporting: false });
+    } catch (err) {
+      set({
+        isExporting: false,
+        exportError: err.message || 'Failed to export calendar',
+      });
     }
   },
 
