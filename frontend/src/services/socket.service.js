@@ -75,6 +75,10 @@ export function connectSocket(storeHandlers) {
       storeHandlers.onNotificationReceive?.(notification);
     });
 
+    socket.on('message_pinned', (payload) => {
+      storeHandlers.onMessagePinned?.(payload);
+    });
+
     socket.on('connect_error', (err) => {
       if (err.message?.includes('Authentication')) {
         window.location.href = '/login';

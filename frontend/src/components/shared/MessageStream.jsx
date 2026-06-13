@@ -23,6 +23,8 @@ function MessageStream({
   hasMore = false,
   isLoadingMore = false,
   channelMembers = [],
+  canModerateAnnouncements = false,
+  onPinToggle,
 }) {
   const scrollContainerRef = useRef(null);
   const isFirstLoadRef = useRef(true);
@@ -121,6 +123,8 @@ function MessageStream({
           currentUserId={currentUserId}
           layoutVariant={layoutVariant}
           channelMembers={channelMembers}
+          canModerateAnnouncements={canModerateAnnouncements}
+          onPinToggle={onPinToggle}
         />
 
         {showReadReceipts && items.length > 0 && (

@@ -35,11 +35,13 @@ function MessageThread({ channelId }) {
   const statusColor = STATUS_COLORS[peer?.status] || STATUS_COLORS.OFFLINE;
   const isAnnouncement = channel?.type === 'ANNOUNCEMENT';
   const canPostAnnouncement = user?.role === 'ADMIN' || user?.role === 'MANAGER';
+  const canModerateAnnouncements = isAnnouncement && canPostAnnouncement;
   const isReadOnly = isAnnouncement && !canPostAnnouncement;
   const layoutVariant = channel?.type === 'DM' ? 'dm' : 'group';
   const channelMembers = (channel?.members || [])
     .map((m) => m.user)
     .filter(Boolean);
+  const pinMessage = useMessagesStore((state) => state.pinMessage);
 
   const handleSend = async (payload) => {
     await sendMessage(payload);
@@ -47,6 +49,10 @@ function MessageThread({ channelId }) {
 
   const handleLoadMore = async () => {
     await fetchMessages(channelId, { loadMore: true });
+  };
+
+  const handlePinToggle = async (messageId, isPinned) => {
+    await pinMessage(messageId, !isPinned);
   };
 
   return (
@@ -102,6 +108,8 @@ function MessageThread({ channelId }) {
         isLoadingMore={isLoadingMessages}
         emptyMessage="No messages yet. Start the conversation."
         channelMembers={channelMembers}
+        canModerateAnnouncements={canModerateAnnouncements}
+        onPinToggle={handlePinToggle}
       />
     </div>
   );

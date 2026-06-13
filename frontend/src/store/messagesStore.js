@@ -36,6 +36,16 @@ function sortChannelsByUpdatedAt(channels) {
   );
 }
 
+function sortAnnouncementMessages(messages) {
+  const pinned = messages
+    .filter((m) => m.isPinned)
+    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  const unpinned = messages
+    .filter((m) => !m.isPinned)
+    .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+  return [...pinned, ...unpinned];
+}
+
 function upsertChannel(channels, channel) {
   const idx = channels.findIndex((c) => Number(c.id) === Number(channel.id));
   if (idx === -1) {
@@ -193,7 +203,11 @@ const useMessagesStore = create((set, get) => ({
       }
 
       const fetched = await messagesService.getMessages(id, params);
-      const chronological = [...fetched].reverse();
+      const channel = get().channels.find((c) => Number(c.id) === id);
+      const chronological =
+        channel?.type === 'ANNOUNCEMENT'
+          ? sortAnnouncementMessages(fetched)
+          : [...fetched].reverse();
 
       set((state) => {
         const merged = loadMore
@@ -276,6 +290,64 @@ const useMessagesStore = create((set, get) => ({
     } catch (err) {
       const message = err.response?.data?.error || err.message || 'Failed to send message';
       set({ isSending: false, error: message });
+      throw err;
+    }
+  },
+
+  pinMessage: async (messageId, pinned) => {
+    const id = Number(messageId);
+    const { activeChannelId, messagesByChannelId, channels } = get();
+    if (!activeChannelId) return null;
+
+    const channelId = Number(activeChannelId);
+    const existing = messagesByChannelId[channelId] || [];
+    const previous = existing.find((m) => Number(m.id) === id);
+    if (!previous) return null;
+
+    const isAnnouncement =
+      channels.find((c) => Number(c.id) === channelId)?.type === 'ANNOUNCEMENT';
+
+    const optimistic = existing.map((m) =>
+      Number(m.id) === id ? { ...m, isPinned: pinned } : m
+    );
+    const nextMessages = isAnnouncement
+      ? sortAnnouncementMessages(optimistic)
+      : optimistic;
+
+    set((state) => ({
+      messagesByChannelId: {
+        ...state.messagesByChannelId,
+        [channelId]: nextMessages,
+      },
+    }));
+
+    try {
+      const updated = await messagesService.setMessagePinned(id, pinned);
+      const normalized = normalizeMessage(updated);
+
+      set((state) => {
+        const current = state.messagesByChannelId[channelId] || [];
+        const merged = current.map((m) =>
+          Number(m.id) === id ? { ...m, ...normalized, isPinned: pinned } : m
+        );
+        return {
+          messagesByChannelId: {
+            ...state.messagesByChannelId,
+            [channelId]: isAnnouncement ? sortAnnouncementMessages(merged) : merged,
+          },
+        };
+      });
+
+      useDashboardStore.getState().fetchPinnedAnnouncements();
+      return normalized;
+    } catch (err) {
+      set((state) => ({
+        messagesByChannelId: {
+          ...state.messagesByChannelId,
+          [channelId]: existing,
+        },
+        error: err.response?.data?.error || 'Failed to update pin',
+      }));
       throw err;
     }
   },
@@ -388,6 +460,34 @@ const useMessagesStore = create((set, get) => ({
       onNotificationReceive: (notification) => {
         useNotificationsStore.getState().pushNotification(notification);
         useDashboardStore.getState().handleSocketNotification(notification);
+      },
+
+      onMessagePinned: ({ id, channelId, isPinned }) => {
+        const cId = Number(channelId);
+        const messageId = Number(id);
+        if (Number.isNaN(cId) || Number.isNaN(messageId)) return;
+
+        const { channels } = get();
+        const isAnnouncement =
+          channels.find((c) => Number(c.id) === cId)?.type === 'ANNOUNCEMENT';
+
+        set((state) => {
+          const cached = state.messagesByChannelId[cId];
+          if (!cached) return state;
+
+          const updated = cached.map((m) =>
+            Number(m.id) === messageId ? { ...m, isPinned: Boolean(isPinned) } : m
+          );
+
+          return {
+            messagesByChannelId: {
+              ...state.messagesByChannelId,
+              [cId]: isAnnouncement ? sortAnnouncementMessages(updated) : updated,
+            },
+          };
+        });
+
+        useDashboardStore.getState().fetchPinnedAnnouncements();
       },
     });
 

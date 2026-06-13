@@ -35,3 +35,12 @@ export async function uploadAvatar(file) {
 
   return data.data.user;
 }
+
+export async function changePassword({ currentPassword, newPassword, confirmPassword }) {
+  const { data } = await api.patch('/api/users/me/password', {
+    currentPassword,
+    newPassword,
+    confirmPassword,
+  });
+  return data.data;
+}

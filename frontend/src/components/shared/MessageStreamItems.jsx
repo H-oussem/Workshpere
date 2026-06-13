@@ -32,10 +32,42 @@ function normalizeItem(item) {
     id: item.id,
     content: item.content,
     createdAt: item.createdAt,
+    isPinned: item.isPinned,
     attachments: item.attachments,
     user,
     userId: item.userId ?? user?.id,
   };
+}
+
+function PinButton({ isPinned, onToggle }) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      title={isPinned ? 'Unpin announcement' : 'Pin announcement'}
+      aria-label={isPinned ? 'Unpin announcement' : 'Pin announcement'}
+      className={`shrink-0 rounded-md p-1 transition-colors ${
+        isPinned
+          ? 'text-accent-warm hover:bg-accent-warm/10'
+          : 'text-ink-muted opacity-0 group-hover:opacity-100 hover:bg-warm-surface hover:text-ink-primary'
+      }`}
+    >
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="h-4 w-4"
+        aria-hidden="true"
+      >
+        <path d="M12 17v5" />
+        <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v3.76" />
+      </svg>
+    </button>
+  );
 }
 
 function DmItem({ item, currentUserId, channelMembers }) {
@@ -53,13 +85,13 @@ function DmItem({ item, currentUserId, channelMembers }) {
   );
 }
 
-function GroupItem({ item, channelMembers }) {
+function GroupItem({ item, channelMembers, canModerateAnnouncements, onPinToggle }) {
   const user = item.user;
   const initials = getInitials(user?.name);
   const variant = AVATAR_VARIANTS[Number(user?.id || 0) % 4];
 
   return (
-    <div className="flex gap-3">
+    <div className="group flex gap-3">
       <div
         className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${variant}`}
       >
@@ -72,7 +104,16 @@ function GroupItem({ item, channelMembers }) {
       <div className="min-w-0 flex-1">
         <div className="mb-1 flex items-baseline gap-2">
           <span className="text-xs font-semibold text-ink-primary">{user?.name || 'Unknown'}</span>
+          {item.isPinned && (
+            <span className="text-[10px] font-medium text-accent-warm">Pinned</span>
+          )}
           <span className="text-[10px] text-ink-muted">{formatTime(item.createdAt)}</span>
+          {canModerateAnnouncements && onPinToggle && (
+            <PinButton
+              isPinned={item.isPinned}
+              onToggle={() => onPinToggle(item.id, item.isPinned)}
+            />
+          )}
         </div>
         <div className="rounded-2xl rounded-tl-md bg-warm-surface px-4 py-2.5">
           {item.content ? (
@@ -120,7 +161,14 @@ function StandardItem({ item }) {
   );
 }
 
-function MessageStreamItems({ items, currentUserId, layoutVariant, channelMembers = [] }) {
+function MessageStreamItems({
+  items,
+  currentUserId,
+  layoutVariant,
+  channelMembers = [],
+  canModerateAnnouncements = false,
+  onPinToggle,
+}) {
   return (
     <>
       {items.map((raw) => {
@@ -136,7 +184,15 @@ function MessageStreamItems({ items, currentUserId, layoutVariant, channelMember
           );
         }
         if (layoutVariant === 'group') {
-          return <GroupItem key={item.id} item={item} channelMembers={channelMembers} />;
+          return (
+            <GroupItem
+              key={item.id}
+              item={item}
+              channelMembers={channelMembers}
+              canModerateAnnouncements={canModerateAnnouncements}
+              onPinToggle={onPinToggle}
+            />
+          );
         }
         return <StandardItem key={item.id} item={item} />;
       })}

@@ -114,7 +114,7 @@ function GlobalSidebar() {
       <button
         type="button"
         onClick={() => setExpanded((prev) => !prev)}
-        className="absolute -right-3 top-16 z-10 flex h-6 w-6 items-center justify-center rounded-full border border-stone-200/60 bg-card-base text-ink-muted shadow-card transition-colors hover:text-ink-primary"
+        className="absolute -right-3 top-14 z-10 flex h-6 w-6 items-center justify-center rounded-full border border-stone-200/60 bg-card-base text-ink-muted shadow-card transition-colors hover:text-ink-primary"
         aria-label={expanded ? 'Collapse sidebar' : 'Expand sidebar'}
       >
         <NavIcon name={expanded ? 'chevronLeft' : 'chevronRight'} className="h-3.5 w-3.5" />

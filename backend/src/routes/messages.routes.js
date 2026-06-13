@@ -1,7 +1,8 @@
 const express = require('express');
-const { param, validationResult } = require('express-validator');
+const { body, param, validationResult } = require('express-validator');
 const { verifyToken } = require('../middleware/auth.middleware');
 const messagesService = require('../services/messages.service');
+const prisma = require('../utils/prisma');
 
 const router = express.Router();
 
@@ -31,6 +32,45 @@ router.delete(
       io.to(`channel:${result.channelId}`).emit('message_deleted', result);
 
       return res.status(200).json({ success: true, data: result });
+    } catch (error) {
+      return res.status(error.status || 500).json({ success: false, error: error.message });
+    }
+  }
+);
+
+router.patch(
+  '/:messageId/pin',
+  param('messageId').isInt(),
+  body('pinned').isBoolean(),
+  handleValidation,
+  async (req, res) => {
+    try {
+      const result = await messagesService.setMessagePinned(
+        parseInt(req.params.messageId, 10),
+        req.user.userId,
+        req.user.role,
+        req.body.pinned
+      );
+
+      const io = req.app.get('io');
+      const payload = {
+        id: result.message.id,
+        channelId: result.channelId,
+        isPinned: result.message.isPinned,
+      };
+
+      io.to(`channel:${result.channelId}`).emit('message_pinned', payload);
+
+      const activeUsers = await prisma.user.findMany({
+        where: { isActive: true, deletedAt: null },
+        select: { id: true },
+      });
+
+      for (const { id: userId } of activeUsers) {
+        io.to(`user:${userId}`).emit('message_pinned', payload);
+      }
+
+      return res.status(200).json({ success: true, data: { message: result.message } });
     } catch (error) {
       return res.status(error.status || 500).json({ success: false, error: error.message });
     }

@@ -34,3 +34,8 @@ export async function markChannelRead(channelId) {
   const { data } = await api.patch(`/api/channels/${channelId}/read`);
   return data.data;
 }
+
+export async function setMessagePinned(messageId, pinned) {
+  const { data } = await api.patch(`/api/messages/${messageId}/pin`, { pinned });
+  return data.data.message;
+}

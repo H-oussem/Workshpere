@@ -56,9 +56,43 @@ async function getUserById(userId) {
   return user;
 }
 
+async function changePassword(userId, currentPassword, newPassword) {
+  const user = await prisma.user.findFirst({
+    where: { id: userId, isActive: true, deletedAt: null },
+    select: { id: true, password: true },
+  });
+
+  if (!user) {
+    const error = new Error('User not found');
+    error.status = 404;
+    throw error;
+  }
+
+  const valid = await bcrypt.compare(currentPassword, user.password);
+  if (!valid) {
+    const error = new Error('Current password is incorrect');
+    error.status = 401;
+    throw error;
+  }
+
+  if (currentPassword === newPassword) {
+    const error = new Error('New password must be different from current password');
+    error.status = 400;
+    throw error;
+  }
+
+  const hashedPassword = await bcrypt.hash(newPassword, 12);
+
+  await prisma.user.update({
+    where: { id: userId },
+    data: { password: hashedPassword },
+  });
+}
+
 module.exports = {
   registerUser,
   loginUser,
   generateToken,
   getUserById,
+  changePassword,
 };

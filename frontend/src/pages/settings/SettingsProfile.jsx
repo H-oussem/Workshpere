@@ -5,7 +5,7 @@ import useWorkspaceStore, { selectWorkspaceDepartments } from '../../store/works
 import UserAvatar from '../../components/shared/UserAvatar';
 import { usePresenceStatus } from '../../hooks/usePresenceStatus';
 import { OVERRIDE_STATUS_OPTIONS } from '../../utils/presenceDisplay';
-import { updateProfile, uploadAvatar } from '../../services/users.service';
+import { updateProfile, uploadAvatar, changePassword } from '../../services/users.service';
 
 const INPUT_CLASS =
   'w-full rounded-lg border border-stone-200/60 bg-warm-surface px-3 py-2 text-sm focus:border-accent-warm focus:outline-none focus:ring-2 focus:ring-accent-warm/30';
@@ -29,6 +29,13 @@ function SettingsProfile() {
   const [successMessage, setSuccessMessage] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
   const successTimeoutRef = useRef(null);
+
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [isChangingPassword, setIsChangingPassword] = useState(false);
+  const [passwordError, setPasswordError] = useState('');
+  const [passwordSuccess, setPasswordSuccess] = useState('');
 
   const formValues = draft ?? {
     name: user?.name ?? '',
@@ -111,6 +118,40 @@ function SettingsProfile() {
   const handleStatusChange = async (status) => {
     clearError();
     await setStatus(status);
+  };
+
+  const handleChangePassword = async (e) => {
+    e.preventDefault();
+    setPasswordError('');
+    setPasswordSuccess('');
+
+    if (newPassword !== confirmPassword) {
+      setPasswordError('Passwords do not match');
+      return;
+    }
+
+    if (newPassword.length < 8) {
+      setPasswordError('New password must be at least 8 characters');
+      return;
+    }
+
+    setIsChangingPassword(true);
+    try {
+      await changePassword({ currentPassword, newPassword, confirmPassword });
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setPasswordSuccess('Password updated');
+    } catch (err) {
+      const status = err.response?.status;
+      const message = err.response?.data?.error || 'Failed to update password';
+      setPasswordError(message);
+      if (status === 401) {
+        setCurrentPassword('');
+      }
+    } finally {
+      setIsChangingPassword(false);
+    }
   };
 
   if (isLoading || !user) {
@@ -238,8 +279,8 @@ function SettingsProfile() {
           Availability Status
         </h2>
         <p className="mb-4 mt-2 text-sm text-ink-muted">
-          You appear Available when using WorkSphere. Use the sidebar menu (bottom-left) for
-          quick status changes.
+          You appear Available when using WorkSphere. Change your status here or from the dashboard
+          header when you need to signal Busy, Meeting, or Remote.
         </p>
 
         <div
@@ -304,16 +345,19 @@ function SettingsProfile() {
           Change Password
         </h2>
 
-        <div className="mt-6 space-y-4">
+        <form onSubmit={handleChangePassword} className="mt-6 space-y-4">
           <div>
             <label htmlFor="old-password" className="mb-1 block text-sm text-ink-muted">
-              Old Password
+              Current Password
             </label>
             <input
               id="old-password"
               type="password"
-              disabled
-              className={`${INPUT_CLASS} cursor-not-allowed opacity-60`}
+              autoComplete="current-password"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              required
+              className={INPUT_CLASS}
             />
           </div>
 
@@ -324,8 +368,12 @@ function SettingsProfile() {
             <input
               id="new-password"
               type="password"
-              disabled
-              className={`${INPUT_CLASS} cursor-not-allowed opacity-60`}
+              autoComplete="new-password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              required
+              minLength={8}
+              className={INPUT_CLASS}
             />
           </div>
 
@@ -339,20 +387,31 @@ function SettingsProfile() {
             <input
               id="confirm-password"
               type="password"
-              disabled
-              className={`${INPUT_CLASS} cursor-not-allowed opacity-60`}
+              autoComplete="new-password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              required
+              minLength={8}
+              className={INPUT_CLASS}
             />
           </div>
 
-          <button
-            type="button"
-            disabled
-            title="Backend endpoint coming next"
-            className="cursor-not-allowed rounded-lg bg-accent-warm px-4 py-2 text-sm font-medium text-white opacity-60"
-          >
-            Update Password
-          </button>
-        </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="submit"
+              disabled={isChangingPassword}
+              className="rounded-lg bg-accent-warm px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {isChangingPassword ? 'Updating…' : 'Update Password'}
+            </button>
+            {passwordSuccess && (
+              <span className="text-sm text-semantic-success">{passwordSuccess}</span>
+            )}
+            {passwordError && (
+              <span className="text-sm text-semantic-error">{passwordError}</span>
+            )}
+          </div>
+        </form>
       </div>
     </div>
   );

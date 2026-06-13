@@ -4,6 +4,18 @@ const { validateAttachments } = require('../utils/attachmentValidation');
 
 async function listMessages(channelId, userId, { beforeMessageId, limit = 50 }) {
   const takeLimit = Math.min(parseInt(limit, 10) || 50, 100);
+
+  const channel = await prisma.channel.findFirst({
+    where: { id: channelId, deletedAt: null },
+    select: { type: true },
+  });
+
+  if (!channel) {
+    const error = new Error('Channel not found');
+    error.status = 404;
+    throw error;
+  }
+
   const queryConditions = {
     channelId,
     deletedAt: null,
@@ -23,10 +35,15 @@ async function listMessages(channelId, userId, { beforeMessageId, limit = 50 }) 
     queryConditions.createdAt = { lt: reference.createdAt };
   }
 
+  const orderBy =
+    channel.type === 'ANNOUNCEMENT'
+      ? [{ isPinned: 'desc' }, { createdAt: 'desc' }]
+      : { createdAt: 'desc' };
+
   return prisma.message.findMany({
     where: queryConditions,
     select: MESSAGE_SELECT,
-    orderBy: { createdAt: 'desc' },
+    orderBy,
     take: takeLimit,
   });
 }
@@ -124,8 +141,47 @@ async function deleteMessage(messageId, userId, role) {
   };
 }
 
+async function setMessagePinned(messageId, userId, role, pinned) {
+  const message = await prisma.message.findFirst({
+    where: { id: messageId, deletedAt: null },
+    include: {
+      channel: { select: { type: true, deletedAt: true } },
+    },
+  });
+
+  if (!message || message.channel.deletedAt) {
+    const error = new Error('The target message entity does not exist or has been modified');
+    error.status = 404;
+    throw error;
+  }
+
+  if (message.channel.type !== 'ANNOUNCEMENT') {
+    const error = new Error('Forbidden: Pinning is only allowed in announcement channels');
+    error.status = 403;
+    throw error;
+  }
+
+  if (role !== 'ADMIN' && role !== 'MANAGER') {
+    const error = new Error('Forbidden: Insufficient authorization privileges to pin announcements');
+    error.status = 403;
+    throw error;
+  }
+
+  const updatedMessage = await prisma.message.update({
+    where: { id: messageId },
+    data: { isPinned: Boolean(pinned) },
+    select: MESSAGE_SELECT,
+  });
+
+  return {
+    message: updatedMessage,
+    channelId: updatedMessage.channelId,
+  };
+}
+
 module.exports = {
   listMessages,
   createMessage,
   deleteMessage,
+  setMessagePinned,
 };

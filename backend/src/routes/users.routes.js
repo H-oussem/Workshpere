@@ -7,6 +7,7 @@ const {
   updateProfile,
   updateNotificationPrefs,
 } = require('../services/users.service');
+const { changePassword } = require('../services/auth.service');
 const presenceService = require('../services/presence.service');
 const { isAllowedFileUrl, canUpload } = require('../config/cloudinary');
 const { uploadAvatar, handleMulterError } = require('../middleware/upload.middleware');
@@ -142,6 +143,35 @@ router.post(
       const uploaded = await uploadAvatarFromPath(req.file.path, userId, req.file);
       const user = await updateProfile(userId, { avatar: uploaded.fileUrl });
       return res.status(200).json({ success: true, data: { user } });
+    } catch (err) {
+      return res.status(err.status || 500).json({ success: false, error: err.message });
+    }
+  }
+);
+
+// PATCH /api/users/me/password — change own password
+router.patch(
+  '/me/password',
+  [
+    body('currentPassword').isString().notEmpty(),
+    body('newPassword').isString().isLength({ min: 8 }),
+    body('confirmPassword').isString().notEmpty(),
+  ],
+  async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      return res.status(400).json({ success: false, error: errors.array()[0].msg });
+    }
+
+    const { currentPassword, newPassword, confirmPassword } = req.body;
+
+    if (newPassword !== confirmPassword) {
+      return res.status(400).json({ success: false, error: 'Passwords do not match' });
+    }
+
+    try {
+      await changePassword(req.user.userId, currentPassword, newPassword);
+      return res.status(200).json({ success: true, data: {} });
     } catch (err) {
       return res.status(err.status || 500).json({ success: false, error: err.message });
     }
