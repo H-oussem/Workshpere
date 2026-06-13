@@ -8,8 +8,8 @@ const IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif
 const ATTACHMENT_MIMES = new Set([...IMAGE_MIMES, 'application/pdf']);
 
 const AVATAR_MAX_BYTES = 2 * 1024 * 1024;
-// PRD FR-COMM-04 allows 20MB; 10MB chosen for v1 safety under concurrent uploads.
-const ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024;
+// PRD FR-COMM-04: 20MB attachment limit (avatar uses AVATAR_MAX_BYTES separately).
+const ATTACHMENT_MAX_BYTES = 20 * 1024 * 1024;
 
 const diskStorage = multer.diskStorage({
   destination(_req, _file, cb) {
@@ -70,4 +70,6 @@ module.exports = {
   handleMulterError,
   IMAGE_MIMES,
   ATTACHMENT_MIMES,
+  AVATAR_MAX_BYTES,
+  ATTACHMENT_MAX_BYTES,
 };

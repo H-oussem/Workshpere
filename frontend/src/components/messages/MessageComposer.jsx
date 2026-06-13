@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { uploadFile } from '../../services/uploads.service';
-import { formatFileSize, isImageAttachment } from '../../utils/fileDisplay';
+import { ATTACHMENT_MAX_BYTES, formatFileSize, formatMaxAttachmentSize, isImageAttachment } from '../../utils/fileDisplay';
 
 const MAX_LENGTH = 5000;
 const MAX_FILES = 5;
@@ -17,12 +17,13 @@ function getMentionState(text, cursorPos) {
 }
 
 function createFileEntry(file) {
+  const oversize = file.size > ATTACHMENT_MAX_BYTES;
   return {
     id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
     file,
-    status: 'pending',
+    status: oversize ? 'error' : 'pending',
     metadata: null,
-    error: null,
+    error: oversize ? `File exceeds ${formatMaxAttachmentSize()} limit` : null,
   };
 }
 

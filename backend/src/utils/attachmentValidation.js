@@ -1,4 +1,5 @@
 const { isAllowedFileUrl } = require('../config/cloudinary');
+const { ATTACHMENT_MAX_BYTES } = require('../middleware/upload.middleware');
 
 const MAX_ATTACHMENTS = 5;
 
@@ -38,7 +39,7 @@ function validateAttachments(attachments) {
       throw error;
     }
 
-    if (item.fileSize < 0 || item.fileSize > 10 * 1024 * 1024) {
+    if (item.fileSize < 0 || item.fileSize > ATTACHMENT_MAX_BYTES) {
       const error = new Error('Invalid attachment file size');
       error.status = 400;
       throw error;

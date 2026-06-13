@@ -25,6 +25,18 @@ function getLastMessagePreview(message) {
   return '';
 }
 
+function buildLastMessage(message) {
+  return {
+    id: message.id,
+    content: getLastMessagePreview(message),
+    senderId: message.senderId ?? message.userId,
+    createdAt: message.createdAt,
+    type: message.type,
+    callLogId: message.callLogId,
+    callLog: message.callLog,
+  };
+}
+
 function dedupeMessages(messages) {
   const seen = new Set();
   return messages.filter((msg) => {
@@ -76,12 +88,7 @@ function applyMessageDeleted(state, { id, channelId }, fetchChannelsFallback) {
         Number(c.id) === cId
           ? {
               ...c,
-              lastMessage: {
-                id: last.id,
-                content: getLastMessagePreview(last),
-                senderId: last.senderId ?? last.userId,
-                createdAt: last.createdAt,
-              },
+              lastMessage: buildLastMessage(last),
             }
           : c
       );
@@ -324,12 +331,7 @@ const useMessagesStore = create((set, get) => ({
           },
           channels: upsertChannel(state.channels, {
             ...currentChannel,
-            lastMessage: {
-              id: message.id,
-              content: getLastMessagePreview(message),
-              senderId: message.senderId,
-              createdAt: message.createdAt,
-            },
+            lastMessage: buildLastMessage(message),
             updatedAt: message.createdAt,
             unreadCount: 0,
           }),
@@ -481,12 +483,7 @@ const useMessagesStore = create((set, get) => ({
             const ch = channels[channelIndex];
             channels[channelIndex] = {
               ...ch,
-              lastMessage: {
-                id: normalized.id,
-                content: getLastMessagePreview(normalized),
-                senderId: normalized.senderId,
-                createdAt: normalized.createdAt,
-              },
+              lastMessage: buildLastMessage(normalized),
               updatedAt: normalized.createdAt,
               unreadCount: isActive || isOwn ? 0 : (ch.unreadCount || 0) + 1,
             };
@@ -498,12 +495,7 @@ const useMessagesStore = create((set, get) => ({
                 type: 'DM',
                 name: null,
                 updatedAt: normalized.createdAt,
-                lastMessage: {
-                  id: normalized.id,
-                  content: getLastMessagePreview(normalized),
-                  senderId: normalized.senderId,
-                  createdAt: normalized.createdAt,
-                },
+                lastMessage: buildLastMessage(normalized),
                 unreadCount: isActive || isOwn ? 0 : 1,
               },
               ...channels,

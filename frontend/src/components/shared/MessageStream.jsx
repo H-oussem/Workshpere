@@ -1,5 +1,6 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import MessageComposer from '../messages/MessageComposer';
+import PinnedAnnouncementsPanel from '../messages/PinnedAnnouncementsPanel';
 import MessageStreamItems from './MessageStreamItems';
 
 const SKELETON_COUNT = 8;
@@ -16,6 +17,7 @@ function MessageStream({
   isSending = false,
   emptyMessage = 'No messages yet.',
   layoutVariant,
+  channelType,
   showReadReceipts = false,
   showAttachments = false,
   isReadOnly = false,
@@ -78,6 +80,19 @@ function MessageStream({
 
   const gapClass = layoutVariant === 'standard' ? 'gap-0' : 'gap-3';
 
+  const { pinnedItems, streamItems } = useMemo(() => {
+    if (channelType !== 'ANNOUNCEMENT') {
+      return { pinnedItems: [], streamItems: items };
+    }
+    return {
+      pinnedItems: items.filter((m) => m.isPinned),
+      streamItems: items.filter((m) => !m.isPinned),
+    };
+  }, [items, channelType]);
+
+  const displayItems = channelType === 'ANNOUNCEMENT' ? streamItems : items;
+  const showEmpty = displayItems.length === 0 && pinnedItems.length === 0;
+
   if (isLoading && items.length === 0) {
     return (
       <div className={`flex flex-1 flex-col ${gapClass} overflow-y-auto p-4`}>
@@ -116,12 +131,23 @@ function MessageStream({
           </div>
         )}
 
-        {items.length === 0 && !isLoading && (
+        {showEmpty && !isLoading && (
           <p className="py-8 text-center text-sm text-ink-muted">{emptyMessage}</p>
         )}
 
+        {channelType === 'ANNOUNCEMENT' && pinnedItems.length > 0 && (
+          <PinnedAnnouncementsPanel
+            pinnedItems={pinnedItems}
+            channelMembers={channelMembers}
+            canModerate={canModerateAnnouncements}
+            onPinToggle={onPinToggle}
+            canDelete={canDeleteMessage}
+            onDelete={onDelete}
+          />
+        )}
+
         <MessageStreamItems
-          items={items}
+          items={displayItems}
           currentUserId={currentUserId}
           layoutVariant={layoutVariant}
           channelMembers={channelMembers}

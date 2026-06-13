@@ -11,6 +11,8 @@ const MESSAGE_PREVIEW_SELECT = {
     select: {
       status: true,
       duration: true,
+      initiatorId: true,
+      receiverId: true,
     },
   },
 };

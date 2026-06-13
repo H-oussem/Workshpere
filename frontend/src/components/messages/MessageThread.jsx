@@ -133,6 +133,7 @@ function MessageThread({ channelId }) {
         isSending={isSending}
         isReadOnly={isReadOnly}
         layoutVariant={layoutVariant}
+        channelType={channel?.type}
         showReadReceipts={false}
         showAttachments
         hasMore={hasMore}
