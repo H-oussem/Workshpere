@@ -79,6 +79,10 @@ export function connectSocket(storeHandlers) {
       storeHandlers.onMessagePinned?.(payload);
     });
 
+    socket.on('message_deleted', (payload) => {
+      storeHandlers.onMessageDeleted?.(payload);
+    });
+
     socket.on('connect_error', (err) => {
       if (err.message?.includes('Authentication')) {
         window.location.href = '/login';

@@ -389,6 +389,13 @@ function broadcastMessageNew(io, channelId, message, memberIds) {
   });
 }
 
+function broadcastMessageDeleted(io, channelId, payload, memberIds) {
+  io.to(`channel:${channelId}`).emit('message_deleted', payload);
+  memberIds.forEach((userId) => {
+    io.to(`user:${userId}`).emit('message_deleted', payload);
+  });
+}
+
 module.exports = {
   ensureAnnouncementChannel,
   syncAnnouncementMembers,
@@ -400,6 +407,7 @@ module.exports = {
   markChannelRead,
   getChannelMemberUserIds,
   broadcastMessageNew,
+  broadcastMessageDeleted,
   resolveChannelName,
   getDmPeerUserId,
 };

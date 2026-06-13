@@ -2,6 +2,10 @@ const express = require('express');
 const { body, param, validationResult } = require('express-validator');
 const { verifyToken } = require('../middleware/auth.middleware');
 const messagesService = require('../services/messages.service');
+const {
+  getChannelMemberUserIds,
+  broadcastMessageDeleted,
+} = require('../services/channels.service');
 const prisma = require('../utils/prisma');
 
 const router = express.Router();
@@ -29,7 +33,8 @@ router.delete(
       );
 
       const io = req.app.get('io');
-      io.to(`channel:${result.channelId}`).emit('message_deleted', result);
+      const memberIds = await getChannelMemberUserIds(result.channelId);
+      broadcastMessageDeleted(io, result.channelId, result, memberIds);
 
       return res.status(200).json({ success: true, data: result });
     } catch (error) {

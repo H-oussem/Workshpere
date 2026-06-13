@@ -1,6 +1,9 @@
+import { useEffect } from 'react';
 import { partitionChannelsByType } from '../../utils/channelDisplay';
 import useMessagesStore from '../../store/messagesStore';
+import useCallsHistoryStore from '../../store/callsHistoryStore';
 import ChannelListSection from './ChannelListSection';
+import RecentCallsSection from './RecentCallsSection';
 
 const SKELETON_COUNT = 6;
 
@@ -10,6 +13,11 @@ function MessagesSubSidebar({ currentUserId }) {
   const isLoadingChannels = useMessagesStore((state) => state.isLoadingChannels);
   const setActiveChannel = useMessagesStore((state) => state.setActiveChannel);
   const openNewMessageModal = useMessagesStore((state) => state.openNewMessageModal);
+  const fetchRecentCalls = useCallsHistoryStore((state) => state.fetchRecentCalls);
+
+  useEffect(() => {
+    fetchRecentCalls();
+  }, [fetchRecentCalls]);
 
   const { announcements, groups, dms } = partitionChannelsByType(channels);
 
@@ -63,6 +71,8 @@ function MessagesSubSidebar({ currentUserId }) {
               showCreate={false}
               onCreate={null}
             />
+
+            <RecentCallsSection />
           </>
         )}
       </div>

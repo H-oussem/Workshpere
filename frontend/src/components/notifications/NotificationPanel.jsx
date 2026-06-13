@@ -41,6 +41,9 @@ function NotificationPanel({ isOpen, onClose }) {
   const unreadCount = useNotificationsStore((s) => s.unreadCount);
   const markAllRead = useNotificationsStore((s) => s.markAllRead);
   const markRead = useNotificationsStore((s) => s.markRead);
+  const hasMore = useNotificationsStore((s) => s.hasMore);
+  const isLoadingMore = useNotificationsStore((s) => s.isLoadingMore);
+  const loadMoreNotifications = useNotificationsStore((s) => s.loadMoreNotifications);
   const [isMarkingAll, setIsMarkingAll] = useState(false);
 
   if (!isOpen) return null;
@@ -135,6 +138,16 @@ function NotificationPanel({ isOpen, onClose }) {
       </div>
 
       <div className="border-t border-stone-200/60 px-3 py-2.5">
+        {hasMore && (
+          <button
+            type="button"
+            onClick={() => loadMoreNotifications()}
+            disabled={isLoadingMore}
+            className="mb-2 w-full rounded-lg border border-stone-200/60 py-2 text-center text-sm font-medium text-ink-muted transition-colors hover:bg-warm-surface hover:text-ink-primary disabled:cursor-wait disabled:opacity-60"
+          >
+            {isLoadingMore ? 'Loading older…' : 'Load older'}
+          </button>
+        )}
         <button
           type="button"
           onClick={handleMarkAllRead}

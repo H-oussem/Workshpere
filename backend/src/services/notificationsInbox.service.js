@@ -31,12 +31,17 @@ async function deliverNotification(io, userId, { type, payload }) {
   return row;
 }
 
-async function listNotifications(userId, { limit = 50 } = {}) {
+async function listNotifications(userId, { limit = 50, beforeId } = {}) {
   const take = Math.min(Math.max(Number(limit) || 50, 1), 50);
+  const where = { userId: Number(userId) };
+
+  if (beforeId != null) {
+    where.id = { lt: Number(beforeId) };
+  }
 
   const rows = await prisma.notification.findMany({
-    where: { userId: Number(userId) },
-    orderBy: { createdAt: 'desc' },
+    where,
+    orderBy: { id: 'desc' },
     take,
   });
 

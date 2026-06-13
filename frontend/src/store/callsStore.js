@@ -21,6 +21,7 @@ import {
   emitCallOffer,
   emitCallRetryRequest,
 } from '../services/socket.service';
+import useCallsHistoryStore from './callsHistoryStore';
 
 const CONNECTING_TIMEOUT_MS = 10_000;
 
@@ -65,7 +66,8 @@ const useCallsStore = create((set, get) => ({
   },
 
   teardownCall: () => {
-    const { peerConnection, localStream } = get();
+    const { peerConnection, localStream, callSessionId } = get();
+    const hadSession = Boolean(callSessionId);
     get().clearConnectingTimer();
     closePeerConnection(peerConnection, localStream);
     set({
@@ -83,6 +85,9 @@ const useCallsStore = create((set, get) => ({
       startedAt: null,
       error: null,
     });
+    if (hadSession) {
+      useCallsHistoryStore.getState().refreshRecentCalls();
+    }
   },
 
   setMinimized: (value) => set({ isMinimized: value }),

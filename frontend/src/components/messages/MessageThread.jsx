@@ -1,7 +1,9 @@
+import { useState } from 'react';
 import useAuthStore from '../../store/authStore';
 import useMessagesStore from '../../store/messagesStore';
 import { formatStatusLabel, getChannelTitle, getDmPeer } from '../../utils/channelDisplay';
 import CallButton from '../calls/CallButton';
+import ConfirmDialog from '../shared/ConfirmDialog';
 import MessageStream from '../shared/MessageStream';
 
 const STATUS_COLORS = {
@@ -42,6 +44,13 @@ function MessageThread({ channelId }) {
     .map((m) => m.user)
     .filter(Boolean);
   const pinMessage = useMessagesStore((state) => state.pinMessage);
+  const deleteMessage = useMessagesStore((state) => state.deleteMessage);
+
+  const [pendingDeleteId, setPendingDeleteId] = useState(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const canDeleteMessage = (msg) =>
+    Number(msg.senderId ?? msg.userId) === Number(user?.id) || user?.role === 'ADMIN';
 
   const handleSend = async (payload) => {
     await sendMessage(payload);
@@ -53,6 +62,27 @@ function MessageThread({ channelId }) {
 
   const handlePinToggle = async (messageId, isPinned) => {
     await pinMessage(messageId, !isPinned);
+  };
+
+  const handleDeleteRequest = (messageId) => {
+    setPendingDeleteId(messageId);
+  };
+
+  const handleCancelDelete = () => {
+    if (!isDeleting) setPendingDeleteId(null);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!pendingDeleteId || isDeleting) return;
+    setIsDeleting(true);
+    try {
+      await deleteMessage(pendingDeleteId);
+      setPendingDeleteId(null);
+    } catch {
+      // Error surfaced via store
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
   return (
@@ -110,6 +140,20 @@ function MessageThread({ channelId }) {
         channelMembers={channelMembers}
         canModerateAnnouncements={canModerateAnnouncements}
         onPinToggle={handlePinToggle}
+        canDeleteMessage={canDeleteMessage}
+        onDelete={handleDeleteRequest}
+      />
+
+      <ConfirmDialog
+        isOpen={pendingDeleteId != null}
+        title="Delete message?"
+        message="This message will be permanently removed for everyone in this channel. This action cannot be undone."
+        confirmLabel="Delete message"
+        cancelLabel="Keep message"
+        isDestructive
+        isLoading={isDeleting}
+        onConfirm={handleConfirmDelete}
+        onCancel={handleCancelDelete}
       />
     </div>
   );

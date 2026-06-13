@@ -5,21 +5,65 @@ import {
   markAllNotificationsRead,
 } from '../services/notifications.service';
 
+const NOTIFICATION_LIMIT = 50;
+
+function dedupeNotifications(notifications) {
+  const seen = new Set();
+  return notifications.filter((item) => {
+    if (seen.has(item.id)) return false;
+    seen.add(item.id);
+    return true;
+  });
+}
+
 const useNotificationsStore = create((set, get) => ({
   notifications: [],
   unreadCount: 0,
   isLoading: false,
+  isLoadingMore: false,
+  hasMore: false,
 
-  hydrate: (notifications, unreadCount) => set({ notifications, unreadCount }),
+  hydrate: (notifications, unreadCount) =>
+    set({
+      notifications,
+      unreadCount,
+      hasMore: notifications.length === NOTIFICATION_LIMIT,
+    }),
 
   fetchNotifications: async () => {
     set({ isLoading: true });
     try {
-      const { notifications, unreadCount } = await fetchNotifications();
+      const { notifications, unreadCount } = await fetchNotifications({
+        limit: NOTIFICATION_LIMIT,
+      });
       get().hydrate(notifications, unreadCount);
       set({ isLoading: false });
     } catch {
       set({ isLoading: false });
+    }
+  },
+
+  loadMoreNotifications: async () => {
+    const { notifications, isLoadingMore, hasMore } = get();
+    if (isLoadingMore || !hasMore || notifications.length === 0) return;
+
+    const oldestId = notifications[notifications.length - 1]?.id;
+    if (!oldestId) return;
+
+    set({ isLoadingMore: true });
+    try {
+      const { notifications: older, unreadCount } = await fetchNotifications({
+        limit: NOTIFICATION_LIMIT,
+        beforeId: oldestId,
+      });
+      set((state) => ({
+        notifications: dedupeNotifications([...state.notifications, ...older]),
+        unreadCount,
+        hasMore: older.length === NOTIFICATION_LIMIT,
+        isLoadingMore: false,
+      }));
+    } catch {
+      set({ isLoadingMore: false });
     }
   },
 
@@ -71,7 +115,8 @@ const useNotificationsStore = create((set, get) => ({
     }
   },
 
-  clearNotifications: () => set({ notifications: [], unreadCount: 0 }),
+  clearNotifications: () =>
+    set({ notifications: [], unreadCount: 0, hasMore: false, isLoadingMore: false }),
 }));
 
 export default useNotificationsStore;

@@ -7,15 +7,41 @@ function formatMessageTime(isoString) {
   return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
 
-function MessageBubble({ message, isOwn, channelMembers = [] }) {
+function MessageBubble({ message, isOwn, channelMembers = [], canDelete = false, onDelete }) {
   const hasText = Boolean(message.content?.trim());
   const hasAttachments = message.attachments?.length > 0;
 
   return (
-    <div className={`flex ${isOwn ? 'justify-end' : 'justify-start'}`}>
-      <div className={`flex max-w-[75%] flex-col ${isOwn ? 'items-end' : 'items-start'}`}>
+    <div className={`group flex ${isOwn ? 'justify-end' : 'justify-start'}`}>
+      <div className={`relative flex max-w-[75%] flex-col ${isOwn ? 'items-end' : 'items-start'}`}>
         {!isOwn && message.sender?.name && (
           <p className="mb-1 px-0.5 text-xs font-medium text-ink-muted">{message.sender.name}</p>
+        )}
+
+        {canDelete && onDelete && (
+          <button
+            type="button"
+            onClick={() => onDelete(message.id)}
+            title="Delete message"
+            aria-label="Delete message"
+            className={`absolute -top-1 ${isOwn ? '-left-7' : '-right-7'} rounded-md p-1 text-ink-muted opacity-0 transition-colors group-hover:opacity-100 hover:bg-warm-surface hover:text-semantic-error`}
+          >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="h-3.5 w-3.5"
+              aria-hidden="true"
+            >
+              <path d="M3 6h18" />
+              <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+              <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+            </svg>
+          </button>
         )}
 
         {hasText && (

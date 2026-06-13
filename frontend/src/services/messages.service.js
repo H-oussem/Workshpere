@@ -39,3 +39,8 @@ export async function setMessagePinned(messageId, pinned) {
   const { data } = await api.patch(`/api/messages/${messageId}/pin`, { pinned });
   return data.data.message;
 }
+
+export async function deleteMessage(messageId) {
+  const { data } = await api.delete(`/api/messages/${messageId}`);
+  return data.data;
+}

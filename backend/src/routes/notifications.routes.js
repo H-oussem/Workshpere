@@ -18,12 +18,14 @@ function handleValidation(req, res, next) {
 router.get(
   '/',
   query('limit').optional().isInt({ min: 1, max: 50 }),
+  query('beforeId').optional().isInt({ min: 1 }),
   handleValidation,
   async (req, res) => {
     try {
       const limit = req.query.limit ? parseInt(req.query.limit, 10) : 50;
+      const beforeId = req.query.beforeId ? parseInt(req.query.beforeId, 10) : undefined;
       const [notifications, unreadCount] = await Promise.all([
-        notificationsInboxService.listNotifications(req.user.userId, { limit }),
+        notificationsInboxService.listNotifications(req.user.userId, { limit, beforeId }),
         notificationsInboxService.getUnreadCount(req.user.userId),
       ]);
       return res.status(200).json({

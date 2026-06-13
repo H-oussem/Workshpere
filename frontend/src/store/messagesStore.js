@@ -56,6 +56,49 @@ function upsertChannel(channels, channel) {
   return sortChannelsByUpdatedAt(next);
 }
 
+function applyMessageDeleted(state, { id, channelId }, fetchChannelsFallback) {
+  const cId = Number(channelId);
+  const messageId = Number(id);
+  const cached = state.messagesByChannelId[cId];
+  const filtered = cached ? cached.filter((m) => Number(m.id) !== messageId) : null;
+
+  let channels = state.channels;
+  const channel = channels.find((c) => Number(c.id) === cId);
+
+  if (channel?.lastMessage?.id === messageId) {
+    if (filtered?.length) {
+      const last = filtered[filtered.length - 1];
+      channels = channels.map((c) =>
+        Number(c.id) === cId
+          ? {
+              ...c,
+              lastMessage: {
+                id: last.id,
+                content: getLastMessagePreview(last),
+                senderId: last.senderId ?? last.userId,
+                createdAt: last.createdAt,
+              },
+            }
+          : c
+      );
+    } else {
+      channels = channels.map((c) =>
+        Number(c.id) === cId ? { ...c, lastMessage: null } : c
+      );
+      if (fetchChannelsFallback) {
+        queueMicrotask(fetchChannelsFallback);
+      }
+    }
+  }
+
+  return {
+    messagesByChannelId: filtered
+      ? { ...state.messagesByChannelId, [cId]: filtered }
+      : state.messagesByChannelId,
+    channels,
+  };
+}
+
 const useMessagesStore = create((set, get) => ({
   channels: [],
   activeChannelId: null,
@@ -210,9 +253,13 @@ const useMessagesStore = create((set, get) => ({
           : [...fetched].reverse();
 
       set((state) => {
-        const merged = loadMore
+        let merged = loadMore
           ? dedupeMessages([...chronological, ...existing])
           : dedupeMessages(chronological);
+
+        if (channel?.type === 'ANNOUNCEMENT' && loadMore) {
+          merged = sortAnnouncementMessages(merged);
+        }
 
         return {
           messagesByChannelId: {
@@ -347,6 +394,41 @@ const useMessagesStore = create((set, get) => ({
           [channelId]: existing,
         },
         error: err.response?.data?.error || 'Failed to update pin',
+      }));
+      throw err;
+    }
+  },
+
+  deleteMessage: async (messageId) => {
+    const id = Number(messageId);
+    const { activeChannelId, messagesByChannelId } = get();
+    if (!activeChannelId) return null;
+
+    const channelId = Number(activeChannelId);
+    const existing = messagesByChannelId[channelId] || [];
+    const previous = existing.find((m) => Number(m.id) === id);
+    if (!previous) return null;
+
+    const filtered = existing.filter((m) => Number(m.id) !== id);
+    set((state) => ({
+      ...state,
+      ...applyMessageDeleted(
+        { ...state, messagesByChannelId: { ...state.messagesByChannelId, [channelId]: filtered } },
+        { id, channelId },
+        null
+      ),
+    }));
+
+    try {
+      const result = await messagesService.deleteMessage(id);
+      return result;
+    } catch (err) {
+      set((state) => ({
+        messagesByChannelId: {
+          ...state.messagesByChannelId,
+          [channelId]: existing,
+        },
+        error: err.response?.data?.error || 'Failed to delete message',
       }));
       throw err;
     }
@@ -488,6 +570,19 @@ const useMessagesStore = create((set, get) => ({
         });
 
         useDashboardStore.getState().fetchPinnedAnnouncements();
+      },
+
+      onMessageDeleted: ({ id, channelId }) => {
+        const cId = Number(channelId);
+        const messageId = Number(id);
+        if (Number.isNaN(cId) || Number.isNaN(messageId)) return;
+
+        set((state) => ({
+          ...state,
+          ...applyMessageDeleted(state, { id: messageId, channelId: cId }, () => {
+            get().fetchChannels();
+          }),
+        }));
       },
     });
 

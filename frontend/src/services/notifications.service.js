@@ -1,7 +1,11 @@
 import api from './api';
 
-export async function fetchNotifications(limit = 50) {
-  const { data } = await api.get('/api/notifications', { params: { limit } });
+const NOTIFICATION_LIMIT = 50;
+
+export async function fetchNotifications({ limit = NOTIFICATION_LIMIT, beforeId } = {}) {
+  const params = { limit };
+  if (beforeId != null) params.beforeId = beforeId;
+  const { data } = await api.get('/api/notifications', { params });
   return data.data;
 }
 
