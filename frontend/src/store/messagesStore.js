@@ -8,6 +8,7 @@ import {
   rejoinActiveChannel as socketRejoinActiveChannel,
 } from '../services/socket.service';
 import { normalizeMessage } from '../utils/messageUtils';
+import { getCallEventPreview } from '../components/messages/CallSystemMessage';
 import { dedupeDmChannels } from '../utils/channelDisplay';
 import useAuthStore from './authStore';
 import useNotificationsStore from './notificationsStore';
@@ -16,6 +17,9 @@ import useDashboardStore from './dashboardStore';
 const MESSAGE_LIMIT = 50;
 
 function getLastMessagePreview(message) {
+  if (message?.type === 'CALL_EVENT' || message?.callLogId != null) {
+    return getCallEventPreview(message);
+  }
   if (message?.content?.trim()) return message.content;
   if (message?.attachments?.length) return 'Attachment';
   return '';

@@ -22,17 +22,7 @@ async function listMessages(channelId, userId, { beforeMessageId, limit = 50 }) 
   };
 
   if (beforeMessageId) {
-    const reference = await prisma.message.findFirst({
-      where: { id: parseInt(beforeMessageId, 10), channelId, deletedAt: null },
-    });
-
-    if (!reference) {
-      const error = new Error('Cursor reference sequence target element not found');
-      error.status = 404;
-      throw error;
-    }
-
-    queryConditions.createdAt = { lt: reference.createdAt };
+    queryConditions.id = { lt: parseInt(beforeMessageId, 10) };
   }
 
   const orderBy =
@@ -45,6 +35,28 @@ async function listMessages(channelId, userId, { beforeMessageId, limit = 50 }) 
     select: MESSAGE_SELECT,
     orderBy,
     take: takeLimit,
+  });
+}
+
+async function createCallEventMessage({ channelId, initiatorId, callLogId }) {
+  return prisma.$transaction(async (tx) => {
+    const message = await tx.message.create({
+      data: {
+        channelId: Number(channelId),
+        senderId: Number(initiatorId),
+        type: 'CALL_EVENT',
+        callLogId: Number(callLogId),
+        content: '',
+      },
+      select: MESSAGE_SELECT,
+    });
+
+    await tx.channel.update({
+      where: { id: Number(channelId) },
+      data: { updatedAt: new Date() },
+    });
+
+    return message;
   });
 }
 
@@ -98,11 +110,18 @@ async function createMessage(channelId, senderId, content, attachments = []) {
 async function deleteMessage(messageId, userId, role) {
   const message = await prisma.message.findFirst({
     where: { id: messageId, deletedAt: null },
+    select: { id: true, channelId: true, senderId: true, type: true, deletedAt: true },
   });
 
   if (!message) {
     const error = new Error('The target message entity does not exist or has been modified');
     error.status = 404;
+    throw error;
+  }
+
+  if (message.type === 'CALL_EVENT') {
+    const error = new Error('Call event messages cannot be deleted');
+    error.status = 403;
     throw error;
   }
 
@@ -182,6 +201,7 @@ async function setMessagePinned(messageId, userId, role, pinned) {
 module.exports = {
   listMessages,
   createMessage,
+  createCallEventMessage,
   deleteMessage,
   setMessagePinned,
 };

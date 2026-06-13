@@ -50,7 +50,9 @@ function MessageThread({ channelId }) {
   const [isDeleting, setIsDeleting] = useState(false);
 
   const canDeleteMessage = (msg) =>
-    Number(msg.senderId ?? msg.userId) === Number(user?.id) || user?.role === 'ADMIN';
+    msg.type !== 'CALL_EVENT' &&
+    msg.callLogId == null &&
+    (Number(msg.senderId ?? msg.userId) === Number(user?.id) || user?.role === 'ADMIN');
 
   const handleSend = async (payload) => {
     await sendMessage(payload);

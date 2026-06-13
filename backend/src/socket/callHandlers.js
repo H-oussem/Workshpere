@@ -1,4 +1,5 @@
 const callsService = require('../services/calls.service');
+const channelsService = require('../services/channels.service');
 const { notifyCallMissed } = require('../services/notification.service');
 
 function emitToUser(io, userId, event, payload) {
@@ -9,6 +10,15 @@ function relayToPeer(io, session, fromUserId, event, payload) {
   const peerId = callsService.getPeerUserId(session, fromUserId);
   if (peerId) {
     emitToUser(io, peerId, event, payload);
+  }
+}
+
+async function postCallEventIfPresent(io, callLog) {
+  if (!callLog) return;
+  try {
+    await channelsService.postCallEventToDm(io, callLog);
+  } catch (err) {
+    console.error('[calls] postCallEventToDm error:', err.message);
   }
 }
 
@@ -36,6 +46,8 @@ async function handleRingTimeout(io, callSessionId) {
     callerId: session.initiatorId,
     callLogId: callLog?.id,
   });
+
+  await postCallEventIfPresent(io, callLog);
 }
 
 function registerCallHandlers(io, socket) {
@@ -140,7 +152,8 @@ function registerCallHandlers(io, socket) {
       return socket.emit('call_error', { error: 'Forbidden' });
     }
 
-    await callsService.finalizeCall({ session, status: 'DECLINED', endedAt: new Date() });
+    const callLog = await callsService.finalizeCall({ session, status: 'DECLINED', endedAt: new Date() });
+    await postCallEventIfPresent(io, callLog);
     emitToUser(io, session.initiatorId, 'call_end', {
       callSessionId,
       status: 'DECLINED',
@@ -173,6 +186,8 @@ function registerCallHandlers(io, socket) {
       callerId: session.initiatorId,
       callLogId: callLog?.id,
     });
+
+    await postCallEventIfPresent(io, callLog);
   });
 
   socket.on('call_end', async ({ callSessionId }) => {
@@ -186,12 +201,14 @@ function registerCallHandlers(io, socket) {
     }
 
     const status = session.acceptedAt ? 'COMPLETED' : 'MISSED';
-    await callsService.finalizeCall({
+    const callLog = await callsService.finalizeCall({
       session,
       status,
       startedAt: session.startedAt,
       endedAt: new Date(),
     });
+
+    await postCallEventIfPresent(io, callLog);
 
     relayToPeer(io, session, userId, 'call_end', { callSessionId, status });
   });
@@ -234,6 +251,8 @@ async function handleUserDisconnect(io, userId) {
       callLogId: callLog?.id,
     });
   }
+
+  await postCallEventIfPresent(io, callLog);
 }
 
 module.exports = { registerCallHandlers, handleUserDisconnect };

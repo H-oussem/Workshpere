@@ -1,5 +1,6 @@
 const prisma = require('../utils/prisma');
 const { CHANNEL_LIST_SELECT, MESSAGE_PREVIEW_SELECT } = require('../utils/channelSelect');
+const messagesService = require('./messages.service');
 
 const ANNOUNCEMENT_CHANNEL_NAME = 'Announcements';
 
@@ -396,6 +397,40 @@ function broadcastMessageDeleted(io, channelId, payload, memberIds) {
   });
 }
 
+async function getDmChannelIdForPair(userIdA, userIdB) {
+  const ids = await prisma.$transaction(async (tx) => {
+    return findDmChannelIdsForPair(tx, Number(userIdA), Number(userIdB));
+  });
+  if (ids.length === 0) return null;
+  return ids[0];
+}
+
+async function postCallEventToDm(io, callLog) {
+  if (!callLog?.id) return null;
+
+  const { channel, wasCreated } = await findOrCreateDm(
+    callLog.initiatorId,
+    callLog.receiverId
+  );
+
+  if (wasCreated && io) {
+    io.to(`user:${callLog.initiatorId}`).emit('channel_new', channel);
+    io.to(`user:${callLog.receiverId}`).emit('channel_new', channel);
+  }
+
+  const channelId = channel.id;
+
+  const message = await messagesService.createCallEventMessage({
+    channelId,
+    initiatorId: callLog.initiatorId,
+    callLogId: callLog.id,
+  });
+
+  const memberIds = await getChannelMemberUserIds(channelId);
+  broadcastMessageNew(io, channelId, message, memberIds);
+  return message;
+}
+
 module.exports = {
   ensureAnnouncementChannel,
   syncAnnouncementMembers,
@@ -408,6 +443,8 @@ module.exports = {
   getChannelMemberUserIds,
   broadcastMessageNew,
   broadcastMessageDeleted,
+  getDmChannelIdForPair,
+  postCallEventToDm,
   resolveChannelName,
   getDmPeerUserId,
 };

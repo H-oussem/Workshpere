@@ -1,4 +1,5 @@
 import useCallsHistoryStore from '../../store/callsHistoryStore';
+import useCallsStore from '../../store/callsStore';
 import useMessagesStore from '../../store/messagesStore';
 
 const SKELETON_COUNT = 3;
@@ -52,6 +53,8 @@ function RecentCallsSection() {
   const calls = useCallsHistoryStore((s) => s.calls);
   const isLoading = useCallsHistoryStore((s) => s.isLoading);
   const openDm = useMessagesStore((s) => s.openDm);
+  const initiateCall = useCallsStore((s) => s.initiateCall);
+  const isCallActive = useCallsStore((s) => s.isCallActive);
 
   if (isLoading && calls.length === 0) {
     return (
@@ -81,6 +84,12 @@ function RecentCallsSection() {
     await openDm(peerId);
   }
 
+  function handleCallBack(e, peer) {
+    e.stopPropagation();
+    if (!peer?.id || isCallActive()) return;
+    initiateCall(peer.id, peer.name);
+  }
+
   return (
     <div className="mt-2 border-t border-stone-200/60 pt-2">
       <p className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-wide text-ink-muted">
@@ -95,43 +104,67 @@ function RecentCallsSection() {
 
           return (
             <li key={call.id}>
-              <button
-                type="button"
-                onClick={() => handleCallClick(peer?.id)}
-                className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors hover:bg-warm-surface"
-              >
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-warm-surface text-xs font-semibold text-ink-primary">
-                  {peer?.avatar ? (
-                    <img
-                      src={peer.avatar}
-                      alt={peer.name}
-                      className="h-8 w-8 rounded-full object-cover"
-                    />
-                  ) : (
-                    initials
-                  )}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">
-                    <span className="truncate text-sm font-medium text-ink-primary">
-                      {peer?.name || 'Unknown'}
-                    </span>
-                    <span className="shrink-0 text-[10px] text-ink-muted">
-                      {call.direction === 'outgoing' ? '↗' : '↙'}
-                    </span>
+              <div className="flex w-full items-center gap-1 rounded-lg px-1 py-0.5 transition-colors hover:bg-warm-surface">
+                <button
+                  type="button"
+                  onClick={() => handleCallClick(peer?.id)}
+                  className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-2 text-left"
+                >
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-warm-surface text-xs font-semibold text-ink-primary">
+                    {peer?.avatar ? (
+                      <img
+                        src={peer.avatar}
+                        alt={peer.name}
+                        className="h-8 w-8 rounded-full object-cover"
+                      />
+                    ) : (
+                      initials
+                    )}
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`text-xs ${isMissed ? 'text-semantic-error' : 'text-ink-muted'}`}
-                    >
-                      {statusLabel}
-                    </span>
-                    <span className="text-[10px] text-ink-muted">
-                      {formatRelativeTime(call.createdAt)}
-                    </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate text-sm font-medium text-ink-primary">
+                        {peer?.name || 'Unknown'}
+                      </span>
+                      <span className="shrink-0 text-[10px] text-ink-muted">
+                        {call.direction === 'outgoing' ? '↗' : '↙'}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`text-xs ${isMissed ? 'text-semantic-error' : 'text-ink-muted'}`}
+                      >
+                        {statusLabel}
+                      </span>
+                      <span className="text-[10px] text-ink-muted">
+                        {formatRelativeTime(call.createdAt)}
+                      </span>
+                    </div>
                   </div>
-                </div>
-              </button>
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => handleCallBack(e, peer)}
+                  disabled={isCallActive()}
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-warm-surface hover:text-accent-warm disabled:cursor-not-allowed disabled:opacity-50"
+                  aria-label={`Call back ${peer?.name || 'user'}`}
+                  title="Call back"
+                >
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="h-4 w-4"
+                    aria-hidden="true"
+                  >
+                    <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
+                  </svg>
+                </button>
+              </div>
             </li>
           );
         })}

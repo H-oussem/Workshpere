@@ -1,4 +1,5 @@
 import { getChannelTitle } from './channelDisplay';
+import { getCallEventPreview } from '../components/messages/CallSystemMessage';
 
 function toTimestamp(value) {
   if (!value) return 0;
@@ -37,13 +38,19 @@ export function buildRecentActivity({
     const timestamp = lastMessage?.createdAt || channel.updatedAt;
     if (!timestamp) return;
 
+    const subtitle = (() => {
+      if (!lastMessage) return 'New activity';
+      if (lastMessage.type === 'CALL_EVENT' || lastMessage.callLogId != null) {
+        return getCallEventPreview(lastMessage);
+      }
+      return lastMessage.content ? lastMessage.content.slice(0, 80) : 'New activity';
+    })();
+
     items.push({
       id: `channel-${channel.id}-${timestamp}`,
       type: 'MESSAGE',
       title: getChannelTitle(channel, userId),
-      subtitle: lastMessage?.content
-        ? lastMessage.content.slice(0, 80)
-        : 'New activity',
+      subtitle,
       timestamp,
       channelId: channel.id,
     });

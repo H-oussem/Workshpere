@@ -167,6 +167,9 @@ router.post(
     })
     .withMessage('Each attachment requires valid Cloudinary fileUrl, fileName, fileSize, and fileType'),
   body().custom((_, { req }) => {
+    if (req.body.type === 'CALL_EVENT' || req.body.callLogId != null) {
+      throw new Error('Call event messages cannot be created via API');
+    }
     const hasContent = Boolean(req.body.content?.trim());
     const hasAttachments =
       Array.isArray(req.body.attachments) && req.body.attachments.length > 0;

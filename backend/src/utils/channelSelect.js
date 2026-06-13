@@ -4,7 +4,15 @@ const MESSAGE_PREVIEW_SELECT = {
   id: true,
   content: true,
   senderId: true,
+  type: true,
+  callLogId: true,
   createdAt: true,
+  callLog: {
+    select: {
+      status: true,
+      duration: true,
+    },
+  },
 };
 
 const CHANNEL_LIST_SELECT = {

@@ -1,4 +1,5 @@
 import { formatPresenceLabel } from './presenceDisplay';
+import { getCallEventPreview } from '../components/messages/CallSystemMessage';
 
 export function getDmPeer(channel, currentUserId) {
   if (!channel || channel.type !== 'DM' || !channel.members) return null;
@@ -18,11 +19,17 @@ export function getChannelTitle(channel, currentUserId) {
 }
 
 export function getChannelSubtitle(channel, currentUserId) {
-  if (!channel?.lastMessage?.content) {
+  const lastMessage = channel?.lastMessage;
+  if (!lastMessage) return 'No messages yet';
+
+  if (lastMessage.type === 'CALL_EVENT' || lastMessage.callLogId != null) {
+    return getCallEventPreview(lastMessage);
+  }
+
+  if (!lastMessage.content) {
     return 'No messages yet';
   }
 
-  const { lastMessage } = channel;
   const prefix =
     currentUserId != null && Number(lastMessage.senderId) === Number(currentUserId)
       ? 'You: '

@@ -1,4 +1,5 @@
 import MessageBubble from '../messages/MessageBubble';
+import CallSystemMessage from '../messages/CallSystemMessage';
 import MentionText from '../messages/MentionText';
 import MessageAttachments from '../messages/MessageAttachments';
 import { isOwnMessage } from '../../utils/messageUtils';
@@ -34,9 +35,16 @@ function normalizeItem(item) {
     createdAt: item.createdAt,
     isPinned: item.isPinned,
     attachments: item.attachments,
+    type: item.type,
+    callLogId: item.callLogId,
+    callLog: item.callLog,
     user,
     userId: item.userId ?? user?.id,
   };
+}
+
+function isCallEvent(item) {
+  return item.type === 'CALL_EVENT' || item.callLogId != null;
 }
 
 function PinButton({ isPinned, onToggle }) {
@@ -240,6 +248,9 @@ function MessageStreamItems({
     <>
       {items.map((raw) => {
         const item = normalizeItem(raw);
+        if (isCallEvent(item)) {
+          return <CallSystemMessage key={item.id} item={item} />;
+        }
         const canDelete = canDeleteMessage?.(item) ?? false;
         if (layoutVariant === 'dm') {
           return (

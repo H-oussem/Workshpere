@@ -68,6 +68,11 @@ enum NotificationType {
   CHAT_MENTION
 }
 
+enum MessageType {
+  TEXT
+  CALL_EVENT
+}
+
 // ─── Models ───────────────────────────────────────────────────────────────────
 
 model Workspace {
@@ -144,17 +149,20 @@ model ChannelMember {
 }
 
 model Message {
-  id        Int       @id @default(autoincrement())
+  id        Int         @id @default(autoincrement())
   content   String
   channelId Int
   senderId  Int
-  isPinned  Boolean   @default(false)
+  type      MessageType @default(TEXT)
+  callLogId Int?
+  isPinned  Boolean     @default(false)
   deletedAt DateTime?
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
 
   channel     Channel       @relation(fields: [channelId], references: [id])
   sender      User          @relation(fields: [senderId], references: [id])
+  callLog     CallLog?      @relation(fields: [callLogId], references: [id])
   attachments Attachment[]
   reads       MessageRead[]
 }
@@ -279,8 +287,9 @@ model CallLog {
   status      CallStatus
   createdAt   DateTime   @default(now())
 
-  initiator User @relation("InitiatedCalls", fields: [initiatorId], references: [id])
-  receiver  User @relation("ReceivedCalls", fields: [receiverId], references: [id])
+  initiator User      @relation("InitiatedCalls", fields: [initiatorId], references: [id])
+  receiver  User      @relation("ReceivedCalls", fields: [receiverId], references: [id])
+  messages  Message[]
 }
 
 model Notification {
