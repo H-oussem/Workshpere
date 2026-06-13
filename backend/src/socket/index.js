@@ -150,8 +150,25 @@ function initSocket(server) {
         }
 
         const message = await createMessage(cId, socket.user.userId, trimmed, attachments);
-        const memberIds = await channelsService.getChannelMemberUserIds(cId);
-        channelsService.broadcastMessageNew(io, cId, message, memberIds);
+        const { dispatchNewMessage } = require('../services/messageDispatch.service');
+        try {
+          await dispatchNewMessage(io, {
+            channelId: cId,
+            message,
+            sender: {
+              userId: socket.user.userId,
+              role: socket.user.role,
+            },
+          });
+        } catch (dispatchErr) {
+          if (dispatchErr?.status === 403) {
+            return socket.emit('session_error', {
+              success: false,
+              error: dispatchErr.message,
+            });
+          }
+          throw dispatchErr;
+        }
       } catch (error) {
         socket.emit('session_error', { success: false, error: error.message });
       }

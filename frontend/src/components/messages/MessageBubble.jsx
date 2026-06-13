@@ -1,4 +1,5 @@
 import MessageAttachments from './MessageAttachments';
+import MentionText from './MentionText';
 
 function formatMessageTime(isoString) {
   if (!isoString) return '';
@@ -6,7 +7,7 @@ function formatMessageTime(isoString) {
   return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
 
-function MessageBubble({ message, isOwn }) {
+function MessageBubble({ message, isOwn, channelMembers = [] }) {
   const hasText = Boolean(message.content?.trim());
   const hasAttachments = message.attachments?.length > 0;
 
@@ -25,7 +26,12 @@ function MessageBubble({ message, isOwn }) {
                 : 'rounded-bl-md bg-warm-surface text-ink-primary'
             }`}
           >
-            <p className="whitespace-pre-wrap break-words text-sm">{message.content}</p>
+            <MentionText
+              content={message.content}
+              members={channelMembers}
+              className="whitespace-pre-wrap break-words text-sm"
+              mentionClassName={isOwn ? 'font-semibold underline decoration-white/40' : 'font-medium text-accent-warm'}
+            />
           </div>
         )}
 

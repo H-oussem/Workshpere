@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import * as calendarService from '../services/calendar.service';
 import * as messagesService from '../services/messages.service';
 import useAuthStore from './authStore';
+import useMessagesStore from './messagesStore';
 import useProjectsStore from './projectsStore';
 import {
   dedupeDmChannels,
@@ -95,6 +96,14 @@ const useDashboardStore = create((set, get) => ({
       } else {
         useProjectsStore.getState().refreshAllProjectTasks();
       }
+    }
+
+    if (notification.type === 'ANNOUNCEMENT') {
+      get().fetchPinnedAnnouncements();
+    }
+
+    if (notification.type === 'CHAT_MENTION') {
+      useMessagesStore.getState().fetchChannels();
     }
   },
 }));

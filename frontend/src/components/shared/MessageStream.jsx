@@ -22,6 +22,7 @@ function MessageStream({
   onLoadMore,
   hasMore = false,
   isLoadingMore = false,
+  channelMembers = [],
 }) {
   const scrollContainerRef = useRef(null);
   const isFirstLoadRef = useRef(true);
@@ -119,6 +120,7 @@ function MessageStream({
           items={items}
           currentUserId={currentUserId}
           layoutVariant={layoutVariant}
+          channelMembers={channelMembers}
         />
 
         {showReadReceipts && items.length > 0 && (
@@ -130,7 +132,13 @@ function MessageStream({
         )}
       </div>
 
-      <MessageComposer onSend={onSend} isSending={isSending} isReadOnly={isReadOnly} />
+      <MessageComposer
+        onSend={onSend}
+        isSending={isSending}
+        isReadOnly={isReadOnly}
+        channelMembers={channelMembers}
+        currentUserId={currentUserId}
+      />
     </>
   );
 }

@@ -1,4 +1,5 @@
 import MessageBubble from '../messages/MessageBubble';
+import MentionText from '../messages/MentionText';
 import MessageAttachments from '../messages/MessageAttachments';
 import { isOwnMessage } from '../../utils/messageUtils';
 
@@ -37,7 +38,7 @@ function normalizeItem(item) {
   };
 }
 
-function DmItem({ item, currentUserId }) {
+function DmItem({ item, currentUserId, channelMembers }) {
   const message = {
     ...item,
     sender: item.user,
@@ -47,11 +48,12 @@ function DmItem({ item, currentUserId }) {
     <MessageBubble
       message={message}
       isOwn={isOwnMessage(message, currentUserId)}
+      channelMembers={channelMembers}
     />
   );
 }
 
-function GroupItem({ item }) {
+function GroupItem({ item, channelMembers }) {
   const user = item.user;
   const initials = getInitials(user?.name);
   const variant = AVATAR_VARIANTS[Number(user?.id || 0) % 4];
@@ -74,7 +76,12 @@ function GroupItem({ item }) {
         </div>
         <div className="rounded-2xl rounded-tl-md bg-warm-surface px-4 py-2.5">
           {item.content ? (
-            <p className="whitespace-pre-wrap break-words text-sm text-ink-primary">{item.content}</p>
+            <MentionText
+              content={item.content}
+              members={channelMembers}
+              className="whitespace-pre-wrap break-words text-sm text-ink-primary"
+              mentionClassName="font-medium text-accent-warm"
+            />
           ) : null}
           <MessageAttachments attachments={item.attachments} />
         </div>
@@ -113,16 +120,23 @@ function StandardItem({ item }) {
   );
 }
 
-function MessageStreamItems({ items, currentUserId, layoutVariant }) {
+function MessageStreamItems({ items, currentUserId, layoutVariant, channelMembers = [] }) {
   return (
     <>
       {items.map((raw) => {
         const item = normalizeItem(raw);
         if (layoutVariant === 'dm') {
-          return <DmItem key={item.id} item={item} currentUserId={currentUserId} />;
+          return (
+            <DmItem
+              key={item.id}
+              item={item}
+              currentUserId={currentUserId}
+              channelMembers={channelMembers}
+            />
+          );
         }
         if (layoutVariant === 'group') {
-          return <GroupItem key={item.id} item={item} />;
+          return <GroupItem key={item.id} item={item} channelMembers={channelMembers} />;
         }
         return <StandardItem key={item.id} item={item} />;
       })}

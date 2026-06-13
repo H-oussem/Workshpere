@@ -16,6 +16,7 @@ function ChatWorkspace() {
   const clearError = useMessagesStore((state) => state.clearError);
   const fetchChannels = useMessagesStore((state) => state.fetchChannels);
   const openDm = useMessagesStore((state) => state.openDm);
+  const setActiveChannel = useMessagesStore((state) => state.setActiveChannel);
   const deactivateChannel = useMessagesStore((state) => state.deactivateChannel);
   const dmOpenInFlightRef = useRef(null);
 
@@ -52,6 +53,20 @@ function ChatWorkspace() {
       setSearchParams({}, { replace: true });
     });
   }, [searchParams, user?.id, openDm, setSearchParams]);
+
+  useEffect(() => {
+    const channelId = searchParams.get('channelId');
+    if (!channelId || !user?.id) return;
+
+    const targetId = Number(channelId);
+    if (Number.isNaN(targetId)) {
+      setSearchParams({}, { replace: true });
+      return;
+    }
+
+    setActiveChannel(targetId);
+    setSearchParams({}, { replace: true });
+  }, [searchParams, user?.id, setActiveChannel, setSearchParams]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">

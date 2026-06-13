@@ -81,6 +81,20 @@ function getDmPeerUserId(channel, userId) {
   return peer ? Number(peer.userId) : null;
 }
 
+function resolveChannelName(channel, userId) {
+  if (channel?.type === 'DM') {
+    const peer = channel.members?.find((m) => Number(m.userId) !== Number(userId));
+    return peer?.user?.name || 'Direct message';
+  }
+  if (channel?.type === 'ANNOUNCEMENT') {
+    return channel.name || ANNOUNCEMENT_CHANNEL_NAME;
+  }
+  if (channel?.type === 'GROUP') {
+    return channel.name || 'Group';
+  }
+  return channel?.name || 'Channel';
+}
+
 function dedupeDmChannels(channels, userId) {
   const seenPeerIds = new Set();
   return channels.filter((ch) => {
@@ -386,4 +400,6 @@ module.exports = {
   markChannelRead,
   getChannelMemberUserIds,
   broadcastMessageNew,
+  resolveChannelName,
+  getDmPeerUserId,
 };

@@ -194,8 +194,15 @@ router.post(
       );
 
       const io = req.app.get('io');
-      const memberIds = await channelsService.getChannelMemberUserIds(channelId);
-      channelsService.broadcastMessageNew(io, channelId, message, memberIds);
+      const { dispatchNewMessage } = require('../services/messageDispatch.service');
+      await dispatchNewMessage(io, {
+        channelId,
+        message,
+        sender: {
+          userId: req.user.userId,
+          role: req.user.role,
+        },
+      });
 
       return res.status(201).json({ success: true, data: message });
     } catch (error) {

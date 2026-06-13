@@ -37,6 +37,9 @@ function MessageThread({ channelId }) {
   const canPostAnnouncement = user?.role === 'ADMIN' || user?.role === 'MANAGER';
   const isReadOnly = isAnnouncement && !canPostAnnouncement;
   const layoutVariant = channel?.type === 'DM' ? 'dm' : 'group';
+  const channelMembers = (channel?.members || [])
+    .map((m) => m.user)
+    .filter(Boolean);
 
   const handleSend = async (payload) => {
     await sendMessage(payload);
@@ -98,6 +101,7 @@ function MessageThread({ channelId }) {
         onLoadMore={handleLoadMore}
         isLoadingMore={isLoadingMessages}
         emptyMessage="No messages yet. Start the conversation."
+        channelMembers={channelMembers}
       />
     </div>
   );

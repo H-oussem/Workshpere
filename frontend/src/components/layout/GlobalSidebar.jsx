@@ -26,16 +26,24 @@ function GlobalSidebar() {
       }`}
     >
       <div className={`flex h-14 items-center border-b border-stone-200/60 ${expanded ? 'px-5' : 'justify-center'}`}>
-        {expanded ? (
-          <span className="font-display text-lg font-semibold text-ink-primary">
-            {workspaceName}
-            <span className="text-accent-warm">.</span>
-          </span>
-        ) : (
-          <span className="font-display text-xl font-bold text-accent-warm">
-            {workspaceName.charAt(0).toUpperCase()}
-          </span>
-        )}
+        <NavLink
+          to="/dashboard"
+          title="Go to Dashboard"
+          className={`rounded-lg transition-colors hover:bg-warm-surface/60 active:scale-[0.98] ${
+            expanded ? 'px-1 py-1' : 'flex h-10 w-10 items-center justify-center'
+          }`}
+        >
+          {expanded ? (
+            <span className="font-display text-lg font-semibold text-ink-primary">
+              {workspaceName}
+              <span className="text-accent-warm">.</span>
+            </span>
+          ) : (
+            <span className="font-display text-xl font-bold text-accent-warm">
+              {workspaceName.charAt(0).toUpperCase()}
+            </span>
+          )}
+        </NavLink>
       </div>
 
       <nav className="flex flex-1 flex-col gap-1 px-2 py-3">

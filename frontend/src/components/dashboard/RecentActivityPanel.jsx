@@ -108,6 +108,11 @@ function RecentActivityPanel() {
     }
     if (item.type === 'TASK_ASSIGNED' && item.notification?.taskId && item.notification?.projectId) {
       openTaskDrawer(item.notification.taskId, item.notification.projectId);
+      return;
+    }
+    if (item.type === 'CHAT_MENTION' && item.channelId) {
+      await setActiveChannel(item.channelId);
+      navigate('/messages');
     }
   }
 

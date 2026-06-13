@@ -60,6 +60,14 @@ enum CallStatus {
   FAILED
 }
 
+enum NotificationType {
+  TASK_ASSIGNED
+  MEETING_INVITE
+  CALL_MISSED
+  ANNOUNCEMENT
+  CHAT_MENTION
+}
+
 // ─── Models ───────────────────────────────────────────────────────────────────
 
 model Workspace {
@@ -105,6 +113,7 @@ model User {
   initiatedCalls     CallLog[]         @relation("InitiatedCalls")
   receivedCalls      CallLog[]         @relation("ReceivedCalls")
   taskComments       TaskComment[]
+  notifications      Notification[]
 }
 
 model Channel {
@@ -272,4 +281,18 @@ model CallLog {
 
   initiator User @relation("InitiatedCalls", fields: [initiatorId], references: [id])
   receiver  User @relation("ReceivedCalls", fields: [receiverId], references: [id])
+}
+
+model Notification {
+  id        Int              @id @default(autoincrement())
+  userId    Int
+  type      NotificationType
+  payload   Json
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId, readAt])
+  @@index([userId, createdAt(sort: Desc)])
 }

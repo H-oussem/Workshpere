@@ -91,8 +91,71 @@ async function sendMissedCallEmail({ to, calleeName, callerName }) {
   }
 }
 
+async function sendBatchedAnnouncementEmail({ to, name, events }) {
+  const transport = getTransporter();
+  if (!transport) {
+    console.warn('[email] EMAIL_* env vars not configured; skipping batched announcement email');
+    return;
+  }
+
+  const count = events.length;
+  const subject =
+    count === 1
+      ? `Company announcement: ${events[0].title || 'Update'}`
+      : `${count} new company announcements`;
+
+  const lines = events.map(
+    (e) => `• ${e.actorName ? `${e.actorName}: ` : ''}${e.title || 'Announcement'}`
+  );
+
+  try {
+    await transport.sendMail({
+      from: process.env.EMAIL_USER,
+      to,
+      subject,
+      text: `Hi ${name},\n\nYou have ${count} new company announcement(s):\n\n${lines.join('\n')}\n\n— WorkSphere`,
+      html: `<p>Hi ${name},</p><p>You have <strong>${count}</strong> new company announcement(s):</p><ul>${lines.map((l) => `<li>${l.replace('• ', '')}</li>`).join('')}</ul><p>— WorkSphere</p>`,
+    });
+  } catch (err) {
+    console.error('[email] Failed to send batched announcement email', { to, err: err.message });
+  }
+}
+
+async function sendBatchedChatMentionEmail({ to, name, events }) {
+  const transport = getTransporter();
+  if (!transport) {
+    console.warn('[email] EMAIL_* env vars not configured; skipping batched mention email');
+    return;
+  }
+
+  const count = events.length;
+  const subject =
+    count === 1
+      ? `${events[0].actorName || 'Someone'} mentioned you in ${events[0].channelName || 'chat'}`
+      : `You were mentioned ${count} times`;
+
+  const lines = events.map(
+    (e) =>
+      `• ${e.actorName || 'Someone'} in ${e.channelName || 'chat'}: "${(e.preview || '').slice(0, 80)}"`
+  );
+
+  try {
+    await transport.sendMail({
+      from: process.env.EMAIL_USER,
+      to,
+      subject,
+      text: `Hi ${name},\n\nYou were mentioned in chat:\n\n${lines.join('\n')}\n\n— WorkSphere`,
+      html: `<p>Hi ${name},</p><p>You were mentioned in chat:</p><ul>${lines.map((l) => `<li>${l.replace('• ', '')}</li>`).join('')}</ul><p>— WorkSphere</p>`,
+    });
+  } catch (err) {
+    console.error('[email] Failed to send batched mention email', { to, err: err.message });
+  }
+}
+
 module.exports = {
   sendTaskAssignedEmail,
   sendMeetingInviteEmail,
   sendMissedCallEmail,
+  sendBatchedAnnouncementEmail,
+  sendBatchedChatMentionEmail,
 };

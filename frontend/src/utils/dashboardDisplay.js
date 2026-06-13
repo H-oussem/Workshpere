@@ -78,12 +78,23 @@ export function buildRecentActivity({
 
   notifications.forEach((notification) => {
     if (!notification.createdAt) return;
+    let title = notification.title || notification.message || 'Notification';
+    let subtitle = notification.body || notification.type?.replace(/_/g, ' ') || '';
+
+    if (notification.type === 'CHAT_MENTION') {
+      title = notification.channelName
+        ? `Mentioned in ${notification.channelName}`
+        : 'Chat mention';
+      subtitle = notification.preview || subtitle;
+    }
+
     items.push({
       id: `notification-${notification.id || notification.createdAt}`,
       type: notification.type || 'NOTIFICATION',
-      title: notification.title || notification.message || 'Notification',
-      subtitle: notification.body || notification.type?.replace(/_/g, ' ') || '',
+      title,
+      subtitle,
       timestamp: notification.createdAt,
+      channelId: notification.channelId,
       notification,
     });
   });
@@ -116,5 +127,6 @@ export const ACTIVITY_TYPE_META = {
   MEETING_INVITE: { icon: 'calendar', dotClass: 'bg-status-meeting' },
   TASK_ASSIGNED: { icon: 'projects', dotClass: 'bg-status-available' },
   ANNOUNCEMENT: { icon: 'bell', dotClass: 'bg-accent-warm' },
+  CHAT_MENTION: { icon: 'messages', dotClass: 'bg-accent-warm' },
   NOTIFICATION: { icon: 'bell', dotClass: 'bg-stone-400' },
 };

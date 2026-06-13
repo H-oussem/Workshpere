@@ -1,9 +1,20 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { uploadFile } from '../../services/uploads.service';
 import { formatFileSize, isImageAttachment } from '../../utils/fileDisplay';
 
 const MAX_LENGTH = 5000;
 const MAX_FILES = 5;
+
+function getMentionState(text, cursorPos) {
+  const before = text.slice(0, cursorPos);
+  const atIndex = before.lastIndexOf('@');
+  if (atIndex === -1) return null;
+
+  const afterAt = before.slice(atIndex + 1);
+  if (afterAt.includes('\n') || /\s/.test(afterAt)) return null;
+
+  return { startIndex: atIndex, query: afterAt };
+}
 
 function createFileEntry(file) {
   return {
@@ -15,13 +26,30 @@ function createFileEntry(file) {
   };
 }
 
-function MessageComposer({ onSend, isSending, isReadOnly }) {
+function MessageComposer({
+  onSend,
+  isSending,
+  isReadOnly,
+  channelMembers = [],
+  currentUserId,
+}) {
   const textareaRef = useRef(null);
   const fileInputRef = useRef(null);
   const [draftText, setDraftText] = useState('');
   const [pendingFiles, setPendingFiles] = useState([]);
   const [isUploading, setIsUploading] = useState(false);
   const [sendError, setSendError] = useState('');
+  const [mentionPicker, setMentionPicker] = useState(null);
+  const [mentionHighlight, setMentionHighlight] = useState(0);
+
+  const mentionCandidates = useMemo(() => {
+    if (!mentionPicker) return [];
+    const q = mentionPicker.query.toLowerCase();
+    return channelMembers
+      .filter((m) => m?.id && Number(m.id) !== Number(currentUserId))
+      .filter((m) => !q || m.name?.toLowerCase().includes(q))
+      .slice(0, 8);
+  }, [channelMembers, currentUserId, mentionPicker]);
 
   const updateFileEntry = useCallback((id, patch) => {
     setPendingFiles((prev) => prev.map((entry) => (entry.id === id ? { ...entry, ...patch } : entry)));
@@ -91,7 +119,53 @@ function MessageComposer({ onSend, isSending, isReadOnly }) {
     }
   }, [onSend, isReadOnly, isSending, isUploading, draftText, pendingFiles, uploadSingleFile]);
 
+  const insertMention = useCallback(
+    (member) => {
+      const textarea = textareaRef.current;
+      if (!textarea || !mentionPicker || !member?.name) return;
+
+      const before = draftText.slice(0, mentionPicker.startIndex);
+      const after = draftText.slice(textarea.selectionStart);
+      const mentionText = `@${member.name} `;
+      const next = `${before}${mentionText}${after}`;
+
+      setDraftText(next);
+      setMentionPicker(null);
+      setMentionHighlight(0);
+
+      requestAnimationFrame(() => {
+        const pos = before.length + mentionText.length;
+        textarea.focus();
+        textarea.setSelectionRange(pos, pos);
+      });
+    },
+    [draftText, mentionPicker]
+  );
+
   const handleKeyDown = (e) => {
+    if (mentionPicker && mentionCandidates.length > 0) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setMentionHighlight((i) => (i + 1) % mentionCandidates.length);
+        return;
+      }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setMentionHighlight((i) => (i - 1 + mentionCandidates.length) % mentionCandidates.length);
+        return;
+      }
+      if (e.key === 'Enter' || e.key === 'Tab') {
+        e.preventDefault();
+        insertMention(mentionCandidates[mentionHighlight]);
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setMentionPicker(null);
+        return;
+      }
+    }
+
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       handleSend();
@@ -103,6 +177,14 @@ function MessageComposer({ onSend, isSending, isReadOnly }) {
     setDraftText(el.value);
     el.style.height = 'auto';
     el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
+
+    const mentionState = getMentionState(el.value, el.selectionStart);
+    if (mentionState && channelMembers.length > 0) {
+      setMentionPicker(mentionState);
+      setMentionHighlight(0);
+    } else {
+      setMentionPicker(null);
+    }
   };
 
   const handleFileSelect = (e) => {
@@ -202,7 +284,32 @@ function MessageComposer({ onSend, isSending, isReadOnly }) {
         </div>
       )}
 
-      <div className="flex items-end gap-2">
+      <div className="relative flex items-end gap-2">
+        {mentionPicker && mentionCandidates.length > 0 && (
+          <ul
+            className="absolute bottom-full left-12 z-50 mb-2 max-h-48 w-64 overflow-y-auto rounded-lg border border-stone-200/60 bg-card-base py-1 shadow-dropdown"
+            role="listbox"
+          >
+            {mentionCandidates.map((member, index) => (
+              <li key={member.id}>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={index === mentionHighlight}
+                  onMouseDown={(ev) => ev.preventDefault()}
+                  onClick={() => insertMention(member)}
+                  className={`flex w-full px-3 py-2 text-left text-sm ${
+                    index === mentionHighlight
+                      ? 'bg-warm-surface text-ink-primary'
+                      : 'text-ink-primary hover:bg-warm-surface'
+                  }`}
+                >
+                  @{member.name}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
         <input
           ref={fileInputRef}
           type="file"

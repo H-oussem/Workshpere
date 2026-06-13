@@ -17,6 +17,7 @@ const callsRouter = require('./routes/calls.routes');
 const workspaceRouter = require('./routes/workspace.routes');
 const adminRouter = require('./routes/admin.routes');
 const uploadsRouter = require('./routes/uploads.routes');
+const notificationsRouter = require('./routes/notifications.routes');
 const { initSocket } = require('./socket');
 
 const app = express();
@@ -62,6 +63,7 @@ app.use('/api/calls', callsRouter);
 app.use('/api/workspace', workspaceRouter);
 app.use('/api/admin', adminRouter);
 app.use('/api/uploads', uploadsRouter);
+app.use('/api/notifications', notificationsRouter);
 
 const server = http.createServer(app);
 const io = initSocket(server);

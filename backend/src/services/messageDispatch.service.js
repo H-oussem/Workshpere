@@ -1,0 +1,100 @@
+const prisma = require('../utils/prisma');
+const { parseMentionedUserIds } = require('../utils/mentionParser');
+const {
+  broadcastMessageNew,
+  resolveChannelName,
+} = require('./channels.service');
+const {
+  notifyAnnouncement,
+  notifyChatMention,
+  fetchAnnouncementRecipients,
+} = require('./notification.service');
+
+const DISPATCH_CHANNEL_SELECT = {
+  id: true,
+  name: true,
+  type: true,
+  members: {
+    select: {
+      userId: true,
+      user: {
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          prefChatMention: true,
+          isActive: true,
+          deletedAt: true,
+        }, // email used for offline batched mention emails
+      },
+    },
+  },
+};
+
+async function loadChannelForDispatch(channelId) {
+  return prisma.channel.findFirst({
+    where: { id: Number(channelId), deletedAt: null },
+    select: DISPATCH_CHANNEL_SELECT,
+  });
+}
+
+/**
+ * Broadcast a new message and dispatch notifications.
+ * FR-COMM-10: rejects EMPLOYEE posts to ANNOUNCEMENT before any side effects.
+ */
+async function dispatchNewMessage(io, { channelId, message, sender }) {
+  const channel = await loadChannelForDispatch(channelId);
+
+  if (!channel) {
+    throw { status: 404, message: 'Channel not found' };
+  }
+
+  if (channel.type === 'ANNOUNCEMENT' && sender.role === 'EMPLOYEE') {
+    throw {
+      status: 403,
+      message: 'Only admins and managers can post in announcement channels',
+    };
+  }
+
+  const actor = {
+    userId: sender.userId,
+    name: message.sender?.name || sender.name || 'Someone',
+    role: sender.role,
+  };
+
+  const memberIds = channel.members.map((m) => m.userId);
+  broadcastMessageNew(io, channelId, message, memberIds);
+
+  if (channel.type === 'ANNOUNCEMENT') {
+    const recipients = await fetchAnnouncementRecipients(sender.userId);
+    await notifyAnnouncement(io, {
+      channelId,
+      message,
+      actor,
+      recipients,
+    });
+  }
+
+  const channelName = resolveChannelName(channel, sender.userId);
+  const mentionedUserIds = parseMentionedUserIds(
+    message.content,
+    channel.members,
+    sender.userId
+  );
+
+  if (mentionedUserIds.length > 0) {
+    await notifyChatMention(io, {
+      channelId,
+      channelName,
+      message,
+      mentionedUserIds,
+      actor,
+      members: channel.members,
+    });
+  }
+}
+
+module.exports = {
+  dispatchNewMessage,
+  loadChannelForDispatch,
+};

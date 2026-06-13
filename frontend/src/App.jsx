@@ -68,7 +68,10 @@ function App() {
     initGlobalSocket();
     useCallsStore.getState().initCallSocket(bindCallHandlers);
     fetchChannels();
-    useNotificationsStore.getState().clearNotifications();
+    if (prevUserId != null && Number(prevUserId) !== Number(user.id)) {
+      useNotificationsStore.getState().clearNotifications();
+    }
+    useNotificationsStore.getState().fetchNotifications();
     useWorkspaceStore.getState().fetchWorkspace();
   }, [isAuthenticated, user?.id, initGlobalSocket, fetchChannels, resetSession]);
 
