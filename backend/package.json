@@ -6,6 +6,7 @@
   "scripts": {
     "start": "node src/index.js",
     "dev": "nodemon src/index.js",
+    "verify:session23": "node scripts/verify-session23-prd-gaps.js",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],

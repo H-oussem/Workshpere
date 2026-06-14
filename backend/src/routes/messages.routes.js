@@ -1,7 +1,8 @@
 const express = require('express');
-const { body, param, validationResult } = require('express-validator');
+const { body, param, query, validationResult } = require('express-validator');
 const { verifyToken } = require('../middleware/auth.middleware');
 const messagesService = require('../services/messages.service');
+const searchService = require('../services/search.service');
 const {
   getChannelMemberUserIds,
   broadcastMessageDeleted,
@@ -19,6 +20,35 @@ function handleValidation(req, res, next) {
   }
   next();
 }
+
+router.get(
+  '/search',
+  query('q')
+    .trim()
+    .notEmpty()
+    .withMessage('Search query is required')
+    .isLength({ min: 1, max: 200 })
+    .withMessage('Search query must be 1–200 characters'),
+  query('limit').optional().isInt({ min: 1, max: 50 }).withMessage('limit must be 1–50'),
+  query('beforeId').optional().isInt().withMessage('beforeId must be an integer'),
+  handleValidation,
+  async (req, res) => {
+    try {
+      const limit = req.query.limit ? parseInt(req.query.limit, 10) : 20;
+      const beforeId = req.query.beforeId ? parseInt(req.query.beforeId, 10) : undefined;
+
+      const data = await searchService.searchMessages(req.user.userId, {
+        q: req.query.q,
+        limit,
+        beforeId,
+      });
+
+      return res.status(200).json({ success: true, data });
+    } catch (error) {
+      return res.status(error.status || 500).json({ success: false, error: error.message });
+    }
+  }
+);
 
 router.delete(
   '/:messageId',

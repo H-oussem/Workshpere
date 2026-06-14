@@ -15,6 +15,15 @@ function handleValidation(req, res, next) {
   next();
 }
 
+router.get('/ice-config', async (req, res) => {
+  try {
+    const config = callsService.getIceConfig();
+    return res.status(200).json({ success: true, data: config });
+  } catch (error) {
+    return res.status(error.status || 500).json({ success: false, error: error.message });
+  }
+});
+
 router.get(
   '/recent',
   query('limit').optional().isInt({ min: 1, max: 50 }),

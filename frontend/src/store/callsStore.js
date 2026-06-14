@@ -7,6 +7,7 @@ import {
   createPeerConnection,
   drainIceCandidateQueue,
   getLocalAudioStream,
+  loadIceConfig,
   MediaPermissionError,
   setRemoteDescription,
 } from '../services/webrtc.service';
@@ -92,9 +93,9 @@ const useCallsStore = create((set, get) => ({
 
   setMinimized: (value) => set({ isMinimized: value }),
 
-  setupPeerConnection: () => {
+  setupPeerConnection: async () => {
     const { callSessionId, pendingIceCandidates } = get();
-    const pc = createPeerConnection({
+    const pc = await createPeerConnection({
       onIceCandidate: (candidate) => {
         if (callSessionId) {
           emitCallIceCandidate(callSessionId, candidate);
@@ -141,7 +142,7 @@ const useCallsStore = create((set, get) => ({
     let { peerConnection, pendingIceCandidates, localStream } = get();
 
     if (!peerConnection) {
-      get().setupPeerConnection();
+      await get().setupPeerConnection();
       peerConnection = get().peerConnection;
       pendingIceCandidates = get().pendingIceCandidates;
       localStream = get().localStream;
@@ -179,6 +180,7 @@ const useCallsStore = create((set, get) => ({
     if (state.isCallActive()) return;
 
     try {
+      await loadIceConfig();
       const localStream = await getLocalAudioStream();
       set({
         callState: 'outgoing',
@@ -206,11 +208,12 @@ const useCallsStore = create((set, get) => ({
     if (callState !== 'incoming' || !callSessionId) return;
 
     try {
+      await loadIceConfig();
       const localStream = await getLocalAudioStream();
       set({ localStream, callState: 'connecting', error: null });
       get().startConnectingTimer();
       emitCallAccept(callSessionId);
-      get().setupPeerConnection();
+      await get().setupPeerConnection();
     } catch (err) {
       if (err instanceof MediaPermissionError && err.code === 'PERMISSION_DENIED') {
         set({ callState: 'PERMISSION_DENIED', error: err.message });
@@ -262,7 +265,7 @@ const useCallsStore = create((set, get) => ({
     });
     get().startConnectingTimer();
 
-    const { pc } = get().setupPeerConnection();
+    const { pc } = await get().setupPeerConnection();
 
     if (isCaller) {
       const offer = await createOffer(pc);
@@ -314,7 +317,7 @@ const useCallsStore = create((set, get) => ({
         set({ callState: 'connecting' });
         get().startConnectingTimer();
         emitCallAccept(callSessionId);
-        get().setupPeerConnection();
+        await get().setupPeerConnection();
       }
     } catch (err) {
       if (err instanceof MediaPermissionError && err.code === 'PERMISSION_DENIED') {
@@ -357,7 +360,7 @@ const useCallsStore = create((set, get) => ({
     set({ callState: 'connecting', error: null });
     get().startConnectingTimer();
 
-    const { pc } = get().setupPeerConnection();
+    const { pc } = await get().setupPeerConnection();
     const offer = await createOffer(pc);
     emitCallOffer(callSessionId, offer);
   },
@@ -403,7 +406,7 @@ const useCallsStore = create((set, get) => ({
 
     set({ callState: 'connecting', error: null });
     get().startConnectingTimer();
-    const { pc } = get().setupPeerConnection();
+    const { pc } = await get().setupPeerConnection();
     const offer = await createOffer(pc);
     emitCallOffer(callSessionId, offer);
   },

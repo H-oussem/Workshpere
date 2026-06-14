@@ -177,6 +177,25 @@ async function listRecentCalls(userId, limit = 10) {
   }));
 }
 
+function getIceConfig() {
+  const stunUrl = process.env.STUN_URL || 'stun:stun.l.google.com:19302';
+  const iceServers = [{ urls: stunUrl }];
+
+  const turnUrl = process.env.TURN_URL?.trim();
+  const turnUsername = process.env.TURN_USERNAME?.trim();
+  const turnCredential = process.env.TURN_CREDENTIAL?.trim();
+
+  if (turnUrl && turnUsername && turnCredential) {
+    iceServers.push({
+      urls: turnUrl,
+      username: turnUsername,
+      credential: turnCredential,
+    });
+  }
+
+  return { iceServers };
+}
+
 module.exports = {
   RING_TIMEOUT_MS,
   activeSessions,
@@ -192,4 +211,5 @@ module.exports = {
   scheduleRingTimeout,
   clearRingTimer,
   listRecentCalls,
+  getIceConfig,
 };

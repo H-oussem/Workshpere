@@ -1,6 +1,6 @@
-const STUN_SERVERS = {
-  iceServers: [{ urls: import.meta.env.VITE_STUN_URL || 'stun:stun.l.google.com:19302' }],
-};
+import { getIceConfig } from './calls.service';
+
+let iceConfigPromise = null;
 
 export class MediaPermissionError extends Error {
   constructor(code, message) {
@@ -8,6 +8,18 @@ export class MediaPermissionError extends Error {
     this.code = code;
     this.name = 'MediaPermissionError';
   }
+}
+
+export async function loadIceConfig() {
+  if (!iceConfigPromise) {
+    iceConfigPromise = getIceConfig()
+      .then((data) => data.iceServers)
+      .catch((err) => {
+        iceConfigPromise = null;
+        throw err;
+      });
+  }
+  return iceConfigPromise;
 }
 
 export async function getLocalAudioStream() {
@@ -31,8 +43,16 @@ export async function getLocalAudioStream() {
   }
 }
 
-export function createPeerConnection({ onIceCandidate, onTrack, onConnectionStateChange }) {
-  const pc = new RTCPeerConnection(STUN_SERVERS);
+export async function createPeerConnection({ onIceCandidate, onTrack, onConnectionStateChange }) {
+  let iceServers;
+  try {
+    iceServers = await loadIceConfig();
+  } catch (err) {
+    console.warn('[WebRTC] ICE config fetch failed, using fallback STUN:', err.message);
+    iceServers = [{ urls: 'stun:stun.l.google.com:19302' }];
+  }
+
+  const pc = new RTCPeerConnection({ iceServers });
 
   pc.onicecandidate = (event) => {
     if (event.candidate && onIceCandidate) {

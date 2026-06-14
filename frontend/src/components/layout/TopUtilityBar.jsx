@@ -6,6 +6,7 @@ import useNotificationsStore from '../../store/notificationsStore';
 import useCalendarStore from '../../store/calendarStore';
 import useProjectsStore from '../../store/projectsStore';
 import NotificationPanel from '../notifications/NotificationPanel';
+import SearchModal from '../messages/SearchModal';
 import { canManageCalendarEvents } from '../../utils/eventDisplay';
 import { canManageProjects } from '../../utils/projectPermissions';
 import NavIcon from './NavIcon';
@@ -41,6 +42,7 @@ function TopUtilityBar({ title }) {
   const unreadCount = useNotificationsStore((state) => state.unreadCount);
   const [menuOpen, setMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const menuRef = useRef(null);
   const notifRef = useRef(null);
 
@@ -111,6 +113,17 @@ function TopUtilityBar({ title }) {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  useEffect(() => {
+    function handleSearchShortcut(event) {
+      if ((event.metaKey || event.ctrlKey) && event.key === 'k') {
+        event.preventDefault();
+        setSearchOpen(true);
+      }
+    }
+    document.addEventListener('keydown', handleSearchShortcut);
+    return () => document.removeEventListener('keydown', handleSearchShortcut);
+  }, []);
+
   async function handleLogout() {
     setMenuOpen(false);
     await logout();
@@ -123,12 +136,15 @@ function TopUtilityBar({ title }) {
       <div className="flex items-center gap-3">
         <button
           type="button"
+          onClick={() => setSearchOpen(true)}
           className="flex items-center gap-2 rounded-lg bg-warm-surface px-3 py-1.5 text-sm text-ink-muted transition-colors hover:text-ink-primary"
         >
           <NavIcon name="search" className="h-4 w-4" />
           <span>Search...</span>
           <kbd className="rounded border border-stone-200/60 bg-card-base px-1.5 py-0.5 text-xs">⌘K</kbd>
         </button>
+
+        <SearchModal isOpen={searchOpen} onClose={() => setSearchOpen(false)} />
 
         <div className="relative" ref={notifRef}>
           <button

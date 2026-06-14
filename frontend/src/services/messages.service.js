@@ -44,3 +44,8 @@ export async function deleteMessage(messageId) {
   const { data } = await api.delete(`/api/messages/${messageId}`);
   return data.data;
 }
+
+export async function searchMessages(q, params = {}) {
+  const { data } = await api.get('/api/messages/search', { params: { q, ...params } });
+  return data.data;
+}
