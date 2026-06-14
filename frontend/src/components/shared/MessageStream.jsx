@@ -18,7 +18,6 @@ function MessageStream({
   emptyMessage = 'No messages yet.',
   layoutVariant,
   channelType,
-  showReadReceipts = false,
   showAttachments = false,
   isReadOnly = false,
   onLoadMore,
@@ -29,6 +28,7 @@ function MessageStream({
   onPinToggle,
   canDeleteMessage,
   onDelete,
+  peerLastReadAt = null,
 }) {
   const scrollContainerRef = useRef(null);
   const isFirstLoadRef = useRef(true);
@@ -155,11 +155,8 @@ function MessageStream({
           onPinToggle={onPinToggle}
           canDeleteMessage={canDeleteMessage}
           onDelete={onDelete}
+          peerLastReadAt={peerLastReadAt}
         />
-
-        {showReadReceipts && items.length > 0 && (
-          <p className="text-center text-[10px] text-ink-muted">Read receipts enabled</p>
-        )}
 
         {showAttachments && (
           <p className="sr-only">Attachments supported</p>

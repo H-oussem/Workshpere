@@ -2,7 +2,9 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const prisma = require('../utils/prisma');
 const { USER_SELECT } = require('../utils/userSelect');
-const { provisionUser } = require('../utils/userProvisioning');
+const { provisionUser, joinAnnouncementChannel } = require('../utils/userProvisioning');
+const emailTokenService = require('./emailToken.service');
+const { sendPasswordResetEmail } = require('./email.service');
 
 async function registerUser(name, email, password, role, department) {
   return provisionUser({ name, email, password, role, department });
@@ -89,10 +91,66 @@ async function changePassword(userId, currentPassword, newPassword) {
   });
 }
 
+async function requestPasswordReset(email) {
+  const normalizedEmail = String(email).trim().toLowerCase();
+
+  const user = await prisma.user.findFirst({
+    where: {
+      email: { equals: normalizedEmail, mode: 'insensitive' },
+      isActive: true,
+      deletedAt: null,
+    },
+    select: { id: true, name: true, email: true },
+  });
+
+  if (!user) return;
+
+  const rawToken = await emailTokenService.createToken(user.id, 'RESET');
+  await sendPasswordResetEmail(user, rawToken);
+}
+
+async function validateResetToken(rawToken) {
+  return emailTokenService.validateToken(rawToken);
+}
+
+async function resetPasswordWithToken(rawToken, newPassword) {
+  const { userId, type } = await emailTokenService.consumeToken(rawToken);
+  const hashedPassword = await bcrypt.hash(newPassword, 12);
+
+  if (type === 'RESET') {
+    const user = await prisma.user.update({
+      where: { id: userId },
+      data: { password: hashedPassword },
+      select: USER_SELECT,
+    });
+    return { type, user };
+  }
+
+  if (type === 'INVITE') {
+    const user = await prisma.user.update({
+      where: { id: userId },
+      data: {
+        password: hashedPassword,
+        isActive: true,
+      },
+      select: USER_SELECT,
+    });
+    await joinAnnouncementChannel(userId);
+    return { type, user };
+  }
+
+  const error = new Error('Invalid or expired token');
+  error.statusCode = 400;
+  throw error;
+}
+
 module.exports = {
   registerUser,
   loginUser,
   generateToken,
   getUserById,
   changePassword,
+  requestPasswordReset,
+  validateResetToken,
+  resetPasswordWithToken,
 };

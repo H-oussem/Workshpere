@@ -73,6 +73,11 @@ enum MessageType {
   CALL_EVENT
 }
 
+enum EmailTokenType {
+  RESET
+  INVITE
+}
+
 // ─── Models ───────────────────────────────────────────────────────────────────
 
 model Workspace {
@@ -119,6 +124,7 @@ model User {
   receivedCalls      CallLog[]         @relation("ReceivedCalls")
   taskComments       TaskComment[]
   notifications      Notification[]
+  emailTokens        EmailToken[]
 }
 
 model Channel {
@@ -305,4 +311,19 @@ model Notification {
 
   @@index([userId, readAt])
   @@index([userId, createdAt(sort: Desc)])
+}
+
+model EmailToken {
+  id        Int            @id @default(autoincrement())
+  userId    Int
+  type      EmailTokenType
+  tokenHash String
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime       @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tokenHash])
+  @@index([userId, type])
 }

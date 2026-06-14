@@ -106,7 +106,7 @@ function DeleteButton({ onDelete }) {
   );
 }
 
-function DmItem({ item, currentUserId, channelMembers, canDelete, onDelete }) {
+function DmItem({ item, currentUserId, channelMembers, canDelete, onDelete, peerLastReadAt }) {
   const message = {
     ...item,
     sender: item.user,
@@ -119,6 +119,8 @@ function DmItem({ item, currentUserId, channelMembers, canDelete, onDelete }) {
       channelMembers={channelMembers}
       canDelete={canDelete}
       onDelete={onDelete}
+      peerLastReadAt={peerLastReadAt}
+      showReadReceipt
     />
   );
 }
@@ -243,6 +245,7 @@ function MessageStreamItems({
   onPinToggle,
   canDeleteMessage,
   onDelete,
+  peerLastReadAt = null,
 }) {
   return (
     <>
@@ -261,6 +264,7 @@ function MessageStreamItems({
               channelMembers={channelMembers}
               canDelete={canDelete}
               onDelete={onDelete}
+              peerLastReadAt={peerLastReadAt}
             />
           );
         }

@@ -7,9 +7,60 @@ function formatMessageTime(isoString) {
   return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
 
-function MessageBubble({ message, isOwn, channelMembers = [], canDelete = false, onDelete }) {
+function ReadReceiptTicks({ isRead }) {
+  return (
+    <span
+      className="inline-flex shrink-0 items-center text-ink-muted"
+      aria-label={isRead ? 'Read' : 'Sent'}
+    >
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="h-3 w-3"
+        aria-hidden="true"
+      >
+        <path d="M20 6 9 17l-5-5" />
+      </svg>
+      {isRead && (
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="-ml-1.5 h-3 w-3"
+          aria-hidden="true"
+        >
+          <path d="M20 6 9 17l-5-5" />
+        </svg>
+      )}
+    </span>
+  );
+}
+
+function MessageBubble({
+  message,
+  isOwn,
+  channelMembers = [],
+  canDelete = false,
+  onDelete,
+  peerLastReadAt = null,
+  showReadReceipt = false,
+}) {
   const hasText = Boolean(message.content?.trim());
   const hasAttachments = message.attachments?.length > 0;
+  const isRead =
+    showReadReceipt &&
+    isOwn &&
+    peerLastReadAt &&
+    new Date(peerLastReadAt) >= new Date(message.createdAt);
 
   return (
     <div className={`group flex ${isOwn ? 'justify-end' : 'justify-start'}`}>
@@ -70,9 +121,14 @@ function MessageBubble({ message, isOwn, channelMembers = [], canDelete = false,
           </div>
         )}
 
-        <p className="mt-1 px-0.5 text-[10px] text-ink-muted">
-          {formatMessageTime(message.createdAt)}
-        </p>
+        <div className="mt-1 flex items-center gap-1 px-0.5">
+          {showReadReceipt && isOwn && (
+            <ReadReceiptTicks isRead={Boolean(isRead)} />
+          )}
+          <p className="text-[10px] text-ink-muted">
+            {formatMessageTime(message.createdAt)}
+          </p>
+        </div>
       </div>
     </div>
   );

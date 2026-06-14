@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import useAuthStore from '../../store/authStore';
 import useMessagesStore from '../../store/messagesStore';
-import { formatStatusLabel, getChannelTitle, getDmPeer } from '../../utils/channelDisplay';
+import { formatStatusLabel, getChannelTitle, getDmPeer, getDmPeerLastReadAt } from '../../utils/channelDisplay';
 import CallButton from '../calls/CallButton';
 import ConfirmDialog from '../shared/ConfirmDialog';
 import MessageStream from '../shared/MessageStream';
@@ -40,6 +40,8 @@ function MessageThread({ channelId }) {
   const canModerateAnnouncements = isAnnouncement && canPostAnnouncement;
   const isReadOnly = isAnnouncement && !canPostAnnouncement;
   const layoutVariant = channel?.type === 'DM' ? 'dm' : 'group';
+  const peerLastReadAt =
+    channel?.type === 'DM' ? getDmPeerLastReadAt(channel, user?.id) : null;
   const channelMembers = (channel?.members || [])
     .map((m) => m.user)
     .filter(Boolean);
@@ -134,8 +136,8 @@ function MessageThread({ channelId }) {
         isReadOnly={isReadOnly}
         layoutVariant={layoutVariant}
         channelType={channel?.type}
-        showReadReceipts={false}
         showAttachments
+        peerLastReadAt={peerLastReadAt}
         hasMore={hasMore}
         onLoadMore={handleLoadMore}
         isLoadingMore={isLoadingMessages}

@@ -232,6 +232,20 @@ const useMessagesStore = create((set, get) => ({
 
     emitChannelJoin(id);
 
+    const activeChannel = get().channels.find((c) => Number(c.id) === id);
+    if (activeChannel?.type === 'DM') {
+      try {
+        const fresh = await messagesService.getChannelById(id);
+        set((state) => ({
+          channels: state.channels.map((c) =>
+            Number(c.id) === id ? { ...c, ...fresh, unreadCount: 0 } : c
+          ),
+        }));
+      } catch {
+        // Non-blocking — stale peer lastReadAt until next fetch
+      }
+    }
+
     try {
       await messagesService.markChannelRead(id);
     } catch {
@@ -515,14 +529,36 @@ const useMessagesStore = create((set, get) => ({
         });
       },
 
-      onChannelReadUpdate: ({ channelId, userId: readUserId }) => {
+      onChannelReadUpdate: ({ channelId, userId: readUserId, lastReadAt }) => {
         const authUserId = useAuthStore.getState().user?.id;
-        if (Number(readUserId) !== Number(authUserId)) return;
+        const channelIdNum = Number(channelId);
+        const readerId = Number(readUserId);
 
         set((state) => ({
-          channels: state.channels.map((c) =>
-            Number(c.id) === Number(channelId) ? { ...c, unreadCount: 0 } : c
-          ),
+          channels: state.channels.map((c) => {
+            if (Number(c.id) !== channelIdNum) return c;
+
+            if (readerId === Number(authUserId)) {
+              return {
+                ...c,
+                unreadCount: 0,
+                members: (c.members || []).map((m) =>
+                  Number(m.userId) === readerId ? { ...m, lastReadAt } : m
+                ),
+              };
+            }
+
+            if (c.type === 'DM') {
+              return {
+                ...c,
+                members: (c.members || []).map((m) =>
+                  Number(m.userId) === readerId ? { ...m, lastReadAt } : m
+                ),
+              };
+            }
+
+            return c;
+          }),
         }));
       },
 

@@ -9,7 +9,6 @@ function InviteMemberModal({ isOpen, onClose, onInvite }) {
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
   const [role, setRole] = useState('EMPLOYEE');
   const [department, setDepartment] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -28,7 +27,6 @@ function InviteMemberModal({ isOpen, onClose, onInvite }) {
     if (!isOpen) {
       setName('');
       setEmail('');
-      setPassword('');
       setRole('EMPLOYEE');
       setDepartment('');
       setError('');
@@ -38,14 +36,9 @@ function InviteMemberModal({ isOpen, onClose, onInvite }) {
 
   if (!isOpen) return null;
 
-  function handleGeneratePassword() {
-    const generated = crypto.randomUUID().replace(/-/g, '').slice(0, 12);
-    setPassword(generated);
-  }
-
   async function handleSubmit(e) {
     e.preventDefault();
-    if (!name.trim() || !email.trim() || password.length < 8 || isSubmitting) return;
+    if (!name.trim() || !email.trim() || isSubmitting) return;
 
     setIsSubmitting(true);
     setError('');
@@ -53,7 +46,6 @@ function InviteMemberModal({ isOpen, onClose, onInvite }) {
       await onInvite({
         name: name.trim(),
         email: email.trim(),
-        password,
         role,
         department: department || undefined,
       });
@@ -119,30 +111,6 @@ function InviteMemberModal({ isOpen, onClose, onInvite }) {
             />
           </div>
 
-          <div>
-            <label htmlFor="invite-password" className="mb-1 block text-sm text-ink-muted">
-              Temporary password
-            </label>
-            <div className="flex gap-2">
-              <input
-                id="invite-password"
-                type="text"
-                required
-                minLength={8}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className={INPUT_CLASS}
-              />
-              <button
-                type="button"
-                onClick={handleGeneratePassword}
-                className="shrink-0 rounded-lg border border-stone-200/60 px-3 py-2 text-xs font-medium text-ink-primary hover:bg-warm-surface"
-              >
-                Generate
-              </button>
-            </div>
-          </div>
-
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label htmlFor="invite-role" className="mb-1 block text-sm text-ink-muted">
@@ -179,6 +147,10 @@ function InviteMemberModal({ isOpen, onClose, onInvite }) {
             </div>
           </div>
 
+          <p className="text-xs text-ink-muted">
+            An invite email with a one-time link will be sent. The link expires in 48 hours.
+          </p>
+
           {error && <p className="text-sm text-semantic-error">{error}</p>}
 
           <div className="flex justify-end gap-2 pt-2">
@@ -194,7 +166,7 @@ function InviteMemberModal({ isOpen, onClose, onInvite }) {
               disabled={isSubmitting}
               className="rounded-lg bg-accent-warm px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover disabled:opacity-60"
             >
-              {isSubmitting ? 'Inviting...' : 'Invite'}
+              {isSubmitting ? 'Sending invite…' : 'Send invite'}
             </button>
           </div>
         </form>

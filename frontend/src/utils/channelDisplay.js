@@ -9,6 +9,14 @@ export function getDmPeer(channel, currentUserId) {
   return peerMember ? peerMember.user : null;
 }
 
+export function getDmPeerLastReadAt(channel, currentUserId) {
+  if (!channel || channel.type !== 'DM' || !channel.members) return null;
+  const peerMember = channel.members.find(
+    (member) => Number(member.userId) !== Number(currentUserId)
+  );
+  return peerMember?.lastReadAt ?? null;
+}
+
 export function getChannelTitle(channel, currentUserId) {
   if (!channel) return 'Conversation';
   if (channel.type === 'DM') {

@@ -21,6 +21,72 @@ function getTransporter() {
   return transporter;
 }
 
+function getFrontendUrl() {
+  return (
+    process.env.FRONTEND_URL ||
+    process.env.CLIENT_URL ||
+    'http://localhost:5173'
+  );
+}
+
+function buildResetUrl(rawToken) {
+  return `${getFrontendUrl()}/reset-password?token=${encodeURIComponent(rawToken)}`;
+}
+
+function logDevEmailLink(label, email, rawToken) {
+  const transport = getTransporter();
+  const isDev = process.env.NODE_ENV === 'development' || !transport;
+  if (!isDev) return;
+
+  console.log(`[DEV] ${label} for ${email} → ${buildResetUrl(rawToken)}`);
+}
+
+async function sendAuthLinkEmail({ to, subject, text, html, rawToken, devLabel }) {
+  logDevEmailLink(devLabel, to, rawToken);
+
+  const transport = getTransporter();
+  if (!transport) {
+    console.warn('[email] EMAIL_* env vars not configured; skipping auth email (see [DEV] log above)');
+    return;
+  }
+
+  try {
+    await transport.sendMail({
+      from: process.env.EMAIL_USER,
+      to,
+      subject,
+      text,
+      html,
+    });
+  } catch (err) {
+    console.error('[email] Failed to send auth email', { to, err: err.message });
+  }
+}
+
+async function sendPasswordResetEmail(user, rawToken) {
+  const url = buildResetUrl(rawToken);
+  await sendAuthLinkEmail({
+    to: user.email,
+    subject: 'Reset your WorkSphere password',
+    text: `Hi ${user.name},\n\nReset your password using this link (valid 48 hours):\n${url}\n\nIf you did not request this, ignore this email.\n\n— WorkSphere`,
+    html: `<p>Hi ${user.name},</p><p><a href="${url}">Reset your password</a> (link valid 48 hours).</p><p>If you did not request this, ignore this email.</p><p>— WorkSphere</p>`,
+    rawToken,
+    devLabel: 'Password reset',
+  });
+}
+
+async function sendInviteEmail(user, rawToken, invitedByName) {
+  const url = buildResetUrl(rawToken);
+  await sendAuthLinkEmail({
+    to: user.email,
+    subject: 'You are invited to WorkSphere',
+    text: `Hi ${user.name},\n\n${invitedByName} invited you to join WorkSphere. Set your password using this link (valid 48 hours):\n${url}\n\n— WorkSphere`,
+    html: `<p>Hi ${user.name},</p><p><strong>${invitedByName}</strong> invited you to join WorkSphere. <a href="${url}">Set your password</a> (link valid 48 hours).</p><p>— WorkSphere</p>`,
+    rawToken,
+    devLabel: 'Invite',
+  });
+}
+
 async function sendTaskAssignedEmail({ to, assigneeName, taskTitle, projectName, actorName }) {
   const transport = getTransporter();
   if (!transport) {
@@ -153,6 +219,8 @@ async function sendBatchedChatMentionEmail({ to, name, events }) {
 }
 
 module.exports = {
+  sendPasswordResetEmail,
+  sendInviteEmail,
   sendTaskAssignedEmail,
   sendMeetingInviteEmail,
   sendMissedCallEmail,

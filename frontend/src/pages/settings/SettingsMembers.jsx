@@ -99,9 +99,7 @@ function SettingsMembers() {
       }
       return [...prev, user].sort((a, b) => a.name.localeCompare(b.name));
     });
-    setSuccessMessage(
-      `${user.name} invited. Share the temporary password securely — it won't be shown again.`
-    );
+    setSuccessMessage(`Invite email sent to ${user.email}.`);
     setTimeout(() => setSuccessMessage(''), 6000);
   }
 

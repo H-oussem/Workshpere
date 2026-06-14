@@ -5,6 +5,11 @@ export async function getChannels() {
   return data.data.channels;
 }
 
+export async function getChannelById(channelId) {
+  const { data } = await api.get(`/api/channels/${channelId}`);
+  return data.data;
+}
+
 export async function openDm(userId) {
   const { data } = await api.post('/api/channels/dm', { userId: Number(userId) });
   return data.data;

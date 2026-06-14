@@ -1,7 +1,8 @@
-const bcrypt = require('bcryptjs');
 const prisma = require('../utils/prisma');
 const { USER_SELECT } = require('../utils/userSelect');
-const { provisionUser, joinAnnouncementChannel } = require('../utils/userProvisioning');
+const { provisionInvitedUser } = require('../utils/userProvisioning');
+const emailTokenService = require('./emailToken.service');
+const { sendInviteEmail } = require('./email.service');
 
 // List all active, non-deleted users with optional filters
 async function listUsers({ search, department, status } = {}) {
@@ -100,8 +101,13 @@ async function listUsersAdmin({ search, includeInactive } = {}) {
   });
 }
 
-async function inviteUser(actorId, { name, email, password, role, department }) {
+async function inviteUser(actorId, { name, email, role, department }) {
   const normalizedEmail = String(email).trim().toLowerCase();
+
+  const actor = await prisma.user.findFirst({
+    where: { id: Number(actorId), deletedAt: null },
+    select: { name: true },
+  });
 
   const existing = await prisma.user.findFirst({
     where: { email: { equals: normalizedEmail, mode: 'insensitive' } },
@@ -120,29 +126,32 @@ async function inviteUser(actorId, { name, email, password, role, department }) 
       throw error;
     }
 
-    const hashedPassword = await bcrypt.hash(password, 12);
-    const reactivated = await prisma.user.update({
+    const updated = await prisma.user.update({
       where: { id: existing.id },
       data: {
         name,
         role,
-        password: hashedPassword,
-        isActive: true,
+        isActive: false,
         ...(department !== undefined && { department }),
       },
       select: USER_SELECT,
     });
-    await joinAnnouncementChannel(reactivated.id);
-    return reactivated;
+
+    const rawToken = await emailTokenService.createToken(updated.id, 'INVITE');
+    await sendInviteEmail(updated, rawToken, actor?.name || 'An admin');
+    return updated;
   }
 
-  return provisionUser({
+  const user = await provisionInvitedUser({
     name,
     email: normalizedEmail,
-    password,
     role,
     department,
   });
+
+  const rawToken = await emailTokenService.createToken(user.id, 'INVITE');
+  await sendInviteEmail(user, rawToken, actor?.name || 'An admin');
+  return user;
 }
 
 function assertNotSelf(actorId, targetId, message) {
