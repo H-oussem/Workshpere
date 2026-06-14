@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import DashboardHeader from '../components/dashboard/DashboardHeader';
 import DashboardQuickActions from '../components/dashboard/DashboardQuickActions';
 import UpcomingEventsWidget from '../components/dashboard/UpcomingEventsWidget';
@@ -18,6 +19,7 @@ import useMessagesStore from '../store/messagesStore';
 import useProjectsStore from '../store/projectsStore';
 
 function Dashboard() {
+  const location = useLocation();
   const fetchUpcomingEvents = useDashboardStore((s) => s.fetchUpcomingEvents);
   const fetchPinnedAnnouncements = useDashboardStore((s) => s.fetchPinnedAnnouncements);
   const error = useDashboardStore((s) => s.error);
@@ -42,6 +44,7 @@ function Dashboard() {
 
     fetchProjects().then(() => refreshAllProjectTasks());
   }, [
+    location.pathname,
     fetchUpcomingEvents,
     fetchPinnedAnnouncements,
     fetchChannels,

@@ -40,6 +40,18 @@ export async function markChannelRead(channelId) {
   return data.data;
 }
 
+export async function addChannelMember(channelId, userId) {
+  const { data } = await api.post(`/api/channels/${channelId}/members`, {
+    userId: Number(userId),
+  });
+  return data.data.member;
+}
+
+export async function removeChannelMember(channelId, userId) {
+  const { data } = await api.delete(`/api/channels/${channelId}/members/${userId}`);
+  return data.data;
+}
+
 export async function setMessagePinned(messageId, pinned) {
   const { data } = await api.patch(`/api/messages/${messageId}/pin`, { pinned });
   return data.data.message;

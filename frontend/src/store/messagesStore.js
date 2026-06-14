@@ -52,7 +52,7 @@ function sortChannelsByUpdatedAt(channels) {
   );
 }
 
-function sortAnnouncementMessages(messages) {
+function sortPinnedFirstMessages(messages) {
   const pinned = messages
     .filter((m) => m.isPinned)
     .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
@@ -60,6 +60,10 @@ function sortAnnouncementMessages(messages) {
     .filter((m) => !m.isPinned)
     .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
   return [...pinned, ...unpinned];
+}
+
+function usesPinnedFirstSort(channel) {
+  return channel?.type === 'ANNOUNCEMENT' || channel?.type === 'GROUP';
 }
 
 function upsertChannel(channels, channel) {
@@ -121,6 +125,8 @@ const useMessagesStore = create((set, get) => ({
   error: null,
   isSocketInitialized: false,
   isNewMessageModalOpen: false,
+  isGroupMembersModalOpen: false,
+  groupMembersModalChannelId: null,
 
   clearError: () => set({ error: null }),
 
@@ -143,6 +149,126 @@ const useMessagesStore = create((set, get) => ({
 
   openNewMessageModal: () => set({ isNewMessageModalOpen: true }),
   closeNewMessageModal: () => set({ isNewMessageModalOpen: false }),
+
+  openGroupMembersModal: (channelId) =>
+    set({
+      isGroupMembersModalOpen: true,
+      groupMembersModalChannelId: Number(channelId),
+    }),
+  closeGroupMembersModal: () =>
+    set({ isGroupMembersModalOpen: false, groupMembersModalChannelId: null }),
+
+  addGroupMember: async (channelId, userId) => {
+    const cId = Number(channelId);
+    const uid = Number(userId);
+    const snapshot = get().channels.find((c) => Number(c.id) === cId);
+
+    try {
+      const member = await messagesService.addChannelMember(cId, uid);
+      set((state) => ({
+        channels: state.channels.map((c) => {
+          if (Number(c.id) !== cId) return c;
+          const exists = (c.members || []).some((m) => Number(m.userId) === uid);
+          if (exists) return c;
+          return {
+            ...c,
+            members: [...(c.members || []), member],
+          };
+        }),
+      }));
+      return member;
+    } catch (err) {
+      if (snapshot) {
+        try {
+          const channel = await messagesService.getChannelById(cId);
+          set((state) => ({ channels: upsertChannel(state.channels, channel) }));
+        } catch {
+          // Keep optimistic state cleared on next fetch
+        }
+      }
+      throw err;
+    }
+  },
+
+  removeGroupMember: async (channelId, userId) => {
+    const cId = Number(channelId);
+    const uid = Number(userId);
+    const authUserId = useAuthStore.getState().user?.id;
+    const snapshot = get().channels;
+
+    set((state) => ({
+      channels: state.channels
+        .map((c) => {
+          if (Number(c.id) !== cId) return c;
+          return {
+            ...c,
+            members: (c.members || []).filter((m) => Number(m.userId) !== uid),
+          };
+        })
+        .filter((c) => !(Number(c.id) === cId && Number(uid) === Number(authUserId))),
+    }));
+
+    if (Number(uid) === Number(authUserId) && Number(get().activeChannelId) === cId) {
+      emitChannelLeave(cId);
+      set({ activeChannelId: null });
+      get().closeGroupMembersModal();
+    }
+
+    try {
+      const result = await messagesService.removeChannelMember(cId, uid);
+      return result;
+    } catch (err) {
+      set({ channels: snapshot });
+      throw err;
+    }
+  },
+
+  handleMemberRemovedFromChannel: (channelId, userId) => {
+    const cId = Number(channelId);
+    const uid = Number(userId);
+    const authUserId = useAuthStore.getState().user?.id;
+
+    if (Number(uid) === Number(authUserId)) {
+      emitChannelLeave(cId);
+    }
+
+    if (Number(uid) === Number(authUserId)) {
+      set((state) => {
+        const nextMessages = { ...state.messagesByChannelId };
+        delete nextMessages[cId];
+
+        return {
+          channels: state.channels.filter((c) => Number(c.id) !== cId),
+          messagesByChannelId: nextMessages,
+          activeChannelId:
+            Number(state.activeChannelId) === cId ? null : state.activeChannelId,
+          isGroupMembersModalOpen:
+            Number(state.groupMembersModalChannelId) === cId
+              ? false
+              : state.isGroupMembersModalOpen,
+          groupMembersModalChannelId:
+            Number(state.groupMembersModalChannelId) === cId
+              ? null
+              : state.groupMembersModalChannelId,
+          error:
+            Number(state.activeChannelId) === cId
+              ? 'You were removed from this group'
+              : state.error,
+        };
+      });
+      return;
+    }
+
+    set((state) => ({
+      channels: state.channels.map((c) => {
+        if (Number(c.id) !== cId) return c;
+        return {
+          ...c,
+          members: (c.members || []).filter((m) => Number(m.userId) !== uid),
+        };
+      }),
+    }));
+  },
 
   createGroup: async (name, memberIds) => {
     const { createGroupChannel } = await import('../services/messages.service');
@@ -272,9 +398,8 @@ const useMessagesStore = create((set, get) => ({
 
       const fetched = await messagesService.getMessages(id, params);
       const channel = get().channels.find((c) => Number(c.id) === id);
-      const chronological =
-        channel?.type === 'ANNOUNCEMENT'
-          ? sortAnnouncementMessages(fetched)
+      const chronological = usesPinnedFirstSort(channel)
+          ? sortPinnedFirstMessages(fetched)
           : [...fetched].reverse();
 
       set((state) => {
@@ -282,8 +407,8 @@ const useMessagesStore = create((set, get) => ({
           ? dedupeMessages([...chronological, ...existing])
           : dedupeMessages(chronological);
 
-        if (channel?.type === 'ANNOUNCEMENT' && loadMore) {
-          merged = sortAnnouncementMessages(merged);
+        if (usesPinnedFirstSort(channel) && loadMore) {
+          merged = sortPinnedFirstMessages(merged);
         }
 
         return {
@@ -371,14 +496,14 @@ const useMessagesStore = create((set, get) => ({
     const previous = existing.find((m) => Number(m.id) === id);
     if (!previous) return null;
 
-    const isAnnouncement =
-      channels.find((c) => Number(c.id) === channelId)?.type === 'ANNOUNCEMENT';
+    const channel = channels.find((c) => Number(c.id) === channelId);
+    const pinSorted = usesPinnedFirstSort(channel);
 
     const optimistic = existing.map((m) =>
       Number(m.id) === id ? { ...m, isPinned: pinned } : m
     );
-    const nextMessages = isAnnouncement
-      ? sortAnnouncementMessages(optimistic)
+    const nextMessages = pinSorted
+      ? sortPinnedFirstMessages(optimistic)
       : optimistic;
 
     set((state) => ({
@@ -400,12 +525,14 @@ const useMessagesStore = create((set, get) => ({
         return {
           messagesByChannelId: {
             ...state.messagesByChannelId,
-            [channelId]: isAnnouncement ? sortAnnouncementMessages(merged) : merged,
+            [channelId]: pinSorted ? sortPinnedFirstMessages(merged) : merged,
           },
         };
       });
 
-      useDashboardStore.getState().fetchPinnedAnnouncements();
+      if (channel?.type === 'ANNOUNCEMENT') {
+        useDashboardStore.getState().fetchPinnedAnnouncements();
+      }
       return normalized;
     } catch (err) {
       set((state) => ({
@@ -470,6 +597,28 @@ const useMessagesStore = create((set, get) => ({
             channels: sortChannelsByUpdatedAt([channel, ...state.channels]),
           };
         });
+      },
+
+      onChannelMemberAdded: ({ channelId, member }) => {
+        const cId = Number(channelId);
+        const uid = Number(member?.userId);
+        if (Number.isNaN(cId) || Number.isNaN(uid)) return;
+
+        set((state) => ({
+          channels: state.channels.map((c) => {
+            if (Number(c.id) !== cId) return c;
+            const exists = (c.members || []).some((m) => Number(m.userId) === uid);
+            if (exists) return c;
+            return {
+              ...c,
+              members: [...(c.members || []), member],
+            };
+          }),
+        }));
+      },
+
+      onChannelMemberRemoved: ({ channelId, userId }) => {
+        get().handleMemberRemovedFromChannel(channelId, userId);
       },
 
       onMessageNew: (message) => {
@@ -582,8 +731,8 @@ const useMessagesStore = create((set, get) => ({
         if (Number.isNaN(cId) || Number.isNaN(messageId)) return;
 
         const { channels } = get();
-        const isAnnouncement =
-          channels.find((c) => Number(c.id) === cId)?.type === 'ANNOUNCEMENT';
+        const channel = channels.find((c) => Number(c.id) === cId);
+        const pinSorted = usesPinnedFirstSort(channel);
 
         set((state) => {
           const cached = state.messagesByChannelId[cId];
@@ -596,12 +745,14 @@ const useMessagesStore = create((set, get) => ({
           return {
             messagesByChannelId: {
               ...state.messagesByChannelId,
-              [cId]: isAnnouncement ? sortAnnouncementMessages(updated) : updated,
+              [cId]: pinSorted ? sortPinnedFirstMessages(updated) : updated,
             },
           };
         });
 
-        useDashboardStore.getState().fetchPinnedAnnouncements();
+        if (channel?.type === 'ANNOUNCEMENT') {
+          useDashboardStore.getState().fetchPinnedAnnouncements();
+        }
       },
 
       onMessageDeleted: ({ id, channelId }) => {

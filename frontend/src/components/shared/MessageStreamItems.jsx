@@ -152,7 +152,7 @@ function MessageItemActions({ canPin, isPinned, onPinToggle, canDelete, onDelete
 function GroupItem({
   item,
   channelMembers,
-  canModerateAnnouncements,
+  canPin,
   onPinToggle,
   canDelete,
   onDelete,
@@ -182,7 +182,7 @@ function GroupItem({
           )}
           <span className="shrink-0 text-[10px] text-ink-muted">{formatTime(item.createdAt)}</span>
           <MessageItemActions
-            canPin={canModerateAnnouncements}
+            canPin={canPin}
             isPinned={item.isPinned}
             onPinToggle={onPinToggle}
             canDelete={canDelete}
@@ -241,7 +241,7 @@ function MessageStreamItems({
   currentUserId,
   layoutVariant,
   channelMembers = [],
-  canModerateAnnouncements = false,
+  canPin = false,
   onPinToggle,
   canDeleteMessage,
   onDelete,
@@ -274,7 +274,7 @@ function MessageStreamItems({
               key={item.id}
               item={item}
               channelMembers={channelMembers}
-              canModerateAnnouncements={canModerateAnnouncements}
+              canPin={canPin}
               onPinToggle={onPinToggle}
               canDelete={canDelete}
               onDelete={onDelete}

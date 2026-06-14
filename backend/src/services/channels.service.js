@@ -1,5 +1,6 @@
 const prisma = require('../utils/prisma');
 const { CHANNEL_LIST_SELECT, MESSAGE_PREVIEW_SELECT } = require('../utils/channelSelect');
+const { USER_SELECT } = require('../utils/userSelect');
 const messagesService = require('./messages.service');
 
 const ANNOUNCEMENT_CHANNEL_NAME = 'Announcements';
@@ -359,6 +360,144 @@ async function getChannelById(channelId, userId) {
   };
 }
 
+function assertCanManageGroupMembers(channel, actorUserId, actorRole) {
+  const isCreator = Number(channel.createdBy) === Number(actorUserId);
+  const isAdmin = actorRole === 'ADMIN';
+  if (!isCreator && !isAdmin) {
+    const error = new Error('Forbidden: Only the group creator or an admin can manage members');
+    error.status = 403;
+    throw error;
+  }
+}
+
+const GROUP_MEMBER_SELECT = {
+  userId: true,
+  lastReadAt: true,
+  joinedAt: true,
+  user: { select: USER_SELECT },
+};
+
+async function addGroupMember(channelId, actorUserId, actorRole, targetUserId) {
+  const cId = Number(channelId);
+  const targetId = Number(targetUserId);
+
+  const channel = await prisma.channel.findFirst({
+    where: { id: cId, deletedAt: null },
+    select: { id: true, type: true, createdBy: true },
+  });
+
+  if (!channel) {
+    const error = new Error('Channel not found or has been deleted');
+    error.status = 404;
+    throw error;
+  }
+
+  if (channel.type !== 'GROUP') {
+    const error = new Error('Member management is only allowed in group channels');
+    error.status = 400;
+    throw error;
+  }
+
+  assertCanManageGroupMembers(channel, actorUserId, actorRole);
+
+  const targetUser = await prisma.user.findFirst({
+    where: { id: targetId, isActive: true, deletedAt: null },
+  });
+
+  if (!targetUser) {
+    const error = new Error('The requested user is inactive or missing');
+    error.status = 404;
+    throw error;
+  }
+
+  const existingMember = await prisma.channelMember.findUnique({
+    where: { channelId_userId: { channelId: cId, userId: targetId } },
+  });
+
+  const member = await prisma.channelMember.upsert({
+    where: { channelId_userId: { channelId: cId, userId: targetId } },
+    create: {
+      channelId: cId,
+      userId: targetId,
+      lastReadAt: new Date(),
+    },
+    update: {},
+    select: GROUP_MEMBER_SELECT,
+  });
+
+  await prisma.channel.update({
+    where: { id: cId },
+    data: { updatedAt: new Date() },
+  });
+
+  return { member, wasAlreadyMember: Boolean(existingMember) };
+}
+
+async function removeGroupMember(channelId, actorUserId, actorRole, targetUserId) {
+  const cId = Number(channelId);
+  const actorId = Number(actorUserId);
+  const targetId = Number(targetUserId);
+  const isSelfRemove = targetId === actorId;
+
+  const channel = await prisma.channel.findFirst({
+    where: { id: cId, deletedAt: null },
+    select: { id: true, type: true, createdBy: true },
+  });
+
+  if (!channel) {
+    const error = new Error('Channel not found or has been deleted');
+    error.status = 404;
+    throw error;
+  }
+
+  if (channel.type !== 'GROUP') {
+    const error = new Error('Member management is only allowed in group channels');
+    error.status = 400;
+    throw error;
+  }
+
+  const memberCount = await prisma.channelMember.count({ where: { channelId: cId } });
+  if (memberCount <= 2) {
+    const error = new Error('Cannot remove member: group must keep at least 2 members');
+    error.status = 400;
+    throw error;
+  }
+
+  if (!isSelfRemove) {
+    assertCanManageGroupMembers(channel, actorId, actorRole);
+    if (Number(channel.createdBy) === targetId) {
+      const error = new Error('Cannot remove the group creator');
+      error.status = 400;
+      throw error;
+    }
+  }
+
+  const targetMember = await prisma.channelMember.findUnique({
+    where: { channelId_userId: { channelId: cId, userId: targetId } },
+  });
+
+  if (!targetMember) {
+    const error = new Error('User is not a member of this channel');
+    error.status = 404;
+    throw error;
+  }
+
+  if (isSelfRemove) {
+    // Group creator left; management now requires ADMIN role until V2 transfer feature.
+  }
+
+  await prisma.channelMember.delete({
+    where: { channelId_userId: { channelId: cId, userId: targetId } },
+  });
+
+  await prisma.channel.update({
+    where: { id: cId },
+    data: { updatedAt: new Date() },
+  });
+
+  return { channelId: cId, userId: targetId, removed: true };
+}
+
 async function markChannelRead(channelId, userId) {
   const now = new Date();
   await prisma.channelMember.update({
@@ -438,6 +577,9 @@ module.exports = {
   listChannelsForUser,
   findOrCreateDm,
   createGroupChannel,
+  addGroupMember,
+  removeGroupMember,
+  assertCanManageGroupMembers,
   getChannelById,
   markChannelRead,
   getChannelMemberUserIds,

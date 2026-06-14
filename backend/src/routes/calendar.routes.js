@@ -61,6 +61,7 @@ router.get(
   '/events',
   query('start').isISO8601().withMessage('start is required'),
   query('end').isISO8601().withMessage('end is required'),
+  query('matchStart').optional().isBoolean().toBoolean(),
   handleValidation,
   async (req, res) => {
     try {
@@ -68,7 +69,8 @@ router.get(
         req.user.userId,
         req.user.role,
         req.query.start,
-        req.query.end
+        req.query.end,
+        { matchStart: req.query.matchStart === true }
       );
       return res.status(200).json({ success: true, data: { events } });
     } catch (error) {

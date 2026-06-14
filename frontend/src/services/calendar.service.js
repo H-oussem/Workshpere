@@ -7,9 +7,9 @@ function normalizeEvent(event) {
   };
 }
 
-export async function getEvents(start, end) {
+export async function getEvents(start, end, { matchStart = false } = {}) {
   const { data } = await api.get('/api/calendar/events', {
-    params: { start, end },
+    params: { start, end, ...(matchStart ? { matchStart: true } : {}) },
   });
   return (data.data.events || []).map(normalizeEvent);
 }

@@ -26,7 +26,7 @@ async function listMessages(channelId, userId, { beforeMessageId, limit = 50 }) 
   }
 
   const orderBy =
-    channel.type === 'ANNOUNCEMENT'
+    channel.type === 'ANNOUNCEMENT' || channel.type === 'GROUP'
       ? [{ isPinned: 'desc' }, { createdAt: 'desc' }]
       : { createdAt: 'desc' };
 
@@ -164,7 +164,7 @@ async function setMessagePinned(messageId, userId, role, pinned) {
   const message = await prisma.message.findFirst({
     where: { id: messageId, deletedAt: null },
     include: {
-      channel: { select: { type: true, deletedAt: true } },
+      channel: { select: { type: true, deletedAt: true, createdBy: true } },
     },
   });
 
@@ -174,14 +174,26 @@ async function setMessagePinned(messageId, userId, role, pinned) {
     throw error;
   }
 
-  if (message.channel.type !== 'ANNOUNCEMENT') {
-    const error = new Error('Forbidden: Pinning is only allowed in announcement channels');
-    error.status = 403;
-    throw error;
-  }
+  const channelType = message.channel.type;
 
-  if (role !== 'ADMIN' && role !== 'MANAGER') {
-    const error = new Error('Forbidden: Insufficient authorization privileges to pin announcements');
+  if (channelType === 'ANNOUNCEMENT') {
+    if (role !== 'ADMIN' && role !== 'MANAGER') {
+      const error = new Error('Forbidden: Insufficient authorization privileges to pin announcements');
+      error.status = 403;
+      throw error;
+    }
+  } else if (channelType === 'GROUP') {
+    const canPin =
+      role === 'ADMIN' ||
+      role === 'MANAGER' ||
+      Number(message.channel.createdBy) === Number(userId);
+    if (!canPin) {
+      const error = new Error('Forbidden: Insufficient authorization privileges to pin messages');
+      error.status = 403;
+      throw error;
+    }
+  } else {
+    const error = new Error('Forbidden: Pinning is only allowed in announcement and group channels');
     error.status = 403;
     throw error;
   }

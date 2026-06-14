@@ -65,6 +65,16 @@ export function getUnreadChannels(channels = [], { limit = 5 } = {}) {
     .slice(0, limit);
 }
 
+export function canManageGroupMembers(channel, user) {
+  if (!channel || channel.type !== 'GROUP' || !user) return false;
+  return Number(channel.createdBy) === Number(user.id) || user.role === 'ADMIN';
+}
+
+export function canLeaveGroup(channel) {
+  if (!channel || channel.type !== 'GROUP') return false;
+  return (channel.members?.length ?? 0) >= 2;
+}
+
 export function dedupeDmChannels(channels = [], currentUserId) {
   const seenPeerIds = new Set();
 

@@ -1,7 +1,14 @@
 import { useState } from 'react';
 import useAuthStore from '../../store/authStore';
 import useMessagesStore from '../../store/messagesStore';
-import { formatStatusLabel, getChannelTitle, getDmPeer, getDmPeerLastReadAt } from '../../utils/channelDisplay';
+import {
+  canLeaveGroup,
+  canManageGroupMembers,
+  formatStatusLabel,
+  getChannelTitle,
+  getDmPeer,
+  getDmPeerLastReadAt,
+} from '../../utils/channelDisplay';
 import CallButton from '../calls/CallButton';
 import ConfirmDialog from '../shared/ConfirmDialog';
 import MessageStream from '../shared/MessageStream';
@@ -37,7 +44,12 @@ function MessageThread({ channelId }) {
   const statusColor = STATUS_COLORS[peer?.status] || STATUS_COLORS.OFFLINE;
   const isAnnouncement = channel?.type === 'ANNOUNCEMENT';
   const canPostAnnouncement = user?.role === 'ADMIN' || user?.role === 'MANAGER';
-  const canModerateAnnouncements = isAnnouncement && canPostAnnouncement;
+  const canPin =
+    (isAnnouncement && canPostAnnouncement) ||
+    (channel?.type === 'GROUP' &&
+      (user?.role === 'ADMIN' ||
+        user?.role === 'MANAGER' ||
+        Number(channel.createdBy) === Number(user?.id)));
   const isReadOnly = isAnnouncement && !canPostAnnouncement;
   const layoutVariant = channel?.type === 'DM' ? 'dm' : 'group';
   const peerLastReadAt =
@@ -47,9 +59,13 @@ function MessageThread({ channelId }) {
     .filter(Boolean);
   const pinMessage = useMessagesStore((state) => state.pinMessage);
   const deleteMessage = useMessagesStore((state) => state.deleteMessage);
+  const openGroupMembersModal = useMessagesStore((state) => state.openGroupMembersModal);
+  const removeGroupMember = useMessagesStore((state) => state.removeGroupMember);
 
   const [pendingDeleteId, setPendingDeleteId] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [pendingLeave, setPendingLeave] = useState(false);
+  const [isLeaving, setIsLeaving] = useState(false);
 
   const canDeleteMessage = (msg) =>
     msg.type !== 'CALL_EVENT' &&
@@ -89,6 +105,22 @@ function MessageThread({ channelId }) {
     }
   };
 
+  const handleConfirmLeave = async () => {
+    if (!user?.id || isLeaving) return;
+    setIsLeaving(true);
+    try {
+      await removeGroupMember(channelId, user.id);
+      setPendingLeave(false);
+    } catch {
+      // Error surfaced via store
+    } finally {
+      setIsLeaving(false);
+    }
+  };
+
+  const showManageMembers = canManageGroupMembers(channel, user);
+  const showLeaveGroup = channel?.type === 'GROUP' && canLeaveGroup(channel);
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <header className="flex items-center gap-3 border-b border-stone-200/60 bg-card-base px-4 py-3">
@@ -119,6 +151,24 @@ function MessageThread({ channelId }) {
         {peer && (
           <CallButton peerId={peer.id} peerName={peer.name} />
         )}
+        {showManageMembers && (
+          <button
+            type="button"
+            onClick={() => openGroupMembersModal(channelId)}
+            className="shrink-0 rounded-lg border border-stone-200/60 px-3 py-1.5 text-xs font-medium text-ink-primary hover:bg-warm-surface"
+          >
+            Members
+          </button>
+        )}
+        {showLeaveGroup && (
+          <button
+            type="button"
+            onClick={() => setPendingLeave(true)}
+            className="shrink-0 rounded-lg border border-stone-200/60 px-3 py-1.5 text-xs font-medium text-semantic-error hover:bg-semantic-error/5"
+          >
+            Leave group
+          </button>
+        )}
       </header>
 
       {error && (
@@ -143,10 +193,22 @@ function MessageThread({ channelId }) {
         isLoadingMore={isLoadingMessages}
         emptyMessage="No messages yet. Start the conversation."
         channelMembers={channelMembers}
-        canModerateAnnouncements={canModerateAnnouncements}
+        canPin={canPin}
         onPinToggle={handlePinToggle}
         canDeleteMessage={canDeleteMessage}
         onDelete={handleDeleteRequest}
+      />
+
+      <ConfirmDialog
+        isOpen={pendingLeave}
+        title="Leave group?"
+        message="You will no longer receive messages from this group."
+        confirmLabel="Leave group"
+        cancelLabel="Stay"
+        isDestructive
+        isLoading={isLeaving}
+        onConfirm={handleConfirmLeave}
+        onCancel={() => !isLeaving && setPendingLeave(false)}
       />
 
       <ConfirmDialog

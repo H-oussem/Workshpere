@@ -257,6 +257,21 @@ export function getUpcomingEventsRange(daysAhead = 7) {
   return { start, end };
 }
 
+export function getTodayEventsRange() {
+  const start = startOfDay(new Date());
+  const end = new Date(start);
+  end.setHours(23, 59, 59, 999);
+  return { start, end };
+}
+
+export function filterTodayEvents(events, { limit = 8 } = {}) {
+  const todayKey = getEventDayKey(new Date());
+  return [...events]
+    .filter((e) => e.type === 'MEETING' && getEventDayKey(e.startTime) === todayKey)
+    .sort((a, b) => new Date(a.startTime) - new Date(b.startTime))
+    .slice(0, limit);
+}
+
 export function filterUpcomingEvents(events, { limit = 8 } = {}) {
   const now = Date.now();
   return [...events]

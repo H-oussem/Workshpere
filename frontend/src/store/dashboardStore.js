@@ -9,8 +9,8 @@ import {
   partitionChannelsByType,
 } from '../utils/channelDisplay';
 import {
-  filterUpcomingEvents,
-  getUpcomingEventsRange,
+  filterTodayEvents,
+  getTodayEventsRange,
 } from '../utils/eventDisplay';
 
 const useDashboardStore = create((set, get) => ({
@@ -24,15 +24,16 @@ const useDashboardStore = create((set, get) => ({
   clearError: () => set({ error: null }),
 
   fetchUpcomingEvents: async () => {
-    const { start, end } = getUpcomingEventsRange(7);
+    const { start, end } = getTodayEventsRange();
     set({ isLoadingUpcoming: true, error: null });
     try {
       const events = await calendarService.getEvents(
         start.toISOString(),
-        end.toISOString()
+        end.toISOString(),
+        { matchStart: true }
       );
       set({
-        upcomingEvents: filterUpcomingEvents(events, { limit: 8 }),
+        upcomingEvents: filterTodayEvents(events, { limit: 8 }),
         isLoadingUpcoming: false,
       });
     } catch (err) {
@@ -89,7 +90,6 @@ const useDashboardStore = create((set, get) => ({
     }
 
     if (notification.type === 'TASK_ASSIGNED') {
-      get().fetchUpcomingEvents();
       const { projectId } = notification;
       if (projectId) {
         useProjectsStore.getState().fetchTasks(projectId);

@@ -17,6 +17,15 @@ function buildRangeFilter(startDate, endDate) {
   };
 }
 
+function buildStartsInRangeFilter(startDate, endDate) {
+  return {
+    startTime: {
+      gte: startDate,
+      lte: endDate,
+    },
+  };
+}
+
 function buildVisibilityFilter(userId, role) {
   const uid = Number(userId);
   const conditions = [{ type: 'COMPANY_EVENT' }];
@@ -58,7 +67,7 @@ function canViewEvent(event, userId, role) {
   return false;
 }
 
-async function listEventsInRange(userId, role, start, end) {
+async function listEventsInRange(userId, role, start, end, { matchStart = false } = {}) {
   const startDate = new Date(start);
   const endDate = new Date(end);
 
@@ -68,10 +77,14 @@ async function listEventsInRange(userId, role, start, end) {
     throw error;
   }
 
+  const rangeFilter = matchStart
+    ? buildStartsInRangeFilter(startDate, endDate)
+    : buildRangeFilter(startDate, endDate);
+
   return prisma.calendarEvent.findMany({
     where: {
       deletedAt: null,
-      AND: [buildRangeFilter(startDate, endDate), buildVisibilityFilter(userId, role)],
+      AND: [rangeFilter, buildVisibilityFilter(userId, role)],
     },
     select: EVENT_SELECT,
     orderBy: { startTime: 'asc' },

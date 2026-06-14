@@ -15,7 +15,7 @@ function UpcomingEventsWidget() {
   const canCreate = canManageCalendarEvents(user?.role);
 
   return (
-    <DashboardWidget title="Upcoming Events" footerLabel="View calendar →" footerTo="/calendar">
+    <DashboardWidget title="Today's Meetings" footerLabel="View calendar →" footerTo="/calendar">
       {isLoading ? (
         <div className="flex flex-col gap-2">
           {Array.from({ length: 4 }, (_, i) => (
@@ -25,8 +25,8 @@ function UpcomingEventsWidget() {
       ) : upcomingEvents.length === 0 ? (
         <DashboardEmptyState
           icon="calendar"
-          title="Your calendar is clear"
-          description="Nothing scheduled in the next 7 days."
+          title="No meetings today"
+          description="No meetings scheduled today"
           actionLabel="+ New Event"
           onAction={openNewEventModal}
           showAction={canCreate}

@@ -60,6 +60,12 @@ function registerSocket(userId, socketId) {
   return { isFirstConnection };
 }
 
+function getSocketIdsForUser(userId) {
+  const set = connectionsByUser.get(Number(userId));
+  if (!set) return [];
+  return [...set];
+}
+
 async function handleUserConnected(io, userId) {
   try {
     const uid = Number(userId);
@@ -148,6 +154,7 @@ module.exports = {
   OFFLINE_GRACE_MS,
   setUserStatus,
   registerSocket,
+  getSocketIdsForUser,
   trackDisconnection,
   handleUserConnected,
   handleUserDisconnected,

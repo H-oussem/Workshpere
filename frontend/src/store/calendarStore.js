@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import * as calendarService from '../services/calendar.service';
 import { anchorCalendarToEvent, getVisibleRange, getWeekRange } from '../utils/eventDisplay';
+import useDashboardStore from './dashboardStore';
 
 const now = new Date();
 
@@ -116,6 +117,7 @@ const useCalendarStore = create((set, get) => ({
         isNewEventModalOpen: false,
         isSaving: false,
       }));
+      useDashboardStore.getState().fetchUpcomingEvents();
       return event;
     } catch (err) {
       set({
@@ -134,6 +136,7 @@ const useCalendarStore = create((set, get) => ({
         events: state.events.map((e) => (Number(e.id) === Number(eventId) ? event : e)),
         isSaving: false,
       }));
+      useDashboardStore.getState().fetchUpcomingEvents();
       return event;
     } catch (err) {
       set({
@@ -170,6 +173,7 @@ const useCalendarStore = create((set, get) => ({
         selectedEventId: null,
         isSaving: false,
       }));
+      useDashboardStore.getState().fetchUpcomingEvents();
     } catch (err) {
       set({
         isSaving: false,

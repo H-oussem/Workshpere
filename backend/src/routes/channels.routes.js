@@ -3,6 +3,7 @@ const { body, param, query, validationResult } = require('express-validator');
 const { verifyToken } = require('../middleware/auth.middleware');
 const { requireChannelMember } = require('../middleware/channelMember.middleware');
 const channelsService = require('../services/channels.service');
+const presenceService = require('../services/presence.service');
 const { assertCanPostToChannel } = require('../services/channels.service');
 const messagesService = require('../services/messages.service');
 const { isAllowedFileUrl } = require('../config/cloudinary');
@@ -208,6 +209,90 @@ router.post(
       });
 
       return res.status(201).json({ success: true, data: message });
+    } catch (error) {
+      return res.status(error.status || 500).json({ success: false, error: error.message });
+    }
+  }
+);
+
+router.post(
+  '/:channelId/members',
+  param('channelId').isInt(),
+  body('userId').toInt().isInt({ min: 1 }).withMessage('userId is required'),
+  handleValidation,
+  async (req, res) => {
+    try {
+      const channelId = parseInt(req.params.channelId, 10);
+      const targetUserId = parseInt(req.body.userId, 10);
+
+      const { member, wasAlreadyMember } = await channelsService.addGroupMember(
+        channelId,
+        req.user.userId,
+        req.user.role,
+        targetUserId
+      );
+
+      const io = req.app.get('io');
+
+      if (!wasAlreadyMember) {
+        const fullChannel = await channelsService.getChannelById(channelId, targetUserId);
+        if (fullChannel) {
+          io.to(`user:${targetUserId}`).emit('channel_new', fullChannel);
+        }
+      }
+
+      io.to(`channel:${channelId}`).emit('channel_member_added', {
+        channelId,
+        member: {
+          userId: member.userId,
+          lastReadAt: member.lastReadAt,
+          joinedAt: member.joinedAt,
+          user: member.user,
+        },
+      });
+
+      return res.status(wasAlreadyMember ? 200 : 201).json({ success: true, data: { member } });
+    } catch (error) {
+      return res.status(error.status || 500).json({ success: false, error: error.message });
+    }
+  }
+);
+
+router.delete(
+  '/:channelId/members/:userId',
+  param('channelId').isInt(),
+  param('userId').isInt(),
+  handleValidation,
+  async (req, res) => {
+    try {
+      const channelId = parseInt(req.params.channelId, 10);
+      const targetUserId = parseInt(req.params.userId, 10);
+
+      const result = await channelsService.removeGroupMember(
+        channelId,
+        req.user.userId,
+        req.user.role,
+        targetUserId
+      );
+
+      const io = req.app.get('io');
+
+      for (const socketId of presenceService.getSocketIdsForUser(targetUserId)) {
+        const sock = io.sockets.sockets.get(socketId);
+        if (sock) sock.leave(`channel:${channelId}`);
+      }
+
+      io.to(`user:${targetUserId}`).emit('channel_member_removed', {
+        channelId,
+        userId: targetUserId,
+      });
+
+      io.to(`channel:${channelId}`).emit('channel_member_removed', {
+        channelId,
+        userId: targetUserId,
+      });
+
+      return res.status(200).json({ success: true, data: result });
     } catch (error) {
       return res.status(error.status || 500).json({ success: false, error: error.message });
     }

@@ -21,6 +21,7 @@ const CHANNEL_LIST_SELECT = {
   id: true,
   type: true,
   name: true,
+  createdBy: true,
   createdAt: true,
   updatedAt: true,
   members: {

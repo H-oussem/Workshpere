@@ -83,6 +83,14 @@ export function connectSocket(storeHandlers) {
       storeHandlers.onMessageDeleted?.(payload);
     });
 
+    socket.on('channel_member_added', (payload) => {
+      storeHandlers.onChannelMemberAdded?.(payload);
+    });
+
+    socket.on('channel_member_removed', (payload) => {
+      storeHandlers.onChannelMemberRemoved?.(payload);
+    });
+
     socket.on('connect_error', (err) => {
       if (err.message?.includes('Authentication')) {
         window.location.href = '/login';

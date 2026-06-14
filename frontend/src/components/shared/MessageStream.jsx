@@ -24,7 +24,7 @@ function MessageStream({
   hasMore = false,
   isLoadingMore = false,
   channelMembers = [],
-  canModerateAnnouncements = false,
+  canPin = false,
   onPinToggle,
   canDeleteMessage,
   onDelete,
@@ -139,7 +139,7 @@ function MessageStream({
           <PinnedAnnouncementsPanel
             pinnedItems={pinnedItems}
             channelMembers={channelMembers}
-            canModerate={canModerateAnnouncements}
+            canModerate={canPin}
             onPinToggle={onPinToggle}
             canDelete={canDeleteMessage}
             onDelete={onDelete}
@@ -151,7 +151,7 @@ function MessageStream({
           currentUserId={currentUserId}
           layoutVariant={layoutVariant}
           channelMembers={channelMembers}
-          canModerateAnnouncements={canModerateAnnouncements}
+          canPin={canPin}
           onPinToggle={onPinToggle}
           canDeleteMessage={canDeleteMessage}
           onDelete={onDelete}
