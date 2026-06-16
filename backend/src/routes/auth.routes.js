@@ -15,12 +15,16 @@ const forgotPasswordLimiter = rateLimit({
   message: { success: false, error: 'Too many requests. Please try again later.' },
 });
 
-const cookieOptions = {
-  httpOnly: true,
-  sameSite: 'strict',
-  secure: process.env.NODE_ENV === 'production',
-  maxAge: 24 * 60 * 60 * 1000,
-};
+const isProd = process.env.NODE_ENV === 'production';
+
+function getCookieOptions() {
+  return {
+    httpOnly: true,
+    secure: isProd,
+    sameSite: isProd ? 'none' : 'strict',
+    maxAge: 24 * 60 * 60 * 1000,
+  };
+}
 
 router.post(
   '/login',
@@ -38,7 +42,7 @@ router.post(
       const { email, password } = req.body;
       const user = await authService.loginUser(email, password);
       const token = authService.generateToken(user.id, user.role);
-      res.cookie('token', token, cookieOptions);
+      res.cookie('token', token, getCookieOptions());
       res.json({ success: true, data: { user } });
     } catch (err) {
       if (err.statusCode === 401) {
@@ -57,11 +61,7 @@ router.post('/logout', optionalVerifyToken, async (req, res) => {
       await presenceService.markUserLoggedOut(io, req.user.userId);
     }
 
-    res.clearCookie('token', {
-      httpOnly: true,
-      sameSite: 'strict',
-      secure: process.env.NODE_ENV === 'production',
-    });
+    res.clearCookie('token', getCookieOptions());
     res.json({ success: true });
   } catch (err) {
     console.error('Logout error:', err);

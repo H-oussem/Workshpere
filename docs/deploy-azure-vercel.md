@@ -1,0 +1,179 @@
+# WorkSphere — Azure + Vercel Deployment Guide
+
+Step-by-step guide for first-time cloud deployment. Stack: **Vercel** (frontend) + **Azure App Service** (backend) + **Azure PostgreSQL** (database). Region: **West Europe**.
+
+## Before you start
+
+1. Code on `develop` branch pushed to GitHub
+2. [Azure for Students](https://azure.microsoft.com/free/students/) — $100 credit active
+3. [Vercel](https://vercel.com) account linked to GitHub
+4. Part 1 code changes merged/pushed (cookies, `start:azure`, seed guard, etc.)
+
+**Branch strategy:**
+
+| Phase | Branch |
+|-------|--------|
+| First deploy | `develop` |
+| After v1.0.0 merge | `main` (switch both Azure and Vercel) |
+
+---
+
+## Part 1 — Azure PostgreSQL
+
+### 1.1 Resource group
+
+1. https://portal.azure.com → search **Resource groups** → **Create**
+2. Name: `worksphere-rg`, Region: **West Europe** → Create
+
+### 1.2 PostgreSQL Flexible Server
+
+1. Search **Azure Database for PostgreSQL flexible servers** → **Create**
+2. Basics: resource group `worksphere-rg`, unique server name, **West Europe**, PostgreSQL 16+, **Burstable B1ms**, 32 GB
+3. Set admin username + strong password (save in password manager)
+4. Networking: Public access, **Allow Azure services**, **Add your current IP**
+5. Create → wait 5–10 minutes
+
+### 1.3 Connection string
+
+Build `DATABASE_URL` for Prisma:
+
+```
+postgresql://USER:ENCODED_PASSWORD@SERVER.postgres.database.azure.com:5432/postgres?sslmode=require&connection_limit=5
+```
+
+**URL-encode the password** if it contains `@`, `!`, `#`, etc. PowerShell:
+
+```powershell
+[System.Uri]::EscapeDataString("YourRawPassword!")
+```
+
+### 1.4 Test from your PC
+
+```powershell
+cd backend
+$env:DATABASE_URL="postgresql://...?sslmode=require&connection_limit=5"
+npx prisma migrate deploy
+```
+
+Must succeed before App Service deploy.
+
+---
+
+## Part 2 — Azure App Service
+
+### 2.1 App Service Plan
+
+- Name: `worksphere-plan`, OS: **Linux**, Region: **West Europe**, Tier: **Basic B1** (not Free F1)
+
+### 2.2 Web App
+
+- Name: `worksphere-api` → `https://worksphere-api.azurewebsites.net`
+- Runtime: **Node 20 LTS**, Linux, plan `worksphere-plan`
+
+### 2.3 GitHub deploy
+
+1. **Deployment Center** → GitHub → repo `Workshpere` → branch **`develop`**
+2. **Monorepo path** — check UI for "Application root" / working directory:
+   - If present: set `backend`
+   - If absent: edit generated `.github/workflows/*.yml` → `working-directory: backend`
+3. **Startup command fallback** if deploy fails with module errors:
+
+```
+cd backend && npm run start:azure
+```
+
+or (if build already scopes to backend):
+
+```
+npm run start:azure
+```
+
+### 2.4 Environment variables
+
+| Name | Value |
+|------|-------|
+| `DATABASE_URL` | with `sslmode=require&connection_limit=5` |
+| `JWT_SECRET` | random 32+ chars |
+| `NODE_ENV` | `production` |
+| `FRONTEND_URL` | Vercel URL (after Part 3; no trailing slash) |
+| `CLOUDINARY_*` | from Cloudinary dashboard |
+| `EMAIL_*` | SMTP when ready (not blocking v1 tag) |
+| `TURN_*` | optional |
+
+Do not set `PORT` — Azure injects it.
+
+### 2.5 Critical toggles (Configuration → General settings)
+
+| Setting | Value |
+|---------|-------|
+| **Startup Command** | `npm run start:azure` or `cd backend && npm run start:azure` |
+| **Always On** | **On** (required — without it Socket.io dies after idle) |
+| **Web sockets** | **On** |
+| **Health check path** | `/health` |
+
+### 2.6 Verify backend
+
+Open `https://worksphere-api.azurewebsites.net/health` → `{ "success": true }`
+
+Check **Log stream** if 503/timeout.
+
+---
+
+## Part 3 — Vercel frontend
+
+1. Import `H-oussem/Workshpere` → **Root Directory:** `frontend`
+2. **Production branch:** `develop` (first deploy)
+3. Env: `VITE_API_URL` = `https://worksphere-api.azurewebsites.net` (**before** first build)
+4. Deploy → copy URL
+5. Update Azure `FRONTEND_URL` to Vercel URL → Save
+
+---
+
+## Part 4 — Production smoke test
+
+| Test | Pass criteria | Blocks v1.0.0? |
+|------|---------------|----------------|
+| Health | `/health` → 200 | Yes |
+| Login | Dashboard loads, no instant logout | Yes |
+| Cookie | `Secure` + `SameSite=None` | Yes |
+| WebSocket | DevTools WS → persistent connection | Yes |
+| SPA refresh | `/messages` hard refresh → no 404 | Yes |
+| Persistence | Create message → refresh → still there | Yes |
+| Cloudinary upload | File in message | If configured |
+| Email | Forgot password | No — when SMTP ready |
+| Safari iOS | Login stays logged in | Yes |
+
+```powershell
+cd backend
+$env:API_BASE="https://worksphere-api.azurewebsites.net"
+npm run verify:session26
+```
+
+---
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---------|-----|
+| `prisma: command not found` | `prisma` in dependencies + `postinstall` |
+| Login then instant logout | `trust proxy`, `sameSite: none`, `FRONTEND_URL` exact match |
+| Socket.io drops | **Always On** + **Web sockets** both On |
+| DB connection failed | Firewall + URL-encode password + `sslmode=require` |
+| Wrong package on deploy | `cd backend && npm run start:azure` or fix workflow working-directory |
+| Frontend wrong API | Redeploy Vercel after changing `VITE_API_URL` |
+
+---
+
+## Rollback
+
+- **Azure:** Deployment Center → redeploy previous commit
+- **Vercel:** Deployments → Promote previous to Production
+
+---
+
+## After v1.0.0
+
+1. Merge `develop` → `main`
+2. Switch Azure Deployment Center branch to `main`
+3. Switch Vercel production branch to `main`
+4. Tag `v1.0.0` on `main`

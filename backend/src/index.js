@@ -23,6 +23,8 @@ const { initSocket } = require('./socket');
 const app = express();
 const PORT = process.env.PORT || 3001;
 
+app.set('trust proxy', 1);
+
 app.use(
   cors({
     origin(origin, callback) {
@@ -74,6 +76,6 @@ ensureAnnouncementChannel()
   .then(() => console.log('[Boot] Announcements channel ready'))
   .catch((err) => console.error('[Boot] Announcements channel setup failed:', err.message));
 
-server.listen(PORT, () => {
+server.listen(PORT, '0.0.0.0', () => {
   console.log(`WorkSphere API running on port ${PORT}`);
 });

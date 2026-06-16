@@ -84,11 +84,23 @@ function ChatWorkspace() {
         </div>
       )}
 
-      {activeChannelId ? (
-        <MessageThread channelId={activeChannelId} />
-      ) : (
-        <ChatEmptyState />
-      )}
+      {/* Mobile: channel list full-width when no active channel */}
+      <div className="flex min-h-0 flex-1 flex-col lg:hidden">
+        {!activeChannelId ? (
+          user?.id ? <MessagesSubSidebar currentUserId={user.id} /> : null
+        ) : (
+          <MessageThread channelId={activeChannelId} showMobileBack />
+        )}
+      </div>
+
+      {/* Desktop: thread in main pane; list lives in SubSidebar */}
+      <div className="hidden min-h-0 flex-1 flex-col lg:flex">
+        {activeChannelId ? (
+          <MessageThread channelId={activeChannelId} />
+        ) : (
+          <ChatEmptyState />
+        )}
+      </div>
 
       <NewMessageModal />
       <GroupMembersModal />

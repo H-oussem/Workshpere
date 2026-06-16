@@ -5,11 +5,21 @@
   "main": "src/index.js",
   "scripts": {
     "start": "node src/index.js",
+    "start:azure": "npx prisma migrate deploy && node src/index.js",
     "dev": "nodemon src/index.js",
+    "postinstall": "prisma generate",
     "verify:session23": "node scripts/verify-session23-prd-gaps.js",
     "verify:session24": "node scripts/verify-session24-prd-gaps.js",
     "verify:session25": "node scripts/verify-session25-prd-gaps.js",
+    "verify:session26": "node scripts/verify-session26-ship-readiness.js",
+    "verify:all": "npm run verify:session23 && npm run verify:session24 && npm run verify:session25 && npm run verify:session26",
     "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "engines": {
+    "node": ">=20 <21"
+  },
+  "prisma": {
+    "seed": "node scripts/seed-team-users.js"
   },
   "keywords": [],
   "author": "",

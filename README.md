@@ -34,8 +34,13 @@ Set `DATABASE_URL` in `backend/.env` to your PostgreSQL 17 connection string.
 ```powershell
 cd backend
 npx prisma migrate dev --name init
+npx prisma db seed
 npx prisma studio
 ```
+
+**Seeded accounts (local only):** admin `houssem@worksphere.com` + 3 employees — password `password123`.
+
+**Production:** never run default seed. See [deploy guide](docs/deploy-azure-vercel.md).
 
 ### 3. Run locally
 
@@ -51,6 +56,19 @@ npm run dev
 
 - Frontend: http://localhost:5173
 - API health: http://localhost:3001/health
+
+### 4. Verify (sessions 23–26)
+
+```powershell
+cd backend
+npm run verify:all
+```
+
+### 5. Production deploy
+
+See [docs/deploy-azure-vercel.md](docs/deploy-azure-vercel.md) — Vercel (frontend) + Azure App Service + PostgreSQL.
+
+Mobile/production QA: [docs/mobile-qa-v1.md](docs/mobile-qa-v1.md).
 
 ## Git workflow
 

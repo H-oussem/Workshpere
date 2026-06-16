@@ -1,5 +1,10 @@
 require('dotenv').config();
 
+if (process.env.NODE_ENV === 'production' && process.env.ALLOW_PROD_SEED !== 'true') {
+  console.error('BLOCKED: Cannot run default seed in production. Set ALLOW_PROD_SEED=true for one-time admin bootstrap.');
+  process.exit(1);
+}
+
 const bcrypt = require('bcryptjs');
 const prisma = require('../src/utils/prisma');
 
@@ -47,17 +52,29 @@ async function main() {
   });
 
   if (duplicateHoussem) {
-    await prisma.user.update({
-      where: { id: duplicateHoussem.id },
-      data: {
-        name: 'Khalil',
-        email: 'khalil@worksphere.com',
-        role: 'EMPLOYEE',
-        isActive: true,
-        deletedAt: null,
-      },
+    const khalilTaken = await prisma.user.findFirst({
+      where: { email: 'khalil@worksphere.com', id: { not: duplicateHoussem.id } },
     });
-    console.log(`Renamed duplicate account (id ${duplicateHoussem.id}) → Khalil`);
+
+    if (khalilTaken) {
+      await prisma.user.update({
+        where: { id: duplicateHoussem.id },
+        data: { isActive: false, deletedAt: new Date() },
+      });
+      console.log(`Deactivated duplicate account (id ${duplicateHoussem.id})`);
+    } else {
+      await prisma.user.update({
+        where: { id: duplicateHoussem.id },
+        data: {
+          name: 'Khalil',
+          email: 'khalil@worksphere.com',
+          role: 'EMPLOYEE',
+          isActive: true,
+          deletedAt: null,
+        },
+      });
+      console.log(`Renamed duplicate account (id ${duplicateHoussem.id}) → Khalil`);
+    }
   }
 
   const results = [];

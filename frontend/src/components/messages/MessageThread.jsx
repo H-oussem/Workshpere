@@ -23,7 +23,7 @@ const STATUS_COLORS = {
 
 const EMPTY_MESSAGES = [];
 
-function MessageThread({ channelId }) {
+function MessageThread({ channelId, showMobileBack = false }) {
   const user = useAuthStore((state) => state.user);
   const channels = useMessagesStore((state) => state.channels);
   const messages = useMessagesStore(
@@ -61,6 +61,7 @@ function MessageThread({ channelId }) {
   const deleteMessage = useMessagesStore((state) => state.deleteMessage);
   const openGroupMembersModal = useMessagesStore((state) => state.openGroupMembersModal);
   const removeGroupMember = useMessagesStore((state) => state.removeGroupMember);
+  const deactivateChannel = useMessagesStore((state) => state.deactivateChannel);
 
   const [pendingDeleteId, setPendingDeleteId] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -124,6 +125,18 @@ function MessageThread({ channelId }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <header className="flex items-center gap-3 border-b border-stone-200/60 bg-card-base px-4 py-3">
+        {showMobileBack && (
+          <button
+            type="button"
+            onClick={() => deactivateChannel()}
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-ink-muted hover:bg-warm-surface hover:text-ink-primary lg:hidden"
+            aria-label="Back to channel list"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5" aria-hidden="true">
+              <path d="M19 12H5M12 19l-7-7 7-7" />
+            </svg>
+          </button>
+        )}
         <div className="relative shrink-0">
           <div className="flex h-10 w-10 items-center justify-center rounded-full bg-warm-surface text-sm font-semibold text-ink-primary">
             {title.slice(0, 2).toUpperCase()}
