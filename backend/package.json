@@ -16,7 +16,7 @@
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "engines": {
-    "node": ">=20 <21"
+    "node": ">=20 <23"
   },
   "prisma": {
     "seed": "node scripts/seed-team-users.js"
