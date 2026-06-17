@@ -1,5 +1,10 @@
 require('dotenv').config();
 
+if (process.env.NODE_ENV === 'production' && !process.env.JWT_SECRET?.trim()) {
+  console.error('FATAL: JWT_SECRET is required in production');
+  process.exit(1);
+}
+
 const path = require('path');
 const express = require('express');
 const http = require('http');

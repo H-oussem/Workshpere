@@ -38,9 +38,16 @@ async function loginUser(email, password) {
 }
 
 function generateToken(userId, role) {
-  return jwt.sign({ userId, role }, process.env.JWT_SECRET, {
-    expiresIn: process.env.JWT_EXPIRES_IN,
-  });
+  const secret = process.env.JWT_SECRET;
+  if (!secret) {
+    const error = new Error('JWT_SECRET is not configured');
+    error.statusCode = 500;
+    throw error;
+  }
+
+  const expiresIn = process.env.JWT_EXPIRES_IN?.trim() || '24h';
+
+  return jwt.sign({ userId, role }, secret, { expiresIn });
 }
 
 async function getUserById(userId) {
