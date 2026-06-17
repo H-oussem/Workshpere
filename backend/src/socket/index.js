@@ -34,8 +34,9 @@ function initSocket(server) {
 
   io.use((socket, next) => {
     try {
+      const authToken = socket.handshake.auth?.token;
       const parsedCookies = cookie.parse(socket.handshake.headers.cookie || '');
-      const token = parsedCookies.token;
+      const token = authToken || parsedCookies.token;
 
       if (!token) {
         return next(new Error('Authentication failure: Target active connection session token is missing'));

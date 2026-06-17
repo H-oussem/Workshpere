@@ -17,7 +17,7 @@ WorkSphere is a centralized internal workspace for small companies (5–50 emplo
 | Backend | Node.js + Express | 3001 |
 | Database | PostgreSQL 17 + Prisma | — |
 | Real-time | Socket.io | — |
-| Auth | JWT in httpOnly SameSite=Strict cookies | — |
+| Auth | JWT in httpOnly cookies (proxied REST on Vercel; socket uses short-lived token bridge) | — |
 | Files | Cloudinary | — |
 | State | Zustand | — |
 | Calls | WebRTC + Socket.io signaling | — |
@@ -36,6 +36,13 @@ WorkSphere is a centralized internal workspace for small companies (5–50 emplo
 - async/await everywhere — no `.then()` chains.
 - API shape: `{ success: true, data: {} }` or `{ success: false, error: "message" }`.
 - Do NOT add features outside PRD v1.2 without asking first.
+
+## Production realtime (frozen — Session 27)
+
+- REST: Vercel `/api/*` proxy → Azure (first-party cookie on Vercel, `SameSite=Lax`).
+- Socket.io: **direct** to Azure `*.azurewebsites.net` — never re-add Vercel `/socket.io` rewrite.
+- Socket auth: `GET /api/auth/socket-token` → `handshake.auth.token` (cookie cannot cross `vercel.app` → `azurewebsites.net`).
+- Socket rooms: `user:{userId}`.
 
 ## Do NOT
 

@@ -767,7 +767,7 @@ const useMessagesStore = create((set, get) => ({
           }),
         }));
       },
-    });
+    }).catch(() => {});
 
     set({ isSocketInitialized: true });
   },

@@ -3,7 +3,7 @@ const { body, query, validationResult } = require('express-validator');
 const rateLimit = require('express-rate-limit');
 const authService = require('../services/auth.service');
 const presenceService = require('../services/presence.service');
-const { optionalVerifyToken } = require('../middleware/auth.middleware');
+const { optionalVerifyToken, verifyToken } = require('../middleware/auth.middleware');
 
 const router = express.Router();
 
@@ -84,6 +84,16 @@ router.get('/me', optionalVerifyToken, async (req, res) => {
     }
     console.error('Me error:', err);
     res.status(500).json({ success: false, error: 'Failed to fetch user' });
+  }
+});
+
+router.get('/socket-token', verifyToken, (req, res) => {
+  try {
+    const token = authService.generateSocketToken(req.user.userId, req.user.role);
+    return res.json({ success: true, data: { token } });
+  } catch (err) {
+    console.error('Socket token error:', err);
+    return res.status(500).json({ success: false, error: 'Failed to issue socket token' });
   }
 });
 

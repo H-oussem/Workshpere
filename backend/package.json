@@ -12,7 +12,8 @@
     "verify:session24": "node scripts/verify-session24-prd-gaps.js",
     "verify:session25": "node scripts/verify-session25-prd-gaps.js",
     "verify:session26": "node scripts/verify-session26-ship-readiness.js",
-    "verify:all": "npm run verify:session23 && npm run verify:session24 && npm run verify:session25 && npm run verify:session26",
+    "verify:session27": "node scripts/verify-session27-production-realtime.js",
+    "verify:all": "npm run verify:session23 && npm run verify:session24 && npm run verify:session25 && npm run verify:session26 && npm run verify:session27",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "engines": {

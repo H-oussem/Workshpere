@@ -1,21 +1,67 @@
 import { io } from 'socket.io-client';
+import * as authService from './auth.service';
 import useAuthStore from '../store/authStore';
 import useDirectoryStore from '../store/directoryStore';
 import useMessagesStore from '../store/messagesStore';
 import useProjectsStore from '../store/projectsStore';
+import useSocketStore from '../store/socketStore';
 
 let socket = null;
 let listenersBound = false;
 let callListenersBound = false;
 let presenceListenersBound = false;
 let pendingChannelJoinId = null;
+let connectPromise = null;
+
+function usesSocketToken() {
+  return !import.meta.env.DEV;
+}
 
 function getSocketUrl() {
-  if (import.meta.env.DEV) {
-    const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:3001';
-    return apiUrl.replace(/\/api\/?$/, '');
+  const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+  return apiUrl.replace(/\/api\/?$/, '');
+}
+
+async function fetchSocketAuthToken() {
+  if (!usesSocketToken()) {
+    return null;
   }
-  return window.location.origin;
+  return authService.getSocketToken();
+}
+
+function bindSocketLifecycle(sock) {
+  const socketStore = useSocketStore.getState();
+
+  sock.on('connect', () => {
+    socketStore.setConnected();
+  });
+
+  sock.on('disconnect', () => {
+    socketStore.setDisconnected();
+  });
+
+  sock.on('connect_error', async (err) => {
+    socketStore.setError(err.message);
+    if (usesSocketToken() && err.message?.includes('Authentication')) {
+      try {
+        const token = await fetchSocketAuthToken();
+        sock.auth = { token };
+        sock.connect();
+      } catch {
+        useAuthStore.getState().checkAuth();
+      }
+    }
+  });
+}
+
+async function handleReconnectAttempt() {
+  if (!socket || !usesSocketToken()) return;
+  try {
+    const token = await fetchSocketAuthToken();
+    socket.auth = { token };
+  } catch (err) {
+    useSocketStore.getState().setError(err.message || 'Failed to refresh socket token');
+  }
 }
 
 function bindPresenceListeners(sock) {
@@ -46,72 +92,97 @@ function flushChannelJoin(getActiveChannelId) {
   }
 }
 
-export function connectSocket(storeHandlers) {
-  if (socket) return socket;
+function bindStoreHandlers(sock, storeHandlers) {
+  if (!storeHandlers || listenersBound) return;
 
-  socket = io(getSocketUrl(), {
-    withCredentials: true,
-    transports: ['websocket', 'polling'],
-    autoConnect: true,
+  sock.on('channel_new', (channel) => {
+    storeHandlers.onChannelNew(channel);
   });
 
-  bindPresenceListeners(socket);
+  sock.on('message_new', (message) => {
+    storeHandlers.onMessageNew(message);
+  });
 
-  if (!listenersBound && storeHandlers) {
-    socket.on('channel_new', (channel) => {
-      storeHandlers.onChannelNew(channel);
-    });
+  sock.on('channel_read_update', (payload) => {
+    storeHandlers.onChannelReadUpdate(payload);
+  });
 
-    socket.on('message_new', (message) => {
-      storeHandlers.onMessageNew(message);
-    });
+  sock.on('session_error', (err) => {
+    storeHandlers.onSessionError(err);
+  });
 
-    socket.on('channel_read_update', (payload) => {
-      storeHandlers.onChannelReadUpdate(payload);
-    });
+  sock.on('notification_receive', (notification) => {
+    storeHandlers.onNotificationReceive?.(notification);
+  });
 
-    socket.on('session_error', (err) => {
-      storeHandlers.onSessionError(err);
-    });
+  sock.on('message_pinned', (payload) => {
+    storeHandlers.onMessagePinned?.(payload);
+  });
 
-    socket.on('notification_receive', (notification) => {
-      storeHandlers.onNotificationReceive?.(notification);
-    });
+  sock.on('message_deleted', (payload) => {
+    storeHandlers.onMessageDeleted?.(payload);
+  });
 
-    socket.on('message_pinned', (payload) => {
-      storeHandlers.onMessagePinned?.(payload);
-    });
+  sock.on('channel_member_added', (payload) => {
+    storeHandlers.onChannelMemberAdded?.(payload);
+  });
 
-    socket.on('message_deleted', (payload) => {
-      storeHandlers.onMessageDeleted?.(payload);
-    });
+  sock.on('channel_member_removed', (payload) => {
+    storeHandlers.onChannelMemberRemoved?.(payload);
+  });
 
-    socket.on('channel_member_added', (payload) => {
-      storeHandlers.onChannelMemberAdded?.(payload);
-    });
+  sock.on('connect', () => {
+    flushChannelJoin(storeHandlers.getActiveChannelId);
+  });
 
-    socket.on('channel_member_removed', (payload) => {
-      storeHandlers.onChannelMemberRemoved?.(payload);
-    });
+  sock.on('reconnect', () => {
+    flushChannelJoin(storeHandlers.getActiveChannelId);
+  });
 
-    socket.on('connect_error', (err) => {
-      if (err.message?.includes('Authentication')) {
-        useAuthStore.getState().checkAuth();
+  listenersBound = true;
+}
+
+export async function connectSocket(storeHandlers) {
+  if (socket?.connected) return socket;
+  if (connectPromise) return connectPromise;
+
+  connectPromise = (async () => {
+    useSocketStore.getState().setConnecting();
+
+    const options = {
+      withCredentials: true,
+      transports: ['polling', 'websocket'],
+      autoConnect: true,
+    };
+
+    if (usesSocketToken()) {
+      const token = await fetchSocketAuthToken();
+      options.auth = { token };
+    }
+
+    if (!socket) {
+      socket = io(getSocketUrl(), options);
+      socket.io.on('reconnect_attempt', handleReconnectAttempt);
+      bindSocketLifecycle(socket);
+      bindPresenceListeners(socket);
+      bindStoreHandlers(socket, storeHandlers);
+    } else {
+      if (usesSocketToken()) {
+        socket.auth = options.auth;
       }
-    });
+      if (!socket.connected) {
+        socket.connect();
+      }
+    }
 
-    socket.on('connect', () => {
-      flushChannelJoin(storeHandlers.getActiveChannelId);
-    });
+    return socket;
+  })();
 
-    socket.on('reconnect', () => {
-      flushChannelJoin(storeHandlers.getActiveChannelId);
-    });
-
-    listenersBound = true;
+  try {
+    return await connectPromise;
+  } finally {
+    connectPromise = null;
   }
-
-  return socket;
 }
 
 export function bindCallHandlers(handlers) {
@@ -169,6 +240,7 @@ export function emitCallRetryRequest(callSessionId) {
 
 export function disconnectSocket() {
   if (socket) {
+    socket.io.off('reconnect_attempt', handleReconnectAttempt);
     socket.removeAllListeners();
     socket.disconnect();
     socket = null;
@@ -176,6 +248,8 @@ export function disconnectSocket() {
     callListenersBound = false;
     presenceListenersBound = false;
     pendingChannelJoinId = null;
+    connectPromise = null;
+    useSocketStore.getState().reset();
   }
 }
 

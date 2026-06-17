@@ -10,6 +10,14 @@ export async function logout() {
   return data;
 }
 
+export async function getSocketToken() {
+  const { data } = await api.get('/api/auth/socket-token');
+  if (!data.success || !data.data?.token) {
+    throw new Error(data.error || 'Failed to get socket token');
+  }
+  return data.data.token;
+}
+
 export async function getMe() {
   const { data } = await api.get('/api/auth/me');
   return data;

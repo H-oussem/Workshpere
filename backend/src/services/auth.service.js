@@ -50,6 +50,17 @@ function generateToken(userId, role) {
   return jwt.sign({ userId, role }, secret, { expiresIn });
 }
 
+function generateSocketToken(userId, role) {
+  const secret = process.env.JWT_SECRET;
+  if (!secret) {
+    const error = new Error('JWT_SECRET is not configured');
+    error.statusCode = 500;
+    throw error;
+  }
+
+  return jwt.sign({ userId, role, purpose: 'socket' }, secret, { expiresIn: '60s' });
+}
+
 async function getUserById(userId) {
   const user = await prisma.user.findFirst({
     where: { id: userId, deletedAt: null },
@@ -155,6 +166,7 @@ module.exports = {
   registerUser,
   loginUser,
   generateToken,
+  generateSocketToken,
   getUserById,
   changePassword,
   requestPasswordReset,

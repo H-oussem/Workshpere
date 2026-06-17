@@ -122,10 +122,20 @@ Check **Log stream** if 503/timeout.
 ## Part 3 — Vercel frontend
 
 1. Import `H-oussem/Workshpere` → **Root Directory:** `frontend`
-2. **Production branch:** `develop` (first deploy)
-3. Env: `VITE_API_URL` = `https://worksphere-api.azurewebsites.net` (**before** first build)
+2. **Production branch:** `main`
+3. Env: `VITE_API_URL` = your Azure regional API URL (**before** first build)
 4. Deploy → copy URL
 5. Update Azure `FRONTEND_URL` to Vercel URL → Save
+
+### Production architecture (frozen — Session 27)
+
+| Traffic | Route | Notes |
+|---------|-------|-------|
+| REST API | Vercel `/api/*` → Azure proxy | First-party httpOnly cookie on Vercel domain (`SameSite=Lax`) |
+| Socket.io | **Direct** to `*.azurewebsites.net` | **Do not** add `/socket.io` rewrite on Vercel — WebSockets cannot be proxied reliably |
+| Socket auth | `GET /api/auth/socket-token` (proxied) → short-lived JWT → `handshake.auth.token` | Session cookie on `vercel.app` is not sent to `azurewebsites.net` |
+
+UI: green dot in header = realtime connected (`SocketStatusDot`).
 
 ---
 
@@ -135,8 +145,8 @@ Check **Log stream** if 503/timeout.
 |------|---------------|----------------|
 | Health | `/health` → 200 | Yes |
 | Login | Dashboard loads, no instant logout | Yes |
-| Cookie | `Secure` + `SameSite=None` | Yes |
-| WebSocket | DevTools WS → persistent connection | Yes |
+| Cookie | DevTools → `workshpere.vercel.app` → `token` (`Secure`, `SameSite=Lax`) | Yes |
+| WebSocket | DevTools → filter `socket.io` → connection to **`azurewebsites.net`** stays open; header dot **green** | Yes |
 | SPA refresh | `/messages` hard refresh → no 404 | Yes |
 | Persistence | Create message → refresh → still there | Yes |
 | Cloudinary upload | File in message | If configured |
@@ -156,7 +166,8 @@ npm run verify:session26
 | Symptom | Fix |
 |---------|-----|
 | `prisma: command not found` | `prisma` in dependencies + `postinstall` |
-| Login then instant logout | `trust proxy`, `sameSite: none`, `FRONTEND_URL` exact match |
+| Login then instant logout | `FRONTEND_URL` exact match; cookie on Vercel domain |
+| Socket reconnect loop / all offline | Remove Vercel `/socket.io` rewrite; socket connects direct to Azure; check header dot; Azure **Web sockets** On |
 | Socket.io drops | **Always On** + **Web sockets** both On |
 | DB connection failed | Firewall + URL-encode password + `sslmode=require` |
 | Wrong package on deploy | `cd backend && npm run start:azure` or fix workflow working-directory |

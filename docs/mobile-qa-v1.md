@@ -23,7 +23,7 @@ Fill **PASS** or **FAIL** for each row. Test on Chrome Android + Safari iOS wher
 | 1 | Health | `GET /health` → 200 JSON | | Yes |
 | 2 | Login | Dashboard loads, no instant logout | | Yes |
 | 3 | Cookie | DevTools → Application → Cookies → `workshpere.vercel.app` → `token` (`Secure`, `SameSite=Lax`) | | Yes |
-| 4 | WebSocket | DevTools WS → persistent socket.io | | Yes |
+| 4 | WebSocket | DevTools → `socket.io` to **azurewebsites.net** stays open; header dot green | | Yes |
 | 5 | SPA refresh | `/messages` hard refresh → no 404 | | Yes |
 | 6 | Persistence | Create message → hard refresh → still there | | Yes |
 | 7 | Real-time | DM while other user on dashboard → unread updates | | Yes |

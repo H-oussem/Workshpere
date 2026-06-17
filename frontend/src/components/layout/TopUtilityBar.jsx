@@ -11,6 +11,7 @@ import { canManageCalendarEvents } from '../../utils/eventDisplay';
 import { canManageProjects } from '../../utils/projectPermissions';
 import NavIcon from './NavIcon';
 import UserAvatar from '../shared/UserAvatar';
+import SocketStatusDot from './SocketStatusDot';
 
 const PAGE_TITLES = {
   '/dashboard': 'Dashboard',
@@ -145,6 +146,8 @@ function TopUtilityBar({ title }) {
         </button>
 
         <SearchModal isOpen={searchOpen} onClose={() => setSearchOpen(false)} />
+
+        <SocketStatusDot />
 
         <div className="relative" ref={notifRef}>
           <button

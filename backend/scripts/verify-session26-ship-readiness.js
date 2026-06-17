@@ -83,6 +83,10 @@ async function main() {
   checks.push(['Frontend axios withCredentials', apiJs.includes('withCredentials: true')]);
   checks.push(['Frontend socket withCredentials', socketService.includes('withCredentials: true')]);
   checks.push(['CORS uses FRONTEND_URL env', indexJs.includes('FRONTEND_URL') && socketIndex.includes('FRONTEND_URL')]);
+  checks.push(['GET /socket-token route', authRoutes.includes("'/socket-token'")]);
+  checks.push(['Socket auth.token handshake', socketIndex.includes('handshake.auth?.token')]);
+  checks.push(['vercel.json no socket.io rewrite', !readRoot('frontend/vercel.json').includes('/socket.io')]);
+  checks.push(['socketStore + SocketStatusDot', fileExists('frontend/src/store/socketStore.js') && fileExists('frontend/src/components/layout/SocketStatusDot.jsx')]);
 
   // --- Health (side-effect free) ---
   const healthBlock = indexJs.slice(indexJs.indexOf("app.get('/health'"), indexJs.indexOf("app.use('/api/auth'"));
