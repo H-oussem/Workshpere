@@ -73,12 +73,12 @@ function NewTaskModal() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-ink-primary/30 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-ink-primary/30 p-3 sm:p-4"
       onClick={closeNewTaskModal}
       role="presentation"
     >
       <div
-        className="w-full max-w-md animate-scale-in rounded-xl border border-stone-200/60 bg-card-base p-6 shadow-modal"
+        className="my-auto max-h-[min(90dvh,calc(100%-1.5rem))] w-full max-w-md overflow-y-auto animate-scale-in rounded-xl border border-stone-200/60 bg-card-base p-4 shadow-modal sm:p-6"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-label="New task"
