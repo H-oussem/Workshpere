@@ -1,0 +1,15 @@
+# Backend-specific (root .gitignore covers node_modules, dist)
+
+# Environment (never commit secrets)
+.env
+.env.*
+!.env.example
+
+# Prisma client output if regenerated to a custom path
+src/generated/
+
+# Local curl/API test session cookies (never commit)
+cookies*.txt
+
+# Local dev upload storage (when Cloudinary is not configured)
+uploads/

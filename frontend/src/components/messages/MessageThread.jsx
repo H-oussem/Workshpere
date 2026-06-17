@@ -1,0 +1,242 @@
+import { useState } from 'react';
+import useAuthStore from '../../store/authStore';
+import useMessagesStore from '../../store/messagesStore';
+import {
+  canLeaveGroup,
+  canManageGroupMembers,
+  formatStatusLabel,
+  getChannelTitle,
+  getDmPeer,
+  getDmPeerLastReadAt,
+} from '../../utils/channelDisplay';
+import CallButton from '../calls/CallButton';
+import ConfirmDialog from '../shared/ConfirmDialog';
+import MessageStream from '../shared/MessageStream';
+
+const STATUS_COLORS = {
+  AVAILABLE: 'bg-status-available',
+  BUSY: 'bg-status-busy',
+  MEETING: 'bg-status-meeting',
+  REMOTE: 'bg-status-remote',
+  OFFLINE: 'bg-status-offline',
+};
+
+const EMPTY_MESSAGES = [];
+
+function MessageThread({ channelId, showMobileBack = false }) {
+  const user = useAuthStore((state) => state.user);
+  const channels = useMessagesStore((state) => state.channels);
+  const messages = useMessagesStore(
+    (state) => state.messagesByChannelId[channelId] ?? EMPTY_MESSAGES
+  );
+  const isSending = useMessagesStore((state) => state.isSending);
+  const isLoadingMessages = useMessagesStore((state) => state.isLoadingMessages);
+  const sendMessage = useMessagesStore((state) => state.sendMessage);
+  const fetchMessages = useMessagesStore((state) => state.fetchMessages);
+  const hasMore = useMessagesStore(
+    (state) => state.hasMoreByChannelId[channelId] ?? false
+  );
+  const error = useMessagesStore((state) => state.error);
+
+  const channel = channels.find((c) => Number(c.id) === Number(channelId));
+  const title = getChannelTitle(channel, user?.id);
+  const peer = channel?.type === 'DM' ? getDmPeer(channel, user?.id) : null;
+  const statusColor = STATUS_COLORS[peer?.status] || STATUS_COLORS.OFFLINE;
+  const isAnnouncement = channel?.type === 'ANNOUNCEMENT';
+  const canPostAnnouncement = user?.role === 'ADMIN' || user?.role === 'MANAGER';
+  const canPin =
+    (isAnnouncement && canPostAnnouncement) ||
+    (channel?.type === 'GROUP' &&
+      (user?.role === 'ADMIN' ||
+        user?.role === 'MANAGER' ||
+        Number(channel.createdBy) === Number(user?.id)));
+  const isReadOnly = isAnnouncement && !canPostAnnouncement;
+  const layoutVariant = channel?.type === 'DM' ? 'dm' : 'group';
+  const peerLastReadAt =
+    channel?.type === 'DM' ? getDmPeerLastReadAt(channel, user?.id) : null;
+  const channelMembers = (channel?.members || [])
+    .map((m) => m.user)
+    .filter(Boolean);
+  const pinMessage = useMessagesStore((state) => state.pinMessage);
+  const deleteMessage = useMessagesStore((state) => state.deleteMessage);
+  const openGroupMembersModal = useMessagesStore((state) => state.openGroupMembersModal);
+  const removeGroupMember = useMessagesStore((state) => state.removeGroupMember);
+  const deactivateChannel = useMessagesStore((state) => state.deactivateChannel);
+
+  const [pendingDeleteId, setPendingDeleteId] = useState(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [pendingLeave, setPendingLeave] = useState(false);
+  const [isLeaving, setIsLeaving] = useState(false);
+
+  const canDeleteMessage = (msg) =>
+    msg.type !== 'CALL_EVENT' &&
+    msg.callLogId == null &&
+    (Number(msg.senderId ?? msg.userId) === Number(user?.id) || user?.role === 'ADMIN');
+
+  const handleSend = async (payload) => {
+    await sendMessage(payload);
+  };
+
+  const handleLoadMore = async () => {
+    await fetchMessages(channelId, { loadMore: true });
+  };
+
+  const handlePinToggle = async (messageId, isPinned) => {
+    await pinMessage(messageId, !isPinned);
+  };
+
+  const handleDeleteRequest = (messageId) => {
+    setPendingDeleteId(messageId);
+  };
+
+  const handleCancelDelete = () => {
+    if (!isDeleting) setPendingDeleteId(null);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!pendingDeleteId || isDeleting) return;
+    setIsDeleting(true);
+    try {
+      await deleteMessage(pendingDeleteId);
+      setPendingDeleteId(null);
+    } catch {
+      // Error surfaced via store
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  const handleConfirmLeave = async () => {
+    if (!user?.id || isLeaving) return;
+    setIsLeaving(true);
+    try {
+      await removeGroupMember(channelId, user.id);
+      setPendingLeave(false);
+    } catch {
+      // Error surfaced via store
+    } finally {
+      setIsLeaving(false);
+    }
+  };
+
+  const showManageMembers = canManageGroupMembers(channel, user);
+  const showLeaveGroup = channel?.type === 'GROUP' && canLeaveGroup(channel);
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <header className="flex items-center gap-3 border-b border-stone-200/60 bg-card-base px-4 py-3">
+        {showMobileBack && (
+          <button
+            type="button"
+            onClick={() => deactivateChannel()}
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-ink-muted hover:bg-warm-surface hover:text-ink-primary lg:hidden"
+            aria-label="Back to channel list"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5" aria-hidden="true">
+              <path d="M19 12H5M12 19l-7-7 7-7" />
+            </svg>
+          </button>
+        )}
+        <div className="relative shrink-0">
+          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-warm-surface text-sm font-semibold text-ink-primary">
+            {title.slice(0, 2).toUpperCase()}
+          </div>
+          {peer && (
+            <span
+              className={`absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-card-base ${statusColor}`}
+            />
+          )}
+        </div>
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate font-display text-base font-semibold text-ink-primary">
+            {title}
+          </h1>
+          {peer?.status && (
+            <p className="text-xs text-ink-muted">{formatStatusLabel(peer.status)}</p>
+          )}
+          {channel?.type === 'GROUP' && (
+            <p className="text-xs text-ink-muted">Group channel</p>
+          )}
+          {channel?.type === 'ANNOUNCEMENT' && (
+            <p className="text-xs text-ink-muted">Announcements</p>
+          )}
+        </div>
+        {peer && (
+          <CallButton peerId={peer.id} peerName={peer.name} />
+        )}
+        {showManageMembers && (
+          <button
+            type="button"
+            onClick={() => openGroupMembersModal(channelId)}
+            className="shrink-0 rounded-lg border border-stone-200/60 px-3 py-1.5 text-xs font-medium text-ink-primary hover:bg-warm-surface"
+          >
+            Members
+          </button>
+        )}
+        {showLeaveGroup && (
+          <button
+            type="button"
+            onClick={() => setPendingLeave(true)}
+            className="shrink-0 rounded-lg border border-stone-200/60 px-3 py-1.5 text-xs font-medium text-semantic-error hover:bg-semantic-error/5"
+          >
+            Leave group
+          </button>
+        )}
+      </header>
+
+      {error && (
+        <p className="border-b border-stone-200/60 bg-semantic-error/5 px-4 py-2 text-sm text-semantic-error">
+          {error}
+        </p>
+      )}
+
+      <MessageStream
+        items={messages}
+        currentUserId={user?.id}
+        onSend={handleSend}
+        isLoading={isLoadingMessages}
+        isSending={isSending}
+        isReadOnly={isReadOnly}
+        layoutVariant={layoutVariant}
+        channelType={channel?.type}
+        showAttachments
+        peerLastReadAt={peerLastReadAt}
+        hasMore={hasMore}
+        onLoadMore={handleLoadMore}
+        isLoadingMore={isLoadingMessages}
+        emptyMessage="No messages yet. Start the conversation."
+        channelMembers={channelMembers}
+        canPin={canPin}
+        onPinToggle={handlePinToggle}
+        canDeleteMessage={canDeleteMessage}
+        onDelete={handleDeleteRequest}
+      />
+
+      <ConfirmDialog
+        isOpen={pendingLeave}
+        title="Leave group?"
+        message="You will no longer receive messages from this group."
+        confirmLabel="Leave group"
+        cancelLabel="Stay"
+        isDestructive
+        isLoading={isLeaving}
+        onConfirm={handleConfirmLeave}
+        onCancel={() => !isLeaving && setPendingLeave(false)}
+      />
+
+      <ConfirmDialog
+        isOpen={pendingDeleteId != null}
+        title="Delete message?"
+        message="This message will be permanently removed for everyone in this channel. This action cannot be undone."
+        confirmLabel="Delete message"
+        cancelLabel="Keep message"
+        isDestructive
+        isLoading={isDeleting}
+        onConfirm={handleConfirmDelete}
+        onCancel={handleCancelDelete}
+      />
+    </div>
+  );
+}
+
+export default MessageThread;

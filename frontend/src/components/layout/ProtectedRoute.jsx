@@ -1,0 +1,37 @@
+import { Navigate, Outlet } from 'react-router-dom';
+import ActiveCallOverlay from '../calls/ActiveCallOverlay';
+import CallConnectionFailedBanner from '../calls/CallConnectionFailedBanner';
+import CallMinimizedPill from '../calls/CallMinimizedPill';
+import CallPermissionCard from '../calls/CallPermissionCard';
+import IncomingCallModal from '../calls/IncomingCallModal';
+import useAuthStore from '../../store/authStore';
+
+function ProtectedRoute() {
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const isLoading = useAuthStore((state) => state.isLoading);
+
+  if (isLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-warm-canvas">
+        <span className="font-display text-2xl text-accent-warm">WorkSphere.</span>
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace />;
+  }
+
+  return (
+    <>
+      <IncomingCallModal />
+      <ActiveCallOverlay />
+      <CallMinimizedPill />
+      <CallConnectionFailedBanner />
+      <CallPermissionCard />
+      <Outlet />
+    </>
+  );
+}
+
+export default ProtectedRoute;

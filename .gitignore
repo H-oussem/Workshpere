@@ -1,29 +1,32 @@
-# Dependencies
+# ─── Dependencies ───────────────────────────────────────────────────────────
 node_modules/
 .pnp
 .pnp.js
 
-# Build / dist
+# ─── Build output ───────────────────────────────────────────────────────────
 dist/
+dist-ssr/
 build/
 out/
 .next/
 .nuxt/
 .output/
 
-# Environment & secrets
+# ─── Environment & secrets (never commit real values) ───────────────────────
 .env
-.env.*
+.env.local
+.env.*.local
 !.env.example
 
-# Logs & debug
+# ─── Logs & debug ───────────────────────────────────────────────────────────
 *.log
+logs/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 
-# OS & editor
+# ─── OS & editor ────────────────────────────────────────────────────────────
 .DS_Store
 Thumbs.db
 *.swp
@@ -33,17 +36,20 @@ Thumbs.db
 !.vscode/extensions.json
 !.vscode/settings.json
 
-# Test & coverage
+# ─── Test & coverage ────────────────────────────────────────────────────────
 coverage/
 .nyc_output/
 
-# Misc caches
+# ─── Caches ─────────────────────────────────────────────────────────────────
 .cache/
 .parcel-cache/
 .turbo/
 *.tsbuildinfo
 
-# Python (if used later)
+# ─── Prisma generated client (schema + migrations are tracked) ──────────────
+**/src/generated/prisma/
+
+# ─── Python (if used later) ─────────────────────────────────────────────────
 __pycache__/
 *.py[cod]
 .venv/

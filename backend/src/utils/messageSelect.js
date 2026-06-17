@@ -1,0 +1,33 @@
+const { USER_SELECT } = require('./userSelect');
+
+const CALL_LOG_SELECT = {
+  status: true,
+  duration: true,
+  initiatorId: true,
+  receiverId: true,
+  initiator: { select: USER_SELECT },
+  receiver: { select: USER_SELECT },
+};
+
+const MESSAGE_SELECT = {
+  id: true,
+  content: true,
+  channelId: true,
+  senderId: true,
+  type: true,
+  callLogId: true,
+  isPinned: true,
+  createdAt: true,
+  sender: {
+    select: USER_SELECT,
+  },
+  callLog: {
+    select: CALL_LOG_SELECT,
+  },
+  attachments: true,
+};
+
+module.exports = {
+  MESSAGE_SELECT,
+  CALL_LOG_SELECT,
+};

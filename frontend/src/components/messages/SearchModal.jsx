@@ -1,0 +1,232 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { searchMessages } from '../../services/messages.service';
+
+function formatRelativeTime(isoString) {
+  if (!isoString) return '';
+  const diff = Date.now() - new Date(isoString).getTime();
+  const minutes = Math.floor(diff / 60000);
+  if (minutes < 1) return 'Just now';
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  if (days < 7) return `${days}d ago`;
+  return new Date(isoString).toLocaleDateString();
+}
+
+function SearchSkeleton() {
+  return (
+    <div className="space-y-2 p-2">
+      {[1, 2, 3].map((i) => (
+        <div key={i} className="animate-pulse rounded-lg bg-warm-surface px-3 py-3">
+          <div className="mb-2 h-3 w-1/3 rounded bg-stone-200/60" />
+          <div className="mb-1 h-3 w-full rounded bg-stone-200/60" />
+          <div className="h-3 w-2/3 rounded bg-stone-200/60" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function SearchModal({ isOpen, onClose }) {
+  const navigate = useNavigate();
+  const inputRef = useRef(null);
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState([]);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState(null);
+  const [highlightIndex, setHighlightIndex] = useState(-1);
+  const debounceRef = useRef(null);
+
+  const resetState = useCallback(() => {
+    setQuery('');
+    setResults([]);
+    setIsLoading(false);
+    setError(null);
+    setHighlightIndex(-1);
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen) {
+      resetState();
+      return undefined;
+    }
+
+    const timer = setTimeout(() => inputRef.current?.focus(), 50);
+    return () => clearTimeout(timer);
+  }, [isOpen, resetState]);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+
+    function handleEscape(event) {
+      if (event.key === 'Escape') {
+        onClose();
+      }
+    }
+
+    document.addEventListener('keydown', handleEscape);
+    return () => document.removeEventListener('keydown', handleEscape);
+  }, [isOpen, onClose]);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+
+    if (debounceRef.current) {
+      clearTimeout(debounceRef.current);
+    }
+
+    const trimmed = query.trim();
+    if (trimmed.length < 1) {
+      setResults([]);
+      setIsLoading(false);
+      setError(null);
+      setHighlightIndex(-1);
+      return undefined;
+    }
+
+    setIsLoading(true);
+    setError(null);
+
+    debounceRef.current = setTimeout(async () => {
+      try {
+        const data = await searchMessages(trimmed);
+        setResults(data.results || []);
+        setHighlightIndex(data.results?.length > 0 ? 0 : -1);
+      } catch (err) {
+        setResults([]);
+        setError(err.response?.data?.error || err.message || 'Search failed');
+      } finally {
+        setIsLoading(false);
+      }
+    }, 300);
+
+    return () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+    };
+  }, [query, isOpen]);
+
+  function handleSelectResult(result) {
+    onClose();
+    navigate(`/messages?channelId=${result.channelId}`);
+  }
+
+  function handleKeyDown(event) {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      setHighlightIndex((prev) => Math.min(prev + 1, results.length - 1));
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      setHighlightIndex((prev) => Math.max(prev - 1, 0));
+    } else if (event.key === 'Enter' && highlightIndex >= 0 && results[highlightIndex]) {
+      event.preventDefault();
+      handleSelectResult(results[highlightIndex]);
+    }
+  }
+
+  if (!isOpen) return null;
+
+  const trimmed = query.trim();
+  const showEmpty = !isLoading && trimmed.length >= 1 && results.length === 0 && !error;
+  const showIdle = trimmed.length < 1 && !isLoading;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-start justify-center bg-stone-900/40 pt-[12vh] backdrop-blur-sm"
+      onClick={onClose}
+      role="presentation"
+    >
+      <div
+        className="w-full max-w-xl rounded-xl bg-card-base shadow-modal animate-scale-in"
+        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="search-modal-title"
+      >
+        <div className="flex items-center gap-3 border-b border-stone-200/60 px-4 py-3">
+          <svg
+            className="h-5 w-5 shrink-0 text-ink-muted"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={2}
+            aria-hidden
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z"
+            />
+          </svg>
+          <input
+            ref={inputRef}
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder="Search messages..."
+            className="flex-1 bg-transparent text-sm text-ink-primary outline-none placeholder:text-ink-muted"
+            aria-label="Search messages"
+          />
+          <kbd className="hidden rounded border border-stone-200/60 bg-warm-surface px-1.5 py-0.5 text-xs text-ink-muted sm:inline">
+            Esc
+          </kbd>
+        </div>
+
+        <div className="max-h-[min(60vh,24rem)] overflow-y-auto">
+          {error && (
+            <p className="px-4 py-6 text-center text-sm text-semantic-error">{error}</p>
+          )}
+
+          {showIdle && (
+            <p className="px-4 py-8 text-center text-sm text-ink-muted">
+              Search across your messages by keyword, sender, or channel name
+            </p>
+          )}
+
+          {isLoading && <SearchSkeleton />}
+
+          {showEmpty && (
+            <p className="px-4 py-8 text-center text-sm text-ink-muted">
+              No messages found for &ldquo;{trimmed}&rdquo;
+            </p>
+          )}
+
+          {!isLoading && results.length > 0 && (
+            <ul className="p-2" role="listbox" aria-label="Search results">
+              {results.map((result, index) => (
+                <li key={result.id} role="option" aria-selected={index === highlightIndex}>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectResult(result)}
+                    onMouseEnter={() => setHighlightIndex(index)}
+                    className={`w-full rounded-lg px-3 py-2.5 text-left transition-colors ${
+                      index === highlightIndex ? 'bg-warm-surface' : 'hover:bg-warm-surface/60'
+                    }`}
+                  >
+                    <div className="mb-0.5 flex items-center justify-between gap-2">
+                      <span className="truncate text-sm font-medium text-ink-primary">
+                        {result.channelName || 'Conversation'}
+                      </span>
+                      <span className="shrink-0 text-xs text-ink-muted">
+                        {formatRelativeTime(result.createdAt)}
+                      </span>
+                    </div>
+                    <p className="mb-0.5 text-xs text-ink-muted">{result.sender?.name}</p>
+                    <p
+                      className="line-clamp-2 text-sm text-ink-primary"
+                      dangerouslySetInnerHTML={{ __html: result.snippet || result.content }}
+                    />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default SearchModal;

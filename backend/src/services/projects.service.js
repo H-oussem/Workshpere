@@ -1,0 +1,236 @@
+const prisma = require('../utils/prisma');
+const { PROJECT_LIST_SELECT, PROJECT_DETAIL_SELECT } = require('../utils/projectSelect');
+const { assertCanManageProject } = require('../utils/projectPermissions');
+
+async function getTaskProgress(projectId) {
+  const [completed, total] = await Promise.all([
+    prisma.task.count({
+      where: { projectId, deletedAt: null, status: 'DONE' },
+    }),
+    prisma.task.count({
+      where: { projectId, deletedAt: null },
+    }),
+  ]);
+  return { completed, total };
+}
+
+async function listProjectsForUser(userId) {
+  const projects = await prisma.project.findMany({
+    where: {
+      deletedAt: null,
+      members: { some: { userId } },
+    },
+    select: PROJECT_LIST_SELECT,
+    orderBy: { updatedAt: 'desc' },
+  });
+
+  return Promise.all(
+    projects.map(async (project) => ({
+      ...project,
+      taskProgress: await getTaskProgress(project.id),
+    }))
+  );
+}
+
+async function getProjectById(projectId) {
+  const project = await prisma.project.findFirst({
+    where: { id: projectId, deletedAt: null },
+    select: PROJECT_DETAIL_SELECT,
+  });
+
+  if (!project) {
+    const error = new Error('Project not found or has been deleted');
+    error.status = 404;
+    throw error;
+  }
+
+  return {
+    ...project,
+    taskProgress: await getTaskProgress(projectId),
+  };
+}
+
+async function createProject(userId, role, { name, description, memberIds = [] }) {
+  assertCanManageProject(role);
+
+  const uniqueMemberIds = [
+    ...new Set(
+      [userId, ...memberIds.map((id) => Number(id))].filter((id) => !Number.isNaN(id) && id > 0)
+    ),
+  ];
+
+  const activeUsers = await prisma.user.findMany({
+    where: { id: { in: uniqueMemberIds }, isActive: true, deletedAt: null },
+    select: { id: true },
+  });
+
+  const activeIds = activeUsers.map((u) => u.id);
+  if (!activeIds.includes(userId)) {
+    const error = new Error('Creator must be an active user');
+    error.status = 400;
+    throw error;
+  }
+
+  return prisma.$transaction(async (tx) => {
+    const project = await tx.project.create({
+      data: {
+        name: name.trim(),
+        description: description?.trim() || null,
+        createdBy: userId,
+        members: {
+          create: activeIds.map((uid) => ({ userId: uid })),
+        },
+      },
+      select: PROJECT_DETAIL_SELECT,
+    });
+
+    return {
+      ...project,
+      taskProgress: { completed: 0, total: 0 },
+    };
+  });
+}
+
+async function updateProject(projectId, role, { name, description, status }) {
+  assertCanManageProject(role);
+
+  const existing = await prisma.project.findFirst({
+    where: { id: projectId, deletedAt: null },
+  });
+
+  if (!existing) {
+    const error = new Error('Project not found or has been deleted');
+    error.status = 404;
+    throw error;
+  }
+
+  const data = {};
+  if (name !== undefined) data.name = name.trim();
+  if (description !== undefined) data.description = description?.trim() || null;
+  if (status !== undefined) data.status = status;
+
+  const project = await prisma.project.update({
+    where: { id: projectId },
+    data,
+    select: PROJECT_DETAIL_SELECT,
+  });
+
+  return {
+    ...project,
+    taskProgress: await getTaskProgress(projectId),
+  };
+}
+
+async function softDeleteProject(projectId, role) {
+  assertCanManageProject(role);
+
+  const existing = await prisma.project.findFirst({
+    where: { id: projectId, deletedAt: null },
+  });
+
+  if (!existing) {
+    const error = new Error('Project not found or has been deleted');
+    error.status = 404;
+    throw error;
+  }
+
+  const now = new Date();
+
+  await prisma.$transaction(async (tx) => {
+    const tasks = await tx.task.findMany({
+      where: { projectId, deletedAt: null },
+      select: { id: true },
+    });
+
+    const taskIds = tasks.map((t) => t.id);
+
+    if (taskIds.length > 0) {
+      await tx.task.updateMany({
+        where: { id: { in: taskIds } },
+        data: { deletedAt: now },
+      });
+
+      await tx.calendarEvent.updateMany({
+        where: { taskId: { in: taskIds }, deletedAt: null },
+        data: { deletedAt: now },
+      });
+    }
+
+    await tx.project.update({
+      where: { id: projectId },
+      data: { deletedAt: now },
+    });
+  });
+
+  return { id: projectId, deleted: true };
+}
+
+async function addProjectMember(projectId, role, targetUserId) {
+  assertCanManageProject(role);
+
+  const targetId = Number(targetUserId);
+  const user = await prisma.user.findFirst({
+    where: { id: targetId, isActive: true, deletedAt: null },
+  });
+
+  if (!user) {
+    const error = new Error('Target user not found or inactive');
+    error.status = 404;
+    throw error;
+  }
+
+  const member = await prisma.projectMember.upsert({
+    where: { projectId_userId: { projectId, userId: targetId } },
+    create: { projectId, userId: targetId },
+    update: {},
+    select: {
+      id: true,
+      userId: true,
+      joinedAt: true,
+      user: { select: { id: true, name: true, email: true, role: true, avatar: true, status: true } },
+    },
+  });
+
+  return member;
+}
+
+async function removeProjectMember(projectId, role, targetUserId, actorUserId) {
+  assertCanManageProject(role);
+
+  const targetId = Number(targetUserId);
+
+  const memberCount = await prisma.projectMember.count({ where: { projectId } });
+  if (memberCount <= 1) {
+    const error = new Error('Cannot remove the last project member');
+    error.status = 400;
+    throw error;
+  }
+
+  const project = await prisma.project.findFirst({
+    where: { id: projectId, deletedAt: null },
+    select: { createdBy: true },
+  });
+
+  if (project?.createdBy === targetId && targetId !== actorUserId) {
+    const error = new Error('Cannot remove the project creator');
+    error.status = 400;
+    throw error;
+  }
+
+  await prisma.projectMember.delete({
+    where: { projectId_userId: { projectId, userId: targetId } },
+  });
+
+  return { projectId, userId: targetId, removed: true };
+}
+
+module.exports = {
+  listProjectsForUser,
+  getProjectById,
+  createProject,
+  updateProject,
+  softDeleteProject,
+  addProjectMember,
+  removeProjectMember,
+  getTaskProgress,
+};
