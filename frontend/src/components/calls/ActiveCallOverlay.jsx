@@ -4,6 +4,7 @@ import CallCardShell from './CallCardShell';
 import CallControlButton from './CallControlButton';
 import CallOverlayBackdrop from './CallOverlayBackdrop';
 import useCallsStore from '../../store/callsStore';
+import { applySpeakerPlayback, routeAudioOutput } from '../../utils/callAudioOutput';
 import { formatCallDuration, isTrackMuted } from '../../utils/callDisplay';
 
 function MicIcon({ muted }) {
@@ -70,20 +71,28 @@ function ActiveCallOverlay() {
   const [elapsed, setElapsed] = useState('00:00');
   const [trackMuted, setTrackMuted] = useState(false);
 
-  const isVisible =
-    !isMinimized && (callState === 'connecting' || callState === 'active');
+  const isCallAudioActive = callState === 'connecting' || callState === 'active';
+  const isVisible = !isMinimized && isCallAudioActive;
+  const speakerOn = !speakerOff;
+
+  useEffect(() => {
+    if (!isCallAudioActive) {
+      setSpeakerOff(false);
+    }
+  }, [isCallAudioActive]);
 
   useEffect(() => {
     if (audioRef.current && remoteStream) {
       audioRef.current.srcObject = remoteStream;
     }
-  }, [remoteStream]);
+  }, [remoteStream, isCallAudioActive]);
 
   useEffect(() => {
-    if (audioRef.current) {
-      audioRef.current.muted = speakerOff;
-    }
-  }, [speakerOff]);
+    const audioEl = audioRef.current;
+    if (!audioEl) return;
+    applySpeakerPlayback(audioEl, speakerOn);
+    routeAudioOutput(audioEl, speakerOn);
+  }, [speakerOn, remoteStream]);
 
   useEffect(() => {
     if (!localStream) {
@@ -112,7 +121,7 @@ function ActiveCallOverlay() {
     return () => clearInterval(interval);
   }, [callState, startedAt]);
 
-  if (!isVisible) return null;
+  if (!isCallAudioActive) return null;
 
   const statusLabel = callState === 'connecting' ? 'Connecting…' : elapsed;
   const controlsDisabled = callState === 'connecting';
@@ -120,6 +129,7 @@ function ActiveCallOverlay() {
   return (
     <>
       <audio ref={audioRef} autoPlay playsInline className="hidden" aria-hidden="true" />
+      {!isVisible ? null : (
       <CallOverlayBackdrop>
         <CallCardShell shadow="premium-md" className="relative max-w-sm">
           <div className="mb-4 flex items-center justify-between">
@@ -183,6 +193,7 @@ function ActiveCallOverlay() {
           </div>
         </CallCardShell>
       </CallOverlayBackdrop>
+      )}
     </>
   );
 }
