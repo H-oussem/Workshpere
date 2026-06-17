@@ -33,6 +33,25 @@ function getPageTitle(pathname) {
   return PAGE_TITLES[pathname] || 'WorkSphere';
 }
 
+const CREATE_BUTTON_CLASS =
+  'inline-flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded-lg bg-accent-warm px-2.5 py-1.5 text-sm font-medium text-white transition-colors hover:bg-accent-hover lg:min-h-0 lg:min-w-0 lg:px-4';
+
+function CreateActionButton({ label, shortLabel, onClick }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={CREATE_BUTTON_CLASS}
+      aria-label={label}
+    >
+      <span className="lg:hidden" aria-hidden="true">
+        {shortLabel}
+      </span>
+      <span className="hidden lg:inline">{label}</span>
+    </button>
+  );
+}
+
 function TopUtilityBar({ title }) {
   const location = useLocation();
   const navigate = useNavigate();
@@ -58,46 +77,38 @@ function TopUtilityBar({ title }) {
 
   if (location.pathname.startsWith('/messages')) {
     createButton = (
-      <button
-        type="button"
+      <CreateActionButton
+        label="+ New Message"
+        shortLabel="+"
         onClick={() => useMessagesStore.getState().openNewMessageModal()}
-        className="rounded-lg bg-accent-warm px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-accent-hover"
-      >
-        + New Message
-      </button>
+      />
     );
   } else if (isProjectsGrid && canManage) {
     createButton = (
-      <button
-        type="button"
+      <CreateActionButton
+        label="+ New Project"
+        shortLabel="+"
         onClick={() => useProjectsStore.getState().openNewProjectModal()}
-        className="rounded-lg bg-accent-warm px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-accent-hover"
-      >
-        + New Project
-      </button>
+      />
     );
   } else if (isProjectDetail && canManage && projectId) {
     createButton = (
-      <button
-        type="button"
+      <CreateActionButton
+        label="+ New Task"
+        shortLabel="+"
         onClick={() => useProjectsStore.getState().openNewTaskModal(Number(projectId))}
-        className="rounded-lg bg-accent-warm px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-accent-hover"
-      >
-        + New Task
-      </button>
+      />
     );
   } else if (
     location.pathname.startsWith('/calendar') &&
     canManageCalendarEvents(user?.role)
   ) {
     createButton = (
-      <button
-        type="button"
+      <CreateActionButton
+        label="+ New Event"
+        shortLabel="+"
         onClick={() => useCalendarStore.getState().openNewEventModal()}
-        className="rounded-lg bg-accent-warm px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-accent-hover"
-      >
-        + New Event
-      </button>
+      />
     );
   }
 
@@ -131,25 +142,30 @@ function TopUtilityBar({ title }) {
   }
 
   return (
-    <header className="flex h-14 shrink-0 items-center justify-between border-b border-stone-200/60 bg-card-base px-6">
-      <h1 className="font-display text-lg font-semibold text-ink-primary">{pageTitle}</h1>
+    <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-stone-200/60 bg-card-base px-3 lg:gap-3 lg:px-6">
+      <h1 className="min-w-0 truncate font-display text-base font-semibold text-ink-primary lg:text-lg">
+        {pageTitle}
+      </h1>
 
-      <div className="flex items-center gap-3">
+      <div className="flex shrink-0 items-center gap-1 sm:gap-2 lg:gap-3">
         <button
           type="button"
           onClick={() => setSearchOpen(true)}
-          className="flex items-center gap-2 rounded-lg bg-warm-surface px-3 py-1.5 text-sm text-ink-muted transition-colors hover:text-ink-primary"
+          className="flex shrink-0 items-center gap-2 rounded-lg bg-warm-surface p-2 text-sm text-ink-muted transition-colors hover:text-ink-primary lg:px-3 lg:py-1.5"
+          aria-label="Search"
         >
           <NavIcon name="search" className="h-4 w-4" />
-          <span>Search...</span>
-          <kbd className="rounded border border-stone-200/60 bg-card-base px-1.5 py-0.5 text-xs">⌘K</kbd>
+          <span className="hidden lg:inline">Search...</span>
+          <kbd className="hidden rounded border border-stone-200/60 bg-card-base px-1.5 py-0.5 text-xs lg:inline">
+            ⌘K
+          </kbd>
         </button>
 
         <SearchModal isOpen={searchOpen} onClose={() => setSearchOpen(false)} />
 
         <SocketStatusDot />
 
-        <div className="relative" ref={notifRef}>
+        <div className="relative shrink-0" ref={notifRef}>
           <button
             type="button"
             onClick={() => setNotifOpen((prev) => !prev)}
@@ -167,7 +183,7 @@ function TopUtilityBar({ title }) {
 
         {createButton}
 
-        <div className="relative" ref={menuRef}>
+        <div className="relative shrink-0" ref={menuRef}>
           <button
             type="button"
             onClick={() => setMenuOpen((prev) => !prev)}
