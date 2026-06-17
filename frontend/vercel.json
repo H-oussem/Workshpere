@@ -1,3 +1,16 @@
 {
-  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "https://worksphere-api-houssem-hbg4hvhbhvekh0eg.francecentral-01.azurewebsites.net/api/:path*"
+    },
+    {
+      "source": "/socket.io/:path*",
+      "destination": "https://worksphere-api-houssem-hbg4hvhbhvekh0eg.francecentral-01.azurewebsites.net/socket.io/:path*"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
+  ]
 }

@@ -11,8 +11,11 @@ let presenceListenersBound = false;
 let pendingChannelJoinId = null;
 
 function getSocketUrl() {
-  const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:3001';
-  return apiUrl.replace(/\/api\/?$/, '');
+  if (import.meta.env.DEV) {
+    const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+    return apiUrl.replace(/\/api\/?$/, '');
+  }
+  return window.location.origin;
 }
 
 function bindPresenceListeners(sock) {
@@ -93,7 +96,7 @@ export function connectSocket(storeHandlers) {
 
     socket.on('connect_error', (err) => {
       if (err.message?.includes('Authentication')) {
-        window.location.href = '/login';
+        useAuthStore.getState().checkAuth();
       }
     });
 

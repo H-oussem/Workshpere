@@ -77,7 +77,7 @@ async function main() {
   checks.push(['PORT fallback', indexJs.includes('process.env.PORT || 3001')]);
 
   // --- Auth / CORS ---
-  checks.push(['Production cookie sameSite none', authRoutes.includes("sameSite: isProd ? 'none'") || authRoutes.includes('sameSite: isProd ? \'none\'')]);
+  checks.push(['Production cookie sameSite lax', authRoutes.includes("sameSite: isProd ? 'lax'") || authRoutes.includes("sameSite: isProd ? 'lax'")]);
   checks.push(['HTTP CORS credentials: true', indexJs.includes('credentials: true')]);
   checks.push(['Socket.io CORS credentials: true', socketIndex.includes('credentials: true')]);
   checks.push(['Frontend axios withCredentials', apiJs.includes('withCredentials: true')]);

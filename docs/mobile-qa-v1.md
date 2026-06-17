@@ -14,7 +14,7 @@ Fill **PASS** or **FAIL** for each row. Test on Chrome Android + Safari iOS wher
 | 6 | Bottom nav | Tab bar visible, all 5 routes work | | |
 | 7 | Incoming call | Modal fits viewport, accept/decline tappable | | |
 | 8 | Directory | Grid collapses to 1 column | | |
-| 9 | Safari login | Stay logged in after login (cross-site cookie) | N/A | |
+| 9 | Safari login | Stay logged in after login (cookie on `workshpere.vercel.app`) | N/A | |
 
 ## Production smoke (after Azure + Vercel deploy)
 
@@ -22,7 +22,7 @@ Fill **PASS** or **FAIL** for each row. Test on Chrome Android + Safari iOS wher
 |---|------|---------------|-----------|----------------|
 | 1 | Health | `GET /health` → 200 JSON | | Yes |
 | 2 | Login | Dashboard loads, no instant logout | | Yes |
-| 3 | Cookie | `Secure` + `SameSite=None` on API domain | | Yes |
+| 3 | Cookie | DevTools → Application → Cookies → `workshpere.vercel.app` → `token` (`Secure`, `SameSite=Lax`) | | Yes |
 | 4 | WebSocket | DevTools WS → persistent socket.io | | Yes |
 | 5 | SPA refresh | `/messages` hard refresh → no 404 | | Yes |
 | 6 | Persistence | Create message → hard refresh → still there | | Yes |

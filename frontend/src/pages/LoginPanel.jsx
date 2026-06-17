@@ -7,7 +7,7 @@ import useMessagesStore from '../store/messagesStore';
 function LoginPanel() {
   const navigate = useNavigate();
   const location = useLocation();
-  const setUser = useAuthStore((state) => state.setUser);
+  const establishSession = useAuthStore((state) => state.establishSession);
   const resetSession = useMessagesStore((state) => state.resetSession);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -24,7 +24,7 @@ function LoginPanel() {
       const response = await authService.login(email, password);
       if (response.success) {
         resetSession();
-        setUser(response.data.user);
+        establishSession(response.data.user);
         navigate('/dashboard');
       } else {
         setError(response.error || 'Sign in failed');
