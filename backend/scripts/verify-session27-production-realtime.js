@@ -91,6 +91,7 @@ async function main() {
     ['Socket handshake reads auth.token', socketIndex.includes('handshake.auth?.token')],
     ['Frontend fetches socket token in prod', socketService.includes('getSocketToken')],
     ['Frontend reconnect_attempt refreshes token', socketService.includes('reconnect_attempt')],
+    ['Call handlers attach after socket ready', socketService.includes('attachCallHandlers')],
     ['socketStore exists', fs.existsSync(path.join(ROOT, 'frontend/src/store/socketStore.js'))],
   ];
 

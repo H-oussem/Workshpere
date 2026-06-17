@@ -12,6 +12,25 @@ let callListenersBound = false;
 let presenceListenersBound = false;
 let pendingChannelJoinId = null;
 let connectPromise = null;
+let pendingCallHandlers = null;
+
+function attachCallHandlers() {
+  if (!socket || !pendingCallHandlers || callListenersBound) return;
+
+  const handlers = pendingCallHandlers;
+  socket.on('call_initiated', (payload) => handlers.onCallInitiated?.(payload));
+  socket.on('call_incoming', (payload) => handlers.onCallIncoming?.(payload));
+  socket.on('call_accepted', (payload) => handlers.onCallAccepted?.(payload));
+  socket.on('call_offer', (payload) => handlers.onCallOffer?.(payload));
+  socket.on('call_answer', (payload) => handlers.onCallAnswer?.(payload));
+  socket.on('call_ice_candidate', (payload) => handlers.onCallIceCandidate?.(payload));
+  socket.on('call_end', (payload) => handlers.onCallEnd?.(payload));
+  socket.on('call_busy', (payload) => handlers.onCallBusy?.(payload));
+  socket.on('call_error', (payload) => handlers.onCallError?.(payload));
+  socket.on('call_retry_request', (payload) => handlers.onCallRetryRequest?.(payload));
+
+  callListenersBound = true;
+}
 
 function usesSocketToken() {
   return !import.meta.env.DEV;
@@ -34,6 +53,7 @@ function bindSocketLifecycle(sock) {
 
   sock.on('connect', () => {
     socketStore.setConnected();
+    attachCallHandlers();
   });
 
   sock.on('disconnect', () => {
@@ -166,6 +186,7 @@ export async function connectSocket(storeHandlers) {
       bindSocketLifecycle(socket);
       bindPresenceListeners(socket);
       bindStoreHandlers(socket, storeHandlers);
+      attachCallHandlers();
     } else {
       if (usesSocketToken()) {
         socket.auth = options.auth;
@@ -186,20 +207,9 @@ export async function connectSocket(storeHandlers) {
 }
 
 export function bindCallHandlers(handlers) {
-  if (!socket || callListenersBound || !handlers) return;
-
-  socket.on('call_initiated', (payload) => handlers.onCallInitiated?.(payload));
-  socket.on('call_incoming', (payload) => handlers.onCallIncoming?.(payload));
-  socket.on('call_accepted', (payload) => handlers.onCallAccepted?.(payload));
-  socket.on('call_offer', (payload) => handlers.onCallOffer?.(payload));
-  socket.on('call_answer', (payload) => handlers.onCallAnswer?.(payload));
-  socket.on('call_ice_candidate', (payload) => handlers.onCallIceCandidate?.(payload));
-  socket.on('call_end', (payload) => handlers.onCallEnd?.(payload));
-  socket.on('call_busy', (payload) => handlers.onCallBusy?.(payload));
-  socket.on('call_error', (payload) => handlers.onCallError?.(payload));
-  socket.on('call_retry_request', (payload) => handlers.onCallRetryRequest?.(payload));
-
-  callListenersBound = true;
+  if (!handlers) return;
+  pendingCallHandlers = handlers;
+  attachCallHandlers();
 }
 
 export function emitCallInitiate(receiverId) {
@@ -249,6 +259,7 @@ export function disconnectSocket() {
     presenceListenersBound = false;
     pendingChannelJoinId = null;
     connectPromise = null;
+    pendingCallHandlers = null;
     useSocketStore.getState().reset();
   }
 }
