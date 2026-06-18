@@ -159,6 +159,17 @@ $env:API_BASE="https://worksphere-api.azurewebsites.net"
 npm run verify:session26
 ```
 
+Session 27 P4 (production regression):
+
+```powershell
+cd backend
+$env:API_BASE="https://workshpere.vercel.app"
+$env:SOCKET_BASE="https://worksphere-api-houssem-hbg4hvhbhvekh0eg.francecentral-01.azurewebsites.net"
+npm run verify:session27-p4
+```
+
+See [production-regression-v1.md](./production-regression-v1.md) for manual five-pillar checklist.
+
 ---
 
 ## Troubleshooting

@@ -15,6 +15,10 @@ Fill **PASS** or **FAIL** for each row. Test on Chrome Android + Safari iOS wher
 | 7 | Incoming call | Modal fits viewport, accept/decline tappable | | |
 | 8 | Directory | Grid collapses to 1 column | | |
 | 9 | Safari login | Stay logged in after login (cookie on `workshpere.vercel.app`) | N/A | |
+| 10 | Socket dot | Header dot green after login (PC + phone) | | |
+| 11 | Mobile header | Title + icons fit; `+` opens create modal | | |
+| 12 | New Project modal | Fits viewport on phone, scrollable | | |
+| 13 | New Event modal | Fits viewport on phone, scrollable | | |
 
 ## Production smoke (after Azure + Vercel deploy)
 
@@ -30,6 +34,7 @@ Fill **PASS** or **FAIL** for each row. Test on Chrome Android + Safari iOS wher
 | 8 | Cloudinary | Upload file in message | | If configured |
 | 9 | Email | Forgot password delivers email | | No |
 | 10 | TURN call | Wi-Fi vs hotspot | | Note PASS/FAIL |
+| 11 | Call decline | Caller sees “declined” in bell, not “missed” | | Yes |
 
 ## FR-DASH-06 (two browsers)
 
