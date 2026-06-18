@@ -105,6 +105,13 @@ function EventDetailModal() {
     setEditDraft((prev) => ({ ...prev, [field]: value }));
   }
 
+  function setParticipantIds(ids) {
+    const nextIds = ids.map(Number);
+    const initialIds = getParticipantUserIds(event);
+    setHasParticipantChanges(!arraysEqual(nextIds, initialIds));
+    setEditDraft((prev) => ({ ...prev, participantIds: nextIds }));
+  }
+
   function toggleParticipant(userId) {
     const id = Number(userId);
     setEditDraft((prev) => {
@@ -273,9 +280,7 @@ function EventDetailModal() {
                 <UserPicker
                   selectedIds={editDraft.participantIds}
                   onToggle={toggleParticipant}
-                  onChangeSelectedIds={(ids) =>
-                    setEditDraft((prev) => ({ ...prev, participantIds: ids }))
-                  }
+                  onChangeSelectedIds={setParticipantIds}
                   multiSelect
                   excludeIds={user?.id ? [user.id] : []}
                 />

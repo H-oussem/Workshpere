@@ -92,11 +92,19 @@ function UserPicker({
 
   function handleSelectAll() {
     if (!onChangeSelectedIds) return;
-    onChangeSelectedIds(filteredUsers.map((user) => Number(user.id)));
+    const visibleIds = filteredUsers.map((user) => Number(user.id));
+    const hiddenSelected = selectedIds
+      .map(Number)
+      .filter((id) => excludeSet.has(id));
+    onChangeSelectedIds([...new Set([...hiddenSelected, ...visibleIds])]);
   }
 
   function handleClearAll() {
-    onChangeSelectedIds?.([]);
+    if (!onChangeSelectedIds) return;
+    const hiddenSelected = selectedIds
+      .map(Number)
+      .filter((id) => excludeSet.has(id));
+    onChangeSelectedIds(hiddenSelected);
   }
 
   return (
