@@ -15,15 +15,28 @@ export function isImageAttachment(fileType) {
   return typeof fileType === 'string' && fileType.startsWith('image/');
 }
 
+function getSafeAttachmentName(fileName = 'download') {
+  const base = fileName.replace(/\.[^/.]+$/, '');
+  const ascii = base.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const cleaned = ascii
+    .replace(/\s+/g, '_')
+    .replace(/[^a-zA-Z0-9_-]/g, '')
+    .replace(/_+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  return cleaned.slice(0, 50);
+}
+
 export function getAttachmentDownloadUrl(fileUrl, fileName) {
   if (!fileUrl) return fileUrl;
 
-  if (fileUrl.includes('res.cloudinary.com') && fileUrl.includes('/upload/')) {
-    const safeName = encodeURIComponent(
-      (fileName || 'download').replace(/[/\\?%*:|"<>]/g, '_')
-    );
-    return fileUrl.replace('/upload/', `/upload/fl_attachment:${safeName}/`);
+  if (!fileUrl.includes('res.cloudinary.com') || !fileUrl.includes('/upload/')) {
+    return fileUrl;
   }
 
-  return fileUrl;
+  if (/\/fl_attachment(?::|\/)/.test(fileUrl)) return fileUrl;
+
+  const safe = getSafeAttachmentName(fileName);
+  const token = safe ? `fl_attachment:${safe}` : 'fl_attachment';
+
+  return fileUrl.replace(/\/upload\/(?!fl_attachment)/, `/upload/${token}/`);
 }

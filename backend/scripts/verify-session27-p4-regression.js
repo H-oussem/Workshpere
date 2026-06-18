@@ -184,8 +184,44 @@ function runStaticChecks() {
   checks.push(['Image lightbox: preview button trigger', messageAttachments.includes('aria-haspopup="dialog"')]);
   checks.push(['Image lightbox: portal to document.body', imageLightbox.includes('createPortal') && imageLightbox.includes('document.body')]);
   checks.push(['Image lightbox: Cloudinary download helper', fileDisplay.includes('getAttachmentDownloadUrl') && fileDisplay.includes('fl_attachment')]);
+  checks.push(['Download URL: no encodeURIComponent', !fileDisplay.includes('encodeURIComponent')]);
+  checks.push(['Download URL: getSafeAttachmentName sanitizer', fileDisplay.includes('getSafeAttachmentName')]);
+  checks.push(['Download URL: idempotent fl_attachment guard', fileDisplay.includes('/\\/fl_attachment(?::|\\/)/')]);
+  checks.push(['Download URL: negative lookahead insert', fileDisplay.includes('/\\/upload\\/(?!fl_attachment)/')]);
+
+  const sampleDownloadUrl = buildSampleAttachmentDownloadUrl(
+    'https://res.cloudinary.com/demo/image/upload/v1/sample.jpg',
+    'My Photo.png'
+  );
+  checks.push(['Download URL: sample has no percent-encoding', !sampleDownloadUrl.includes('%')]);
+  checks.push([
+    'Download URL: sample uses sanitized fl_attachment name',
+    /\/fl_attachment:My_Photo\//.test(sampleDownloadUrl),
+  ]);
 
   return checks;
+}
+
+function getSafeAttachmentNameForVerify(fileName = 'download') {
+  const base = fileName.replace(/\.[^/.]+$/, '');
+  const ascii = base.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const cleaned = ascii
+    .replace(/\s+/g, '_')
+    .replace(/[^a-zA-Z0-9_-]/g, '')
+    .replace(/_+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  return cleaned.slice(0, 50);
+}
+
+function buildSampleAttachmentDownloadUrl(fileUrl, fileName) {
+  if (!fileUrl) return fileUrl;
+  if (!fileUrl.includes('res.cloudinary.com') || !fileUrl.includes('/upload/')) {
+    return fileUrl;
+  }
+  if (/\/fl_attachment(?::|\/)/.test(fileUrl)) return fileUrl;
+  const safe = getSafeAttachmentNameForVerify(fileName);
+  const token = safe ? `fl_attachment:${safe}` : 'fl_attachment';
+  return fileUrl.replace(/\/upload\/(?!fl_attachment)/, `/upload/${token}/`);
 }
 
 async function runDmPinLiveChecks() {
