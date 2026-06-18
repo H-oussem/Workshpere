@@ -127,6 +127,7 @@ function GroupMembersModal() {
         <UserPicker
           selectedIds={selectedIds}
           onToggle={toggleSelect}
+          onChangeSelectedIds={setSelectedIds}
           multiSelect
           excludeIds={memberIds}
         />

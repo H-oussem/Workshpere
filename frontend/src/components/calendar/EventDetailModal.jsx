@@ -273,6 +273,9 @@ function EventDetailModal() {
                 <UserPicker
                   selectedIds={editDraft.participantIds}
                   onToggle={toggleParticipant}
+                  onChangeSelectedIds={(ids) =>
+                    setEditDraft((prev) => ({ ...prev, participantIds: ids }))
+                  }
                   multiSelect
                   excludeIds={user?.id ? [user.id] : []}
                 />

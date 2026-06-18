@@ -174,6 +174,7 @@ function NewMessageModal() {
               multiSelect
               selectedIds={selectedMemberIds}
               onToggle={toggleMember}
+              onChangeSelectedIds={setSelectedMemberIds}
               excludeIds={currentUserId != null ? [currentUserId] : []}
             />
             <button

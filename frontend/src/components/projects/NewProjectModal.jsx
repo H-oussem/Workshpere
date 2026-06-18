@@ -113,6 +113,7 @@ function NewProjectModal() {
             <UserPicker
               selectedIds={selectedMemberIds}
               onToggle={toggleMember}
+              onChangeSelectedIds={setSelectedMemberIds}
               multiSelect
               excludeIds={[currentUserId]}
             />

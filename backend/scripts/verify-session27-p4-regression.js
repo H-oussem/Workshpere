@@ -146,6 +146,10 @@ function runStaticChecks() {
   const schema = readRoot('backend/prisma/schema.prisma');
   const callAudio = readRoot('frontend/src/utils/callAudioOutput.js');
   const messagesRoutes = readRoot('backend/src/routes/messages.routes.js');
+  const newMessage = readRoot('frontend/src/components/messages/NewMessageModal.jsx');
+  const groupMembers = readRoot('frontend/src/components/messages/GroupMembersModal.jsx');
+  const projectMembers = readRoot('frontend/src/components/projects/ProjectMembersModal.jsx');
+  const eventDetail = readRoot('frontend/src/components/calendar/EventDetailModal.jsx');
 
   checks.push(['P0: no socket.io Vercel rewrite', !vercelJson.includes('/socket.io')]);
   checks.push(['P0: socket token + attachCallHandlers', socketService.includes('getSocketToken') && socketService.includes('attachCallHandlers')]);
@@ -166,6 +170,11 @@ function runStaticChecks() {
   checks.push(['DM pin: socket emit has no channel type gate', messagesRoutes.includes("'message_pinned'") && !messagesRoutes.match(/message_pinned[\s\S]*ANNOUNCEMENT/)]);
   checks.push(['UserPicker: onChangeSelectedIds bulk API', userPicker.includes('onChangeSelectedIds')]);
   checks.push(['New Event: onChangeSelectedIds wired', newEvent.includes('onChangeSelectedIds={setParticipantIds}')]);
+  checks.push(['New Project: onChangeSelectedIds wired', newProject.includes('onChangeSelectedIds={setSelectedMemberIds}')]);
+  checks.push(['New Group: onChangeSelectedIds wired', newMessage.includes('onChangeSelectedIds={setSelectedMemberIds}')]);
+  checks.push(['Group members modal: onChangeSelectedIds wired', groupMembers.includes('onChangeSelectedIds={setSelectedIds}')]);
+  checks.push(['Project members modal: onChangeSelectedIds wired', projectMembers.includes('onChangeSelectedIds={setSelectedIds}')]);
+  checks.push(['Event edit: onChangeSelectedIds wired', eventDetail.includes('onChangeSelectedIds')]);
   checks.push(['SelectMenu: auto placement', selectMenu.includes("placement = 'auto'") && selectMenu.includes('openUpward')]);
   checks.push(['Cloudinary: startup verify export', cloudinaryConfig.includes('verifyCloudinaryCredentials')]);
 
