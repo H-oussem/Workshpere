@@ -180,7 +180,8 @@ async function listRecentCalls(userId, limit = 10) {
 function parseTurnUrls() {
   const urlsRaw = process.env.TURN_URLS?.trim();
   if (urlsRaw) {
-    return urlsRaw.split(',').map((url) => url.trim()).filter(Boolean);
+    const parsed = urlsRaw.split(',').map((url) => url.trim()).filter(Boolean);
+    if (parsed.length > 0) return parsed;
   }
 
   const single = process.env.TURN_URL?.trim();
