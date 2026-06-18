@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import CallAvatarPulse from './CallAvatarPulse';
 import CallCardShell from './CallCardShell';
 import CallControlButton from './CallControlButton';
 import CallOverlayBackdrop from './CallOverlayBackdrop';
 import useCallsStore from '../../store/callsStore';
-import { applySpeakerPlayback, routeAudioOutput } from '../../utils/callAudioOutput';
+import { canRouteAudio } from '../../utils/callAudioOutput';
 import { formatCallDuration, isTrackMuted } from '../../utils/callDisplay';
 
 function MicIcon({ muted }) {
@@ -61,38 +61,34 @@ function ActiveCallOverlay() {
   const peer = useCallsStore((s) => s.peer);
   const startedAt = useCallsStore((s) => s.startedAt);
   const localStream = useCallsStore((s) => s.localStream);
-  const remoteStream = useCallsStore((s) => s.remoteStream);
+  const speakerOn = useCallsStore((s) => s.speakerOn);
+  const toggleSpeaker = useCallsStore((s) => s.toggleSpeaker);
   const endCall = useCallsStore((s) => s.endCall);
   const toggleMute = useCallsStore((s) => s.toggleMute);
   const setMinimized = useCallsStore((s) => s.setMinimized);
 
-  const audioRef = useRef(null);
-  const [speakerOff, setSpeakerOff] = useState(false);
   const [elapsed, setElapsed] = useState('00:00');
   const [trackMuted, setTrackMuted] = useState(false);
+  const [showSpeakerControl, setShowSpeakerControl] = useState(false);
 
   const isCallAudioActive = callState === 'connecting' || callState === 'active';
   const isVisible = !isMinimized && isCallAudioActive;
-  const speakerOn = !speakerOff;
 
   useEffect(() => {
     if (!isCallAudioActive) {
-      setSpeakerOff(false);
+      setShowSpeakerControl(false);
+      return undefined;
     }
+
+    let cancelled = false;
+    canRouteAudio().then((supported) => {
+      if (!cancelled) setShowSpeakerControl(supported);
+    });
+
+    return () => {
+      cancelled = true;
+    };
   }, [isCallAudioActive]);
-
-  useEffect(() => {
-    if (audioRef.current && remoteStream) {
-      audioRef.current.srcObject = remoteStream;
-    }
-  }, [remoteStream, isCallAudioActive]);
-
-  useEffect(() => {
-    const audioEl = audioRef.current;
-    if (!audioEl) return;
-    applySpeakerPlayback(audioEl, speakerOn);
-    routeAudioOutput(audioEl, speakerOn);
-  }, [speakerOn, remoteStream]);
 
   useEffect(() => {
     if (!localStream) {
@@ -128,7 +124,6 @@ function ActiveCallOverlay() {
 
   return (
     <>
-      <audio ref={audioRef} autoPlay playsInline className="hidden" aria-hidden="true" />
       {!isVisible ? null : (
       <CallOverlayBackdrop>
         <CallCardShell shadow="premium-md" className="relative max-w-sm">
@@ -165,7 +160,7 @@ function ActiveCallOverlay() {
             </span>
           </div>
 
-          <div className="mt-8 flex items-end justify-center gap-6">
+          <div className={`mt-8 flex items-end justify-center ${showSpeakerControl ? 'gap-6' : 'gap-8'}`}>
             <CallControlButton
               label={trackMuted ? 'Unmute' : 'Mute'}
               variant={trackMuted ? 'active' : 'neutral'}
@@ -174,14 +169,16 @@ function ActiveCallOverlay() {
               icon={<MicIcon muted={trackMuted} />}
               ariaLabel={trackMuted ? 'Unmute microphone' : 'Mute microphone'}
             />
-            <CallControlButton
-              label={speakerOff ? 'Speaker Off' : 'Speaker'}
-              variant={speakerOff ? 'active' : 'neutral'}
-              disabled={controlsDisabled}
-              onClick={() => setSpeakerOff((v) => !v)}
-              icon={<SpeakerIcon off={speakerOff} />}
-              ariaLabel={speakerOff ? 'Turn speaker on' : 'Turn speaker off'}
-            />
+            {showSpeakerControl && (
+              <CallControlButton
+                label={speakerOn ? 'Speaker' : 'Earpiece'}
+                variant={speakerOn ? 'neutral' : 'active'}
+                disabled={controlsDisabled}
+                onClick={toggleSpeaker}
+                icon={<SpeakerIcon off={!speakerOn} />}
+                ariaLabel={speakerOn ? 'Switch to earpiece' : 'Switch to speaker'}
+              />
+            )}
             <CallControlButton
               label="End Call"
               variant="danger"

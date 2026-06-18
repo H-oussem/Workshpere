@@ -1,5 +1,6 @@
 import { Navigate, Outlet } from 'react-router-dom';
 import ActiveCallOverlay from '../calls/ActiveCallOverlay';
+import CallAudioSink from '../calls/CallAudioSink';
 import CallConnectionFailedBanner from '../calls/CallConnectionFailedBanner';
 import CallMinimizedPill from '../calls/CallMinimizedPill';
 import CallPermissionCard from '../calls/CallPermissionCard';
@@ -25,6 +26,7 @@ function ProtectedRoute() {
   return (
     <>
       <IncomingCallModal />
+      <CallAudioSink />
       <ActiveCallOverlay />
       <CallMinimizedPill />
       <CallConnectionFailedBanner />

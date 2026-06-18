@@ -28,7 +28,14 @@ export async function getLocalAudioStream() {
   }
 
   try {
-    return await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+    return await navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+      },
+      video: false,
+    });
   } catch (err) {
     if (err.name === 'NotAllowedError') {
       throw new MediaPermissionError(
@@ -69,6 +76,12 @@ export async function createPeerConnection({ onIceCandidate, onTrack, onConnecti
   pc.onconnectionstatechange = () => {
     if (onConnectionStateChange) {
       onConnectionStateChange(pc.connectionState);
+    }
+  };
+
+  pc.oniceconnectionstatechange = () => {
+    if (pc.iceConnectionState === 'failed' || pc.iceConnectionState === 'disconnected') {
+      console.warn('[WebRTC] ICE connection state:', pc.iceConnectionState);
     }
   };
 

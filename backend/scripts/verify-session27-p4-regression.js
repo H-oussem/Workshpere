@@ -145,6 +145,10 @@ function runStaticChecks() {
   const cloudinaryConfig = readRoot('backend/src/config/cloudinary.js');
   const schema = readRoot('backend/prisma/schema.prisma');
   const callAudio = readRoot('frontend/src/utils/callAudioOutput.js');
+  const protectedRoute = readRoot('frontend/src/components/layout/ProtectedRoute.jsx');
+  const callsStoreSrc = readRoot('frontend/src/store/callsStore.js');
+  const callsServiceBe = readRoot('backend/src/services/calls.service.js');
+  const deployWorkflow = readRoot('.github/workflows/deploy.yml');
   const messagesRoutes = readRoot('backend/src/routes/messages.routes.js');
   const newMessage = readRoot('frontend/src/components/messages/NewMessageModal.jsx');
   const groupMembers = readRoot('frontend/src/components/messages/GroupMembersModal.jsx');
@@ -166,7 +170,13 @@ function runStaticChecks() {
   checks.push(['P3: NotificationPanel decline copy', notifPanel.includes('declined your call')]);
   const declineHandler = callHandlers.match(/socket\.on\('call_decline'[\s\S]*?\n  \}\);/)?.[0] || '';
   checks.push(['P3: decline handler notifies caller only', declineHandler.includes('notifyCallDeclined') && !declineHandler.includes('notifyCallMissed')]);
-  checks.push(['Speaker: iOS-safe playback util', callAudio.includes('applySpeakerPlayback') && callAudio.includes('volume')]);
+  checks.push(['Speaker: canRouteAudio helper', callAudio.includes('canRouteAudio')]);
+  checks.push(['Speaker: applyRemoteAudioRoute', callAudio.includes('applyRemoteAudioRoute')]);
+  checks.push(['Speaker: unlockCallAudio gesture priming', callsStoreSrc.includes('unlockCallAudio')]);
+  checks.push(['Speaker: CallAudioSink mounted', protectedRoute.includes('CallAudioSink')]);
+  checks.push(['Speaker: no volume-zero remote mute', !callAudio.includes('speakerOn ? 1 : 0')]);
+  checks.push(['TURN: TURN_URLS in getIceConfig', callsServiceBe.includes('TURN_URLS')]);
+  checks.push(['Deploy: Azure GHA main-only', deployWorkflow.includes('- main') && !deployWorkflow.includes('- develop')]);
   checks.push(['DM pin: backend allows DM', messagesService.includes("channelType === 'DM'")]);
   checks.push(['DM pin: frontend canPin includes DM', messageThread.includes("channel?.type === 'DM'")]);
   checks.push(['DM pin: MessageBubble pin affordance', messageBubble.includes('canPin') && messageBubble.includes('PinButton')]);

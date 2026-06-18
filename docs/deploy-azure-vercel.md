@@ -98,7 +98,13 @@ npm run start:azure
 | `FRONTEND_URL` | Vercel URL (after Part 3; no trailing slash) |
 | `CLOUDINARY_*` | from Cloudinary dashboard |
 | `EMAIL_*` | SMTP when ready (not blocking v1 tag) |
-| `TURN_*` | optional |
+| `TURN_USERNAME` | Metered.ca dashboard username |
+| `TURN_CREDENTIAL` | Metered.ca dashboard credential |
+| `TURN_URLS` | Comma-separated: UDP + TCP + TLS URLs from Metered dashboard |
+
+**Required for phone-to-phone calls on cellular.** After adding or changing TURN vars: **Save → Restart** App Service.
+
+Verify with [WebRTC Trickle ICE](https://webrtc.github.io/samples/src/content/peerconnection/trickle-ice/) — paste ice-config JSON; confirm `relay` candidates appear.
 
 Do not set `PORT` — Azure injects it.
 
@@ -163,6 +169,13 @@ Session 27 P4 (production regression):
 
 ```powershell
 cd backend
+
+# TURN check — Azure direct
+$env:API_BASE_AZURE="https://worksphere-api-houssem-hbg4hvhbhvekh0eg.francecentral-01.azurewebsites.net"
+$env:API_BASE=$env:API_BASE_AZURE
+npm run verify:session23
+
+# Full regression — Vercel + Azure socket
 $env:API_BASE="https://workshpere.vercel.app"
 $env:SOCKET_BASE="https://worksphere-api-houssem-hbg4hvhbhvekh0eg.francecentral-01.azurewebsites.net"
 npm run verify:session27-p4

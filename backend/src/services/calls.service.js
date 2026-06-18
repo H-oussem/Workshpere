@@ -177,17 +177,27 @@ async function listRecentCalls(userId, limit = 10) {
   }));
 }
 
+function parseTurnUrls() {
+  const urlsRaw = process.env.TURN_URLS?.trim();
+  if (urlsRaw) {
+    return urlsRaw.split(',').map((url) => url.trim()).filter(Boolean);
+  }
+
+  const single = process.env.TURN_URL?.trim();
+  return single ? [single] : [];
+}
+
 function getIceConfig() {
   const stunUrl = process.env.STUN_URL || 'stun:stun.l.google.com:19302';
   const iceServers = [{ urls: stunUrl }];
 
-  const turnUrl = process.env.TURN_URL?.trim();
+  const turnUrls = parseTurnUrls();
   const turnUsername = process.env.TURN_USERNAME?.trim();
   const turnCredential = process.env.TURN_CREDENTIAL?.trim();
 
-  if (turnUrl && turnUsername && turnCredential) {
+  if (turnUrls.length > 0 && turnUsername && turnCredential) {
     iceServers.push({
-      urls: turnUrl,
+      urls: turnUrls.length === 1 ? turnUrls[0] : turnUrls,
       username: turnUsername,
       credential: turnCredential,
     });

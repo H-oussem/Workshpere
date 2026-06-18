@@ -7,7 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const prisma = require('../src/utils/prisma');
 
-const BASE = process.env.API_BASE || 'http://localhost:3001';
+const BASE = process.env.API_BASE_AZURE || process.env.API_BASE || 'http://localhost:3001';
 const PASSWORD = 'password123';
 
 const USERS = {
@@ -174,8 +174,12 @@ async function main() {
     callsServiceBe.includes('function getIceConfig'),
   ]);
   checks.push([
-    'Backend: TURN_URL in .env.example',
-    envExample.includes('TURN_URL'),
+    'Backend: TURN_URLS in .env.example',
+    envExample.includes('TURN_URLS'),
+  ]);
+  checks.push([
+    'Backend: parseTurnUrls in calls.service.js',
+    callsServiceBe.includes('parseTurnUrls') || callsServiceBe.includes('TURN_URLS'),
   ]);
   checks.push([
     'Frontend: no VITE_TURN in .env.example',
@@ -285,13 +289,19 @@ async function main() {
     checks.push(['Live: ice-config returns STUN server(s)', iceRes.status === 200 && iceServers.length >= 1]);
 
     const hasTurn = Boolean(
-      process.env.TURN_URL?.trim() &&
+      (process.env.TURN_URLS?.trim() || process.env.TURN_URL?.trim()) &&
         process.env.TURN_USERNAME?.trim() &&
         process.env.TURN_CREDENTIAL?.trim()
     );
     if (hasTurn) {
       const turnEntry = iceServers.find((s) => s.username && s.credential);
       checks.push(['Live: ice-config includes TURN when env set', Boolean(turnEntry)]);
+      const urls = turnEntry?.urls;
+      const urlCount = Array.isArray(urls) ? urls.length : urls ? 1 : 0;
+      checks.push([
+        'Live: ice-config TURN has multiple URLs when TURN_URLS set',
+        !process.env.TURN_URLS?.trim() || urlCount >= 2,
+      ]);
     } else {
       checks.push(['Live: TURN env not set (SKIP TURN live check)', true]);
     }

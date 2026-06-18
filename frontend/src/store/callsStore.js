@@ -23,6 +23,11 @@ import {
   emitCallRetryRequest,
 } from '../services/socket.service';
 import useCallsHistoryStore from './callsHistoryStore';
+import {
+  applyRemoteAudioRoute,
+  attachRemoteCallAudio,
+  unlockCallAudio,
+} from '../utils/callAudioOutput';
 
 const CONNECTING_TIMEOUT_MS = 10_000;
 
@@ -39,6 +44,8 @@ const useCallsStore = create((set, get) => ({
   connectingTimerId: null,
   isMuted: false,
   isMinimized: false,
+  speakerOn: true,
+  callAudioElement: null,
   startedAt: null,
   error: null,
 
@@ -67,10 +74,13 @@ const useCallsStore = create((set, get) => ({
   },
 
   teardownCall: () => {
-    const { peerConnection, localStream, callSessionId } = get();
+    const { peerConnection, localStream, callSessionId, callAudioElement } = get();
     const hadSession = Boolean(callSessionId);
     get().clearConnectingTimer();
     closePeerConnection(peerConnection, localStream);
+    if (callAudioElement) {
+      callAudioElement.srcObject = null;
+    }
     set({
       callState: 'idle',
       callSessionId: null,
@@ -83,6 +93,7 @@ const useCallsStore = create((set, get) => ({
       remoteDescriptionSet: false,
       isMuted: false,
       isMinimized: false,
+      speakerOn: true,
       startedAt: null,
       error: null,
     });
@@ -92,6 +103,17 @@ const useCallsStore = create((set, get) => ({
   },
 
   setMinimized: (value) => set({ isMinimized: value }),
+
+  setCallAudioElement: (element) => set({ callAudioElement: element }),
+
+  toggleSpeaker: async () => {
+    const { speakerOn, callAudioElement } = get();
+    const nextSpeakerOn = !speakerOn;
+    set({ speakerOn: nextSpeakerOn });
+    if (callAudioElement) {
+      await applyRemoteAudioRoute(callAudioElement, { speakerOn: nextSpeakerOn });
+    }
+  },
 
   setupPeerConnection: async () => {
     const { callSessionId, pendingIceCandidates } = get();
@@ -105,6 +127,8 @@ const useCallsStore = create((set, get) => ({
         if (!stream) return;
         get().clearConnectingTimer();
         set({ remoteStream: stream, callState: 'active', startedAt: Date.now() });
+        const { callAudioElement, speakerOn } = get();
+        attachRemoteCallAudio(callAudioElement, stream, { speakerOn });
       },
       onConnectionStateChange: (state) => {
         if (state === 'failed') {
@@ -182,6 +206,7 @@ const useCallsStore = create((set, get) => ({
     try {
       await loadIceConfig();
       const localStream = await getLocalAudioStream();
+      await unlockCallAudio(get().callAudioElement);
       set({
         callState: 'outgoing',
         peer: { id: receiverId, name: receiverName },
@@ -210,6 +235,7 @@ const useCallsStore = create((set, get) => ({
     try {
       await loadIceConfig();
       const localStream = await getLocalAudioStream();
+      await unlockCallAudio(get().callAudioElement);
       set({ localStream, callState: 'connecting', error: null });
       get().startConnectingTimer();
       emitCallAccept(callSessionId);
@@ -305,6 +331,7 @@ const useCallsStore = create((set, get) => ({
 
     try {
       const localStream = await getLocalAudioStream();
+      await unlockCallAudio(get().callAudioElement);
       set({ localStream, error: null });
 
       if (isCaller) {

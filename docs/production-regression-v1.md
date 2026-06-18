@@ -6,6 +6,13 @@ Run after deploy to **Vercel + Azure**. Use two browsers (normal + incognito) fo
 
 ```powershell
 cd backend
+
+# TURN / ICE config — hit Azure directly
+$env:API_BASE_AZURE="https://worksphere-api-houssem-hbg4hvhbhvekh0eg.francecentral-01.azurewebsites.net"
+$env:API_BASE=$env:API_BASE_AZURE
+npm run verify:session23
+
+# Full regression — Vercel auth + Azure socket
 $env:API_BASE="https://workshpere.vercel.app"
 $env:SOCKET_BASE="https://worksphere-api-houssem-hbg4hvhbhvekh0eg.francecentral-01.azurewebsites.net"
 npm run verify:session27-p4
@@ -19,12 +26,12 @@ Also run `npm run verify:session27` (realtime architecture smoke).
 
 | # | Test | Pass criteria | PASS/FAIL |
 |---|------|---------------|-----------|
-| 1 | Login | Dashboard loads, no instant logout | |
-| 2 | Cookie | DevTools → `workshpere.vercel.app` → `token` (`Secure`, `SameSite=Lax`) | |
-| 3 | Logout | Returns to login, cookie cleared | |
-| 4 | SPA refresh | Hard refresh `/messages`, `/projects/1` → no 404 | |
-| 5 | Second user | Incognito login as Khalil simultaneously | |
-| 6 | Safari iOS | Stay logged in after login (if available) | |
+| 1 | Login | Dashboard loads, no instant logout | pass|
+| 2 | Cookie | DevTools → `workshpere.vercel.app` → `token` (`Secure`, `SameSite=Lax`) | pass|
+| 3 | Logout | Returns to login, cookie cleared | pass|
+| 4 | SPA refresh | Hard refresh `/messages`, `/projects/1` → no 404 | pass|
+| 5 | Second user | Incognito login as Khalil simultaneously | pass|
+| 6 | Safari iOS | Stay logged in after login (if available) | pass|
 
 ---
 
@@ -32,13 +39,13 @@ Also run `npm run verify:session27` (realtime architecture smoke).
 
 | # | Test | Pass criteria | PASS/FAIL |
 |---|------|---------------|-----------|
-| 1 | DM send | Message persists after hard refresh | |
-| 2 | Realtime | DM appears on other user without refresh | |
-| 3 | Unread / FR-DASH-06 | Dashboard unread widget updates while on dashboard | |
-| 4 | Search | ⌘K / search finds message by content | |
-| 5 | Pin | Pin message → visible in thread | |
-| 6 | Upload | File attachment in message (if Cloudinary configured) | |
-| 7 | Mention | @mention notifies mentioned user in bell | |
+| 1 | DM send | Message persists after hard refresh |pass |
+| 2 | Realtime | DM appears on other user without refresh |pass |
+| 3 | Unread / FR-DASH-06 | Dashboard unread widget updates while on dashboard |pass |
+| 4 | Search | ⌘K / search finds message by content |pass |
+| 5 | Pin | Pin message → visible in thread |pass |
+| 6 | Upload | File attachment in message (if Cloudinary configured) | pass|
+| 7 | Mention | @mention notifies mentioned user in bell | pass|
 
 ---
 
@@ -46,10 +53,10 @@ Also run `npm run verify:session27` (realtime architecture smoke).
 
 | # | Test | Pass criteria | PASS/FAIL |
 |---|------|---------------|-----------|
-| 1 | Create event | Event appears on grid | |
-| 2 | Edit / delete | Changes persist after refresh | |
-| 3 | Mobile New Event | Panel fits viewport, scrollable, submit reachable | |
-| 4 | Meeting invite | Participant gets bell notification | |
+| 1 | Create event | Event appears on grid | pass|
+| 2 | Edit / delete | Changes persist after refresh |pass |
+| 3 | Mobile New Event | Panel fits viewport, scrollable, submit reachable | pass|
+| 4 | Meeting invite | Participant gets bell notification | pass|
 
 ---
 
@@ -57,10 +64,10 @@ Also run `npm run verify:session27` (realtime architecture smoke).
 
 | # | Test | Pass criteria | PASS/FAIL |
 |---|------|---------------|-----------|
-| 1 | Create project | Appears on grid | |
-| 2 | Mobile New Project | Panel fits viewport, scrollable | |
-| 3 | Kanban | Create task, move column, open drawer | |
-| 4 | Members | Add/remove member | |
+| 1 | Create project | Appears on grid |pass |
+| 2 | Mobile New Project | Panel fits viewport, scrollable | pass|
+| 3 | Kanban | Create task, move column, open drawer | pass|
+| 4 | Members | Add/remove member | pass|
 
 ---
 
@@ -68,15 +75,18 @@ Also run `npm run verify:session27` (realtime architecture smoke).
 
 | # | Test | Pass criteria | PASS/FAIL |
 |---|------|---------------|-----------|
-| 1 | Socket dot | Green on PC + phone after login | |
-| 2 | Network | One stable `socket.io` to `azurewebsites.net` (no loop) | |
-| 3 | Presence | Directory shows **Available** for logged-in users | |
-| 4 | Incoming call | Callee sees modal immediately (PC + phone) | |
-| 5 | Accept | Two-way audio works | |
-| 6 | Decline | Caller bell: “X declined your call”; Recent Calls: **Declined**; callee **no** missed notification | |
-| 7 | Missed | Timeout/cancel → callee bell: missed call | |
-| 8 | Speaker off (iOS) | Phone speaker off → PC still hears caller mic | |
-| 9 | DM call event | System line in thread after call ends | |
+| 1 | Socket dot | Green on PC + phone after login |pass |
+| 2 | Network | One stable `socket.io` to `azurewebsites.net` (no loop) |pass|
+| 3 | Presence | Directory shows **Available** for logged-in users | pass|
+| 4 | Incoming call | Callee sees modal immediately (PC + phone) | pass|
+| 5 | Accept | Two-way audio works | pass|
+| 6 | Decline | Caller bell: “X declined your call”; Recent Calls: **Declined**; callee **no** missed notification | pass|
+| 7 | Missed | Timeout/cancel → callee bell: missed call |pass |
+| 8 | Mic while earpiece | Phone on earpiece → peer still hears your mic | |
+| 9 | Speaker routing (Android) | Speaker on vs off → audible difference when listening to peer | |
+| 10 | Phone + phone | Both directions hear each other on cellular (requires TURN) | |
+| 11 | Desktop call UI | No speaker button on PC — Mute + End only | |
+| 12 | DM call event | System line in thread after call ends | pass|
 
 ---
 
@@ -96,5 +106,5 @@ Also run `npm run verify:session27` (realtime architecture smoke).
 
 | Role | Name | Date | Result |
 |------|------|------|--------|
-| Developer | | | |
-| QA (manual pillars) | | | |
+| Developer | Houssem Sassi|6/18/2026 | PASS (with any noted exceptions)|
+| QA (manual pillars) | Houssem Sassi| 6/18/2026| pass|
