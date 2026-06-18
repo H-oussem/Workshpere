@@ -52,8 +52,8 @@ function PinButton({ isPinned, onToggle }) {
     <button
       type="button"
       onClick={onToggle}
-      title={isPinned ? 'Unpin announcement' : 'Pin announcement'}
-      aria-label={isPinned ? 'Unpin announcement' : 'Pin announcement'}
+      title={isPinned ? 'Unpin message' : 'Pin message'}
+      aria-label={isPinned ? 'Unpin message' : 'Pin message'}
       className={`shrink-0 rounded-md p-1 transition-colors ${
         isPinned
           ? 'text-accent-warm hover:bg-accent-warm/10'
@@ -106,7 +106,16 @@ function DeleteButton({ onDelete }) {
   );
 }
 
-function DmItem({ item, currentUserId, channelMembers, canDelete, onDelete, peerLastReadAt }) {
+function DmItem({
+  item,
+  currentUserId,
+  channelMembers,
+  canPin,
+  onPinToggle,
+  canDelete,
+  onDelete,
+  peerLastReadAt,
+}) {
   const message = {
     ...item,
     sender: item.user,
@@ -117,6 +126,9 @@ function DmItem({ item, currentUserId, channelMembers, canDelete, onDelete, peer
       message={message}
       isOwn={isOwnMessage(message, currentUserId)}
       channelMembers={channelMembers}
+      canPin={canPin}
+      isPinned={Boolean(item.isPinned)}
+      onPinToggle={onPinToggle}
       canDelete={canDelete}
       onDelete={onDelete}
       peerLastReadAt={peerLastReadAt}
@@ -262,6 +274,8 @@ function MessageStreamItems({
               item={item}
               currentUserId={currentUserId}
               channelMembers={channelMembers}
+              canPin={canPin}
+              onPinToggle={onPinToggle}
               canDelete={canDelete}
               onDelete={onDelete}
               peerLastReadAt={peerLastReadAt}

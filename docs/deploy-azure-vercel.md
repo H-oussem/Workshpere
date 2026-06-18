@@ -183,6 +183,7 @@ See [production-regression-v1.md](./production-regression-v1.md) for manual five
 | DB connection failed | Firewall + URL-encode password + `sslmode=require` |
 | Wrong package on deploy | `cd backend && npm run start:azure` or fix workflow working-directory |
 | Frontend wrong API | Redeploy Vercel after changing `VITE_API_URL` |
+| Upload fails "unknown api key" | Verify `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` in Azure match local `.env` exactly (no quotes/spaces) → Save → Restart Web App. Check Log Stream for `[Cloudinary] Credentials verified` or invalid warning on boot |
 
 ---
 

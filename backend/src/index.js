@@ -77,9 +77,13 @@ const io = initSocket(server);
 app.set('io', io);
 
 const { ensureAnnouncementChannel } = require('./services/channels.service');
+const { verifyCloudinaryCredentials } = require('./config/cloudinary');
+
 ensureAnnouncementChannel()
   .then(() => console.log('[Boot] Announcements channel ready'))
   .catch((err) => console.error('[Boot] Announcements channel setup failed:', err.message));
+
+verifyCloudinaryCredentials();
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`WorkSphere API running on port ${PORT}`);

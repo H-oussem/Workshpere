@@ -116,6 +116,16 @@ function waitForEvent(socket, event, predicate, timeoutMs = 12000) {
   });
 }
 
+async function apiRequest(cookie, method, path, body) {
+  const res = await fetch(`${API_BASE}${path}`, {
+    method,
+    headers: { 'Content-Type': 'application/json', Cookie: cookie },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json();
+  return { status: res.status, data };
+}
+
 function runStaticChecks() {
   const checks = [];
   const vercelJson = readRoot('frontend/vercel.json');
@@ -123,11 +133,19 @@ function runStaticChecks() {
   const topBar = readRoot('frontend/src/components/layout/TopUtilityBar.jsx');
   const newProject = readRoot('frontend/src/components/projects/NewProjectModal.jsx');
   const newEvent = readRoot('frontend/src/components/calendar/NewEventModal.jsx');
+  const newTask = readRoot('frontend/src/components/projects/NewTaskModal.jsx');
   const notifPanel = readRoot('frontend/src/components/notifications/NotificationPanel.jsx');
   const notifService = readRoot('backend/src/services/notification.service.js');
   const callHandlers = readRoot('backend/src/socket/callHandlers.js');
+  const messagesService = readRoot('backend/src/services/messages.service.js');
+  const messageThread = readRoot('frontend/src/components/messages/MessageThread.jsx');
+  const messageBubble = readRoot('frontend/src/components/messages/MessageBubble.jsx');
+  const userPicker = readRoot('frontend/src/components/messages/UserPicker.jsx');
+  const selectMenu = readRoot('frontend/src/components/shared/SelectMenu.jsx');
+  const cloudinaryConfig = readRoot('backend/src/config/cloudinary.js');
   const schema = readRoot('backend/prisma/schema.prisma');
   const callAudio = readRoot('frontend/src/utils/callAudioOutput.js');
+  const messagesRoutes = readRoot('backend/src/routes/messages.routes.js');
 
   checks.push(['P0: no socket.io Vercel rewrite', !vercelJson.includes('/socket.io')]);
   checks.push(['P0: socket token + attachCallHandlers', socketService.includes('getSocketToken') && socketService.includes('attachCallHandlers')]);
@@ -135,12 +153,77 @@ function runStaticChecks() {
   checks.push(['P2: icon-only search on mobile', topBar.includes('hidden lg:inline') && topBar.includes('aria-label="Search"')]);
   checks.push(['P2: New Project modal viewport cap', newProject.includes('90dvh')]);
   checks.push(['P2: New Event modal viewport cap', newEvent.includes('90dvh')]);
+  checks.push(['P2: New Task modal wider + scroll', newTask.includes('max-w-lg')]);
   checks.push(['P3: CALL_DECLINED enum', schema.includes('CALL_DECLINED')]);
   checks.push(['P3: notifyCallDeclined service', notifService.includes('notifyCallDeclined')]);
   checks.push(['P3: NotificationPanel decline copy', notifPanel.includes('declined your call')]);
   const declineHandler = callHandlers.match(/socket\.on\('call_decline'[\s\S]*?\n  \}\);/)?.[0] || '';
   checks.push(['P3: decline handler notifies caller only', declineHandler.includes('notifyCallDeclined') && !declineHandler.includes('notifyCallMissed')]);
   checks.push(['Speaker: iOS-safe playback util', callAudio.includes('applySpeakerPlayback') && callAudio.includes('volume')]);
+  checks.push(['DM pin: backend allows DM', messagesService.includes("channelType === 'DM'")]);
+  checks.push(['DM pin: frontend canPin includes DM', messageThread.includes("channel?.type === 'DM'")]);
+  checks.push(['DM pin: MessageBubble pin affordance', messageBubble.includes('canPin') && messageBubble.includes('PinButton')]);
+  checks.push(['DM pin: socket emit has no channel type gate', messagesRoutes.includes("'message_pinned'") && !messagesRoutes.match(/message_pinned[\s\S]*ANNOUNCEMENT/)]);
+  checks.push(['UserPicker: onChangeSelectedIds bulk API', userPicker.includes('onChangeSelectedIds')]);
+  checks.push(['New Event: onChangeSelectedIds wired', newEvent.includes('onChangeSelectedIds={setParticipantIds}')]);
+  checks.push(['SelectMenu: auto placement', selectMenu.includes("placement = 'auto'") && selectMenu.includes('openUpward')]);
+  checks.push(['Cloudinary: startup verify export', cloudinaryConfig.includes('verifyCloudinaryCredentials')]);
+
+  return checks;
+}
+
+async function runDmPinLiveChecks() {
+  const checks = [];
+  let peerSocket;
+
+  try {
+    const caller = await login(USERS.caller);
+    const callee = await login(USERS.callee);
+
+    const dmRes = await apiRequest(caller.cookie, 'POST', '/api/channels/dm', {
+      userId: Number(callee.user.id),
+    });
+    const channelId = dmRes.data?.data?.channel?.id;
+    if (!channelId) {
+      checks.push(['Live: DM pin — open DM channel', false]);
+      return checks;
+    }
+    checks.push(['Live: DM pin — open DM channel', true]);
+
+    const calleeToken = await fetchSocketToken(callee.cookie);
+    peerSocket = await connectSocket(calleeToken);
+
+    const pinnedPromise = waitForEvent(
+      peerSocket,
+      'message_pinned',
+      (p) => Number(p?.channelId) === Number(channelId) && p?.isPinned === true
+    );
+
+    const sendRes = await apiRequest(caller.cookie, 'POST', `/api/channels/${channelId}/messages`, {
+      content: `[regression] DM pin test ${Date.now()}`,
+    });
+    const messageId = sendRes.data?.data?.id;
+    if (!messageId || sendRes.status !== 201) {
+      checks.push(['Live: DM pin — send message', false]);
+      return checks;
+    }
+    checks.push(['Live: DM pin — send message', true]);
+
+    const pinRes = await apiRequest(caller.cookie, 'PATCH', `/api/messages/${messageId}/pin`, {
+      pinned: true,
+    });
+    checks.push([
+      'Live: DM pin — API returns 200',
+      pinRes.status === 200 && pinRes.data?.data?.message?.isPinned === true,
+    ]);
+
+    await pinnedPromise;
+    checks.push(['Live: DM pin — peer receives message_pinned socket event', true]);
+  } catch (err) {
+    checks.push([`Live: DM pin socket flow (${err.message})`, false]);
+  } finally {
+    peerSocket?.disconnect();
+  }
 
   return checks;
 }
@@ -229,8 +312,14 @@ async function main() {
     if (!ok) failed += 1;
   }
 
-  console.log('\n=== Session 27 P4 — Live checks ===\n');
+  console.log('\n=== Session 27 P4 — Live checks (calls) ===\n');
   for (const [label, ok] of await runLiveChecks()) {
+    console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}`);
+    if (!ok) failed += 1;
+  }
+
+  console.log('\n=== Session 27 P4 — Live checks (DM pin socket) ===\n');
+  for (const [label, ok] of await runDmPinLiveChecks()) {
     console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}`);
     if (!ok) failed += 1;
   }

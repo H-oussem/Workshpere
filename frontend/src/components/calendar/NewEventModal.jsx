@@ -184,6 +184,7 @@ function NewEventModal() {
               <UserPicker
                 selectedIds={participantIds}
                 onToggle={toggleParticipant}
+                onChangeSelectedIds={setParticipantIds}
                 multiSelect
                 excludeIds={currentUserId ? [currentUserId] : []}
               />

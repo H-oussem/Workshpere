@@ -26,7 +26,7 @@ async function listMessages(channelId, userId, { beforeMessageId, limit = 50 }) 
   }
 
   const orderBy =
-    channel.type === 'ANNOUNCEMENT' || channel.type === 'GROUP'
+    channel.type === 'ANNOUNCEMENT' || channel.type === 'GROUP' || channel.type === 'DM'
       ? [{ isPinned: 'desc' }, { createdAt: 'desc' }]
       : { createdAt: 'desc' };
 
@@ -192,8 +192,23 @@ async function setMessagePinned(messageId, userId, role, pinned) {
       error.status = 403;
       throw error;
     }
+  } else if (channelType === 'DM') {
+    const membership = await prisma.channelMember.findUnique({
+      where: {
+        channelId_userId: {
+          channelId: message.channelId,
+          userId,
+        },
+      },
+    });
+
+    if (!membership) {
+      const error = new Error('Forbidden: Active membership on message thread channel has been revoked');
+      error.status = 403;
+      throw error;
+    }
   } else {
-    const error = new Error('Forbidden: Pinning is only allowed in announcement and group channels');
+    const error = new Error('Forbidden: Pinning is not allowed in this channel type');
     error.status = 403;
     throw error;
   }

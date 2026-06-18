@@ -31,7 +31,13 @@ function formatRole(role) {
   return role.charAt(0) + role.slice(1).toLowerCase();
 }
 
-function UserPicker({ selectedIds, onToggle, multiSelect = false, excludeIds = [] }) {
+function UserPicker({
+  selectedIds,
+  onToggle,
+  onChangeSelectedIds,
+  multiSelect = false,
+  excludeIds = [],
+}) {
   const [users, setUsers] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -84,6 +90,15 @@ function UserPicker({ selectedIds, onToggle, multiSelect = false, excludeIds = [
     onToggle(userId);
   }
 
+  function handleSelectAll() {
+    if (!onChangeSelectedIds) return;
+    onChangeSelectedIds(filteredUsers.map((user) => Number(user.id)));
+  }
+
+  function handleClearAll() {
+    onChangeSelectedIds?.([]);
+  }
+
   return (
     <div>
       <input
@@ -93,6 +108,25 @@ function UserPicker({ selectedIds, onToggle, multiSelect = false, excludeIds = [
         placeholder="Search by name..."
         className="mb-3 w-full rounded-lg border border-stone-200/60 bg-warm-surface px-3 py-2 text-sm text-ink-primary placeholder:text-ink-muted"
       />
+
+      {multiSelect && onChangeSelectedIds && filteredUsers.length > 0 && (
+        <div className="mb-2 flex items-center gap-3">
+          <button
+            type="button"
+            onClick={handleSelectAll}
+            className="text-xs font-medium text-accent-warm transition-colors hover:text-accent-hover"
+          >
+            Select all ({filteredUsers.length})
+          </button>
+          <button
+            type="button"
+            onClick={handleClearAll}
+            className="text-xs text-ink-muted transition-colors hover:text-ink-primary"
+          >
+            Clear all
+          </button>
+        </div>
+      )}
 
       <div className="max-h-64 space-y-1 overflow-y-auto">
         {isLoading ? (

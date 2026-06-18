@@ -63,7 +63,11 @@ function sortPinnedFirstMessages(messages) {
 }
 
 function usesPinnedFirstSort(channel) {
-  return channel?.type === 'ANNOUNCEMENT' || channel?.type === 'GROUP';
+  return (
+    channel?.type === 'ANNOUNCEMENT' ||
+    channel?.type === 'GROUP' ||
+    channel?.type === 'DM'
+  );
 }
 
 function upsertChannel(channels, channel) {

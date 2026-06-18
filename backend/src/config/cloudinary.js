@@ -54,6 +54,20 @@ function isAllowedFileUrl(url) {
   return isCloudinaryUrl(url) || isLocalUploadUrl(url);
 }
 
+async function verifyCloudinaryCredentials() {
+  if (!isConfigured()) return;
+
+  try {
+    await cloudinary.api.ping();
+    console.log('[Cloudinary] Credentials verified');
+  } catch (err) {
+    console.error(
+      '[Cloudinary] Credentials invalid — check CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET:',
+      err.message || err
+    );
+  }
+}
+
 module.exports = {
   cloudinary,
   isConfigured,
@@ -65,4 +79,5 @@ module.exports = {
   isCloudinaryUrl,
   isLocalUploadUrl,
   isAllowedFileUrl,
+  verifyCloudinaryCredentials,
 };

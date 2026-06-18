@@ -1,9 +1,11 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 
 const SIZE_CLASSES = {
   sm: 'px-2.5 py-1.5 text-xs',
   md: 'px-3 py-2 text-sm',
 };
+
+const MENU_MAX_HEIGHT_PX = 224;
 
 function getInitials(name) {
   if (!name) return '?';
@@ -24,12 +26,33 @@ function SelectMenu({
   size = 'md',
   className = '',
   ariaLabel,
+  placement = 'auto',
 }) {
   const [isOpen, setIsOpen] = useState(false);
+  const [openUpward, setOpenUpward] = useState(false);
   const containerRef = useRef(null);
+  const buttonRef = useRef(null);
   const listboxId = useId();
 
   const selected = options.find((opt) => String(opt.value) === String(value));
+
+  useLayoutEffect(() => {
+    if (!isOpen || !buttonRef.current) return;
+
+    if (placement === 'top') {
+      setOpenUpward(true);
+      return;
+    }
+    if (placement === 'bottom') {
+      setOpenUpward(false);
+      return;
+    }
+
+    const rect = buttonRef.current.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const spaceAbove = rect.top;
+    setOpenUpward(spaceBelow < MENU_MAX_HEIGHT_PX && spaceAbove > spaceBelow);
+  }, [isOpen, placement, options.length]);
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -60,6 +83,7 @@ function SelectMenu({
   return (
     <div ref={containerRef} className={`relative ${className}`}>
       <button
+        ref={buttonRef}
         type="button"
         disabled={disabled}
         aria-label={ariaLabel}
@@ -102,7 +126,9 @@ function SelectMenu({
         <ul
           id={listboxId}
           role="listbox"
-          className="absolute left-0 right-0 z-50 mt-1.5 max-h-56 overflow-y-auto rounded-xl border border-stone-200/60 bg-card-base py-1 shadow-dropdown animate-fade-in"
+          className={`absolute left-0 right-0 z-50 max-h-56 overflow-y-auto rounded-xl border border-stone-200/60 bg-card-base py-1 shadow-dropdown animate-fade-in ${
+            openUpward ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
+          }`}
         >
           {options.map((opt) => {
             const isSelected = String(opt.value) === String(value);

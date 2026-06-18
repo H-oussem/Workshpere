@@ -46,6 +46,7 @@ function MessageThread({ channelId, showMobileBack = false }) {
   const canPostAnnouncement = user?.role === 'ADMIN' || user?.role === 'MANAGER';
   const canPin =
     (isAnnouncement && canPostAnnouncement) ||
+    channel?.type === 'DM' ||
     (channel?.type === 'GROUP' &&
       (user?.role === 'ADMIN' ||
         user?.role === 'MANAGER' ||
