@@ -150,6 +150,9 @@ function runStaticChecks() {
   const groupMembers = readRoot('frontend/src/components/messages/GroupMembersModal.jsx');
   const projectMembers = readRoot('frontend/src/components/projects/ProjectMembersModal.jsx');
   const eventDetail = readRoot('frontend/src/components/calendar/EventDetailModal.jsx');
+  const messageAttachments = readRoot('frontend/src/components/messages/MessageAttachments.jsx');
+  const imageLightbox = readRoot('frontend/src/components/shared/ImageLightbox.jsx');
+  const fileDisplay = readRoot('frontend/src/utils/fileDisplay.js');
 
   checks.push(['P0: no socket.io Vercel rewrite', !vercelJson.includes('/socket.io')]);
   checks.push(['P0: socket token + attachCallHandlers', socketService.includes('getSocketToken') && socketService.includes('attachCallHandlers')]);
@@ -177,6 +180,10 @@ function runStaticChecks() {
   checks.push(['Event edit: onChangeSelectedIds wired', eventDetail.includes('onChangeSelectedIds')]);
   checks.push(['SelectMenu: auto placement', selectMenu.includes("placement = 'auto'") && selectMenu.includes('openUpward')]);
   checks.push(['Cloudinary: startup verify export', cloudinaryConfig.includes('verifyCloudinaryCredentials')]);
+  checks.push(['Image lightbox: MessageAttachments uses ImageLightbox', messageAttachments.includes('ImageLightbox')]);
+  checks.push(['Image lightbox: preview button trigger', messageAttachments.includes('aria-haspopup="dialog"')]);
+  checks.push(['Image lightbox: portal to document.body', imageLightbox.includes('createPortal') && imageLightbox.includes('document.body')]);
+  checks.push(['Image lightbox: Cloudinary download helper', fileDisplay.includes('getAttachmentDownloadUrl') && fileDisplay.includes('fl_attachment')]);
 
   return checks;
 }

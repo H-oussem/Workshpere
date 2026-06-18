@@ -1,9 +1,20 @@
+import { useCallback, useState } from 'react';
+import ImageLightbox from '../shared/ImageLightbox';
 import { formatFileSize, isImageAttachment } from '../../utils/fileDisplay';
 
 function MessageAttachments({ attachments, isOwn = false, variant = 'default' }) {
+  const [previewAttachment, setPreviewAttachment] = useState(null);
+  const closePreview = useCallback(() => {
+    setPreviewAttachment(null);
+  }, []);
+
   if (!attachments?.length) return null;
 
   const isNatural = variant === 'natural';
+
+  function openPreview(attachment) {
+    setPreviewAttachment(attachment);
+  }
 
   return (
     <div className="flex flex-col gap-1.5">
@@ -12,12 +23,13 @@ function MessageAttachments({ attachments, isOwn = false, variant = 'default' })
 
         if (isImageAttachment(attachment.fileType)) {
           return (
-            <a
+            <button
               key={key}
-              href={attachment.fileUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={`block overflow-hidden ${
+              type="button"
+              onClick={() => openPreview(attachment)}
+              aria-haspopup="dialog"
+              aria-label={`Preview ${attachment.fileName}`}
+              className={`block cursor-zoom-in overflow-hidden border-0 bg-transparent p-0 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-warm ${
                 isNatural ? 'rounded-2xl shadow-premium-sm' : 'rounded-lg'
               }`}
             >
@@ -28,7 +40,7 @@ function MessageAttachments({ attachments, isOwn = false, variant = 'default' })
                   isNatural ? 'max-h-72 min-w-[120px] rounded-2xl' : 'max-h-48 rounded-lg'
                 }`}
               />
-            </a>
+            </button>
           );
         }
 
@@ -66,6 +78,13 @@ function MessageAttachments({ attachments, isOwn = false, variant = 'default' })
           </a>
         );
       })}
+
+      <ImageLightbox
+        isOpen={Boolean(previewAttachment)}
+        imageUrl={previewAttachment?.fileUrl ?? ''}
+        fileName={previewAttachment?.fileName ?? ''}
+        onClose={closePreview}
+      />
     </div>
   );
 }

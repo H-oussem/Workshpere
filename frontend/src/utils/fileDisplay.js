@@ -14,3 +14,16 @@ export function formatFileSize(bytes) {
 export function isImageAttachment(fileType) {
   return typeof fileType === 'string' && fileType.startsWith('image/');
 }
+
+export function getAttachmentDownloadUrl(fileUrl, fileName) {
+  if (!fileUrl) return fileUrl;
+
+  if (fileUrl.includes('res.cloudinary.com') && fileUrl.includes('/upload/')) {
+    const safeName = encodeURIComponent(
+      (fileName || 'download').replace(/[/\\?%*:|"<>]/g, '_')
+    );
+    return fileUrl.replace('/upload/', `/upload/fl_attachment:${safeName}/`);
+  }
+
+  return fileUrl;
+}
