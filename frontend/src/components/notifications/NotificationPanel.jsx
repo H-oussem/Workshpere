@@ -24,6 +24,10 @@ function getNotificationLabel(notification) {
       return notification.callerName
         ? `Missed call from ${notification.callerName}`
         : 'Missed voice call';
+    case 'CALL_DECLINED':
+      return notification.calleeName
+        ? `${notification.calleeName} declined your call`
+        : 'Your call was declined';
     case 'ANNOUNCEMENT':
       return notification.title || 'Company announcement';
     case 'CHAT_MENTION':
@@ -60,6 +64,11 @@ function NotificationPanel({ isOpen, onClose }) {
     if (notification.type === 'CALL_MISSED' && notification.callerId) {
       onClose();
       navigate(`/messages?dmUserId=${notification.callerId}`);
+      return;
+    }
+    if (notification.type === 'CALL_DECLINED' && notification.calleeId) {
+      onClose();
+      navigate(`/messages?dmUserId=${notification.calleeId}`);
       return;
     }
     if (

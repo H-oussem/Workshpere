@@ -100,12 +100,15 @@ async function main() {
   checks.push(['§C: isUserInCall usage', callHandlersSrc.includes('isUserInCall') || socketSrc.includes('isUserInCall')]);
   checks.push(['§D: ring timeout 30000ms', callsServiceSrc.includes('30_000') && !callsServiceSrc.includes('45_000')]);
   checks.push(['§E: notifyCallMissed', notifSrc.includes('notifyCallMissed') && notifSrc.includes('CALL_MISSED')]);
+  checks.push(['§E: notifyCallDeclined', notifSrc.includes('notifyCallDeclined') && notifSrc.includes('CALL_DECLINED')]);
+  checks.push(['§E: decline handler notifies caller', callHandlersSrc.includes('notifyCallDeclined') && callHandlersSrc.includes("status: 'DECLINED'")]);
   checks.push(['§E: sendMissedCallEmail', emailSrc.includes('sendMissedCallEmail') && notifSrc.includes('sendMissedCallEmail')]);
   checks.push(['§E: offline room check', notifSrc.includes('rooms.get') && notifSrc.includes('prefCallMissed')]);
   checks.push(['§F: PERMISSION_DENIED state', callsStoreSrc.includes('PERMISSION_DENIED') && webrtcSrc.includes('NotAllowedError')]);
   checks.push(['§G: CONNECTION_FAILED + connecting timer', callsStoreSrc.includes('CONNECTION_FAILED') && callsStoreSrc.includes('CONNECTING_TIMEOUT_MS') && callsStoreSrc.includes('retryConnection')]);
   checks.push(['MessageThread CallButton', messageThreadSrc.includes('CallButton')]);
   checks.push(['NotificationPanel CALL_MISSED', notifPanelSrc.includes('CALL_MISSED') && notifPanelSrc.includes('dmUserId')]);
+  checks.push(['NotificationPanel CALL_DECLINED', notifPanelSrc.includes('CALL_DECLINED') && notifPanelSrc.includes('declined your call')]);
   checks.push(['App global call overlays', appSrc.includes('IncomingCallModal') && appSrc.includes('ActiveCallOverlay') && appSrc.includes('initCallSocket')]);
   checks.push(['Socket call emit helpers', socketFeSrc.includes('emitCallInitiate') && socketFeSrc.includes('bindCallHandlers')]);
 

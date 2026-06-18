@@ -132,6 +132,33 @@ async function notifyCallMissed(io, { calleeId, callerId, callLogId }) {
   }
 }
 
+async function notifyCallDeclined(io, { callerId, calleeId, callLogId }) {
+  if (!io || !callerId || !calleeId) return;
+
+  const caller = await prisma.user.findFirst({
+    where: { id: Number(callerId), isActive: true, deletedAt: null },
+    select: {
+      id: true,
+      prefCallMissed: true,
+    },
+  });
+
+  const callee = await prisma.user.findFirst({
+    where: { id: Number(calleeId), isActive: true, deletedAt: null },
+    select: { id: true, name: true },
+  });
+
+  if (!caller || !callee || !caller.prefCallMissed) return;
+
+  const payload = {
+    calleeId: callee.id,
+    calleeName: callee.name,
+    callLogId: callLogId ?? null,
+  };
+
+  await deliverNotification(io, caller.id, { type: 'CALL_DECLINED', payload });
+}
+
 async function notifyAnnouncement(io, { channelId, message, actor, recipients }) {
   if (!io || !recipients?.length) return;
 
@@ -229,6 +256,7 @@ module.exports = {
   notifyTaskAssigned,
   notifyMeetingInvite,
   notifyCallMissed,
+  notifyCallDeclined,
   notifyAnnouncement,
   notifyChatMention,
   fetchAnnouncementRecipients,

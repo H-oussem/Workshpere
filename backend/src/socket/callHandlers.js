@@ -1,6 +1,6 @@
 const callsService = require('../services/calls.service');
 const channelsService = require('../services/channels.service');
-const { notifyCallMissed } = require('../services/notification.service');
+const { notifyCallMissed, notifyCallDeclined } = require('../services/notification.service');
 
 function emitToUser(io, userId, event, payload) {
   io.to(`user:${userId}`).emit(event, payload);
@@ -154,6 +154,11 @@ function registerCallHandlers(io, socket) {
 
     const callLog = await callsService.finalizeCall({ session, status: 'DECLINED', endedAt: new Date() });
     await postCallEventIfPresent(io, callLog);
+    await notifyCallDeclined(io, {
+      callerId: session.initiatorId,
+      calleeId: session.receiverId,
+      callLogId: callLog?.id,
+    });
     emitToUser(io, session.initiatorId, 'call_end', {
       callSessionId,
       status: 'DECLINED',
