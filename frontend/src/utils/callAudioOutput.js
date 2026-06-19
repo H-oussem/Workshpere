@@ -100,11 +100,21 @@ export async function unlockCallAudio(audioEl) {
 }
 
 export async function attachRemoteCallAudio(audioEl, remoteStream, { speakerOn = true } = {}) {
-  if (!audioEl || !remoteStream) return;
+  if (!audioEl || !remoteStream) return false;
+
+  const liveTracks = remoteStream.getAudioTracks().filter((track) => track.readyState === 'live');
+  if (!liveTracks.length) return false;
 
   audioEl.srcObject = remoteStream;
   audioEl.muted = false;
   audioEl.volume = 1;
-  await audioEl.play().catch(() => {});
+
+  try {
+    await audioEl.play();
+  } catch {
+    return false;
+  }
+
   await applyRemoteAudioRoute(audioEl, { speakerOn });
+  return true;
 }

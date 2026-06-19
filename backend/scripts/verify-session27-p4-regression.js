@@ -236,6 +236,10 @@ function runStaticChecks() {
     const connectingIdx = fn.indexOf("callState: 'connecting'");
     return mediaIdx !== -1 && connectingIdx !== -1 && mediaIdx < connectingIdx;
   })()]);
+  checks.push(['Call audio: bindRemoteAudio helper', callsStoreSrc.includes('bindRemoteAudio')]);
+  checks.push(['Call audio: CallAudioSink rebinds remote stream', readRoot('frontend/src/components/calls/CallAudioSink.jsx').includes('attachRemoteCallAudio')]);
+  checks.push(['Call audio: no force-active without remote stream', !callsStoreSrc.includes("set({ callState: 'active', startedAt: Date.now() });\n    }\n  },\n\n  clearConnectingTimer")]);
+  checks.push(['Call audio: scheduleRemoteAudioProbe', callsStoreSrc.includes('scheduleRemoteAudioProbe')]);
   checks.push(['Call signaling: setupPeerConnection before emitCallAccept', (() => {
     const fn = callsStoreSrc.match(/acceptCall:\s*async[\s\S]*?\n  \},/)?.[0] || '';
     const pcIdx = fn.indexOf('setupPeerConnection');

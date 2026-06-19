@@ -66,6 +66,9 @@ function ActiveCallOverlay() {
   const endCall = useCallsStore((s) => s.endCall);
   const toggleMute = useCallsStore((s) => s.toggleMute);
   const setMinimized = useCallsStore((s) => s.setMinimized);
+  const remoteStream = useCallsStore((s) => s.remoteStream);
+  const remoteAudioAttached = useCallsStore((s) => s.remoteAudioAttached);
+  const bindRemoteAudio = useCallsStore((s) => s.bindRemoteAudio);
 
   const [elapsed, setElapsed] = useState('00:00');
   const [trackMuted, setTrackMuted] = useState(false);
@@ -151,6 +154,15 @@ function ActiveCallOverlay() {
               {peer?.name || 'Call'}
             </p>
             <p className="mt-1 font-mono text-sm text-ink-muted">{statusLabel}</p>
+            {callState === 'active' && remoteStream && !remoteAudioAttached && (
+              <button
+                type="button"
+                onClick={() => bindRemoteAudio()}
+                className="mt-2 text-xs font-medium text-accent-warm underline-offset-2 hover:underline"
+              >
+                Tap to enable audio
+              </button>
+            )}
           </div>
 
           <div className="mt-4 flex justify-center">
