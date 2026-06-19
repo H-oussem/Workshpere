@@ -118,6 +118,39 @@ const useCallsStore = create((set, get) => ({
     });
   },
 
+  activateRemoteStream: (stream, peerConnection) => {
+    let remoteStream = stream;
+    if (!remoteStream && peerConnection) {
+      const receivers = peerConnection.getReceivers().filter((r) => r.track?.kind === 'audio');
+      if (receivers.length > 0) {
+        remoteStream = new MediaStream(receivers.map((r) => r.track));
+      }
+    }
+    if (!remoteStream) return;
+
+    get().clearConnectingTimer();
+    set({ remoteStream, callState: 'active', startedAt: Date.now() });
+    const { callAudioElement, speakerOn } = get();
+    attachRemoteCallAudio(callAudioElement, remoteStream, { speakerOn });
+  },
+
+  ensureCallerMediaReady: async () => {
+    let { localStream } = get();
+    if (localStream) return localStream;
+
+    await loadIceConfig();
+    localStream = await getLocalAudioStream();
+    set({ localStream });
+
+    try {
+      await unlockCallAudio(get().callAudioElement);
+    } catch {
+      // Audio routing is best-effort at call start.
+    }
+
+    return localStream;
+  },
+
   clearConnectingTimer: () => {
     const { connectingTimerId } = get();
     if (connectingTimerId) {
@@ -184,21 +217,25 @@ const useCallsStore = create((set, get) => ({
   },
 
   setupPeerConnection: async () => {
-    const { callSessionId, pendingIceCandidates } = get();
+    const { pendingIceCandidates } = get();
     const pc = await createPeerConnection({
       onIceCandidate: (candidate) => {
-        if (callSessionId) {
-          emitCallIceCandidate(callSessionId, candidate);
+        const sessionId = get().callSessionId;
+        if (sessionId) {
+          emitCallIceCandidate(sessionId, candidate);
         }
       },
       onTrack: (stream) => {
         if (!stream) return;
-        get().clearConnectingTimer();
-        set({ remoteStream: stream, callState: 'active', startedAt: Date.now() });
-        const { callAudioElement, speakerOn } = get();
-        attachRemoteCallAudio(callAudioElement, stream, { speakerOn });
+        get().activateRemoteStream(stream, get().peerConnection);
       },
       onConnectionStateChange: (state) => {
+        if (state === 'connected') {
+          const { callState, remoteStream } = get();
+          if (callState === 'connecting' && !remoteStream) {
+            get().activateRemoteStream(null, pc);
+          }
+        }
         if (state === 'failed') {
           get().clearConnectingTimer();
           set({ callState: 'CONNECTION_FAILED', error: 'Peer connection failed' });
@@ -227,7 +264,11 @@ const useCallsStore = create((set, get) => ({
       return;
     }
 
-    await addIceCandidate(peerConnection, candidate);
+    try {
+      await addIceCandidate(peerConnection, candidate);
+    } catch (err) {
+      console.warn('[WebRTC] Failed to add ICE candidate:', err.message);
+    }
   },
 
   handleRemoteOffer: async (sdp) => {
@@ -321,6 +362,19 @@ const useCallsStore = create((set, get) => ({
         await unlockCallAudio(get().callAudioElement);
       } catch {
         // Audio routing is best-effort at call start.
+      }
+
+      const { peerConnection, callSessionId, callState, isCaller } = get();
+      if (
+        isCaller &&
+        peerConnection &&
+        callSessionId &&
+        callState === 'connecting' &&
+        peerConnection.getSenders().length === 0
+      ) {
+        get().addLocalTracksToPeer();
+        const offer = await createOffer(peerConnection);
+        await emitCallOffer(callSessionId, offer);
       }
     } catch (err) {
       get().clearOutboundWatchdog();
@@ -540,10 +594,17 @@ const useCallsStore = create((set, get) => ({
     get().startConnectingTimer();
 
     try {
+      await get().ensureCallerMediaReady();
       const { pc } = await get().setupPeerConnection();
+      get().addLocalTracksToPeer();
       const offer = await createOffer(pc);
       await emitCallOffer(callSessionId, offer);
     } catch (err) {
+      if (err instanceof MediaPermissionError && err.code === 'PERMISSION_DENIED') {
+        get().teardownCall();
+        set({ callState: 'PERMISSION_DENIED', error: err.message });
+        return;
+      }
       get().teardownCall();
       set({ error: err.message || 'Failed to start call connection' });
     }

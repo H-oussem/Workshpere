@@ -68,9 +68,10 @@ export async function createPeerConnection({ onIceCandidate, onTrack, onConnecti
   };
 
   pc.ontrack = (event) => {
-    if (onTrack) {
-      onTrack(event.streams?.[0] || null);
-    }
+    if (!onTrack) return;
+    const stream = event.streams?.[0]
+      ?? (event.track ? new MediaStream([event.track]) : null);
+    onTrack(stream);
   };
 
   pc.onconnectionstatechange = () => {

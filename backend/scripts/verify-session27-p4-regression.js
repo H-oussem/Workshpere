@@ -207,6 +207,19 @@ function runStaticChecks() {
   checks.push(['Call ultimate: reconcileStaleCallState on focus', appJsx.includes('reconcileStaleCallState')]);
   checks.push(['Call ultimate: CallButton socket gate', callButton.includes("socketStatus === 'connected'")]);
   checks.push(['Call ultimate: EmployeeCard socket gate', employeeCard.includes("socketStatus === 'connected'")]);
+  checks.push(['Call connecting: ensureCallerMediaReady before createOffer', (() => {
+    const fn = callsStoreSrc.match(/handleCallAccepted:\s*async[\s\S]*?\n  \},/)?.[0] || '';
+    const mediaIdx = fn.indexOf('ensureCallerMediaReady');
+    const offerIdx = fn.indexOf('createOffer');
+    return mediaIdx !== -1 && offerIdx !== -1 && mediaIdx < offerIdx;
+  })()]);
+  checks.push(['Call connecting: addLocalTracksToPeer in handleCallAccepted', (() => {
+    const fn = callsStoreSrc.match(/handleCallAccepted:\s*async[\s\S]*?\n  \},/)?.[0] || '';
+    return fn.includes('addLocalTracksToPeer') && fn.includes('createOffer');
+  })()]);
+  checks.push(['Call connecting: ontrack track-only fallback', /event\.track\s*\?\s*new MediaStream\(\[event\.track\]\)/.test(readRoot('frontend/src/services/webrtc.service.js'))]);
+  checks.push(['Call connecting: live callSessionId in ICE callback', callsStoreSrc.includes('const sessionId = get().callSessionId')]);
+  checks.push(['Call connecting: late-media renegotiate in initiateCall', callsStoreSrc.includes('peerConnection.getSenders().length === 0') && callsStoreSrc.includes('ensureCallerMediaReady')]);
   checks.push(['Call signaling: setupPeerConnection before emitCallAccept', (() => {
     const fn = callsStoreSrc.match(/acceptCall:\s*async[\s\S]*?\n  \},/)?.[0] || '';
     const pcIdx = fn.indexOf('setupPeerConnection');
