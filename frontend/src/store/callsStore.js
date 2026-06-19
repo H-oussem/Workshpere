@@ -199,21 +199,32 @@ const useCallsStore = create((set, get) => ({
     set({ pendingIceCandidates: [] });
   },
 
+  clearCallError: () => set({ error: null }),
+
   initiateCall: async (receiverId, receiverName) => {
     const state = get();
     if (state.isCallActive()) return;
 
+    set({
+      callState: 'outgoing',
+      peer: { id: receiverId, name: receiverName },
+      isCaller: true,
+      error: null,
+    });
+
     try {
-      await loadIceConfig();
-      const localStream = await getLocalAudioStream();
-      await unlockCallAudio(get().callAudioElement);
-      set({
-        callState: 'outgoing',
-        peer: { id: receiverId, name: receiverName },
-        isCaller: true,
-        localStream,
-        error: null,
-      });
+      const [, localStream] = await Promise.all([
+        loadIceConfig(),
+        getLocalAudioStream(),
+      ]);
+      set({ localStream });
+
+      try {
+        await unlockCallAudio(get().callAudioElement);
+      } catch {
+        // Audio routing is best-effort at call start.
+      }
+
       emitCallInitiate(receiverId);
     } catch (err) {
       if (err instanceof MediaPermissionError && err.code === 'PERMISSION_DENIED') {
@@ -221,10 +232,12 @@ const useCallsStore = create((set, get) => ({
           callState: 'PERMISSION_DENIED',
           error: err.message,
           peer: { id: receiverId, name: receiverName },
+          localStream: null,
         });
         return;
       }
-      set({ callState: 'idle', error: err.message || 'Failed to start call' });
+      get().teardownCall();
+      set({ error: err.message || 'Failed to start call' });
     }
   },
 
@@ -354,12 +367,6 @@ const useCallsStore = create((set, get) => ({
   },
 
   handleCallInitiated: ({ callSessionId, receiver }) => {
-    const { callState } = get();
-    if (callState === 'idle') {
-      emitCallCancel(callSessionId);
-      return;
-    }
-
     set({
       callSessionId,
       peer: receiver,

@@ -85,13 +85,17 @@ export async function canRouteAudio() {
 export async function unlockCallAudio(audioEl) {
   if (!audioEl) return;
 
-  audioEl.muted = false;
-  audioEl.volume = 1;
-  await audioEl.play().catch(() => {});
+  try {
+    audioEl.muted = false;
+    audioEl.volume = 1;
+    await audioEl.play().catch(() => {});
 
-  if (supportsAudioSinkSelection()) {
-    await getAudioOutputDevices();
-    await applyRemoteAudioRoute(audioEl, { speakerOn: true });
+    if (supportsAudioSinkSelection()) {
+      await getAudioOutputDevices();
+      await applyRemoteAudioRoute(audioEl, { speakerOn: true });
+    }
+  } catch {
+    // Best-effort gesture priming — must never abort a call.
   }
 }
 

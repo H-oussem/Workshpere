@@ -174,7 +174,17 @@ function runStaticChecks() {
   checks.push(['Speaker: applyRemoteAudioRoute', callAudio.includes('applyRemoteAudioRoute')]);
   checks.push(['Speaker: unlockCallAudio gesture priming', callsStoreSrc.includes('unlockCallAudio')]);
   checks.push(['Speaker: CallAudioSink mounted', protectedRoute.includes('CallAudioSink')]);
-  checks.push(['Speaker: no volume-zero remote mute', !callAudio.includes('speakerOn ? 1 : 0')]);
+  checks.push(['Speaker: no volume-zero remote mute', !callAudio.includes('volume=0') && !callAudio.includes('speakerOn ? 1 : 0')]);
+  checks.push(['Call init: outgoing before emitCallInitiate', (() => {
+    const fn = callsStoreSrc.match(/initiateCall:\s*async[\s\S]*?\n  \},/)?.[0] || '';
+    const outgoingIdx = fn.indexOf("callState: 'outgoing'");
+    const emitIdx = fn.indexOf('emitCallInitiate');
+    return outgoingIdx !== -1 && emitIdx !== -1 && outgoingIdx < emitIdx;
+  })()]);
+  checks.push(['Call init: unlockCallAudio try/catch in helper', /export async function unlockCallAudio[\s\S]*?try \{[\s\S]*?\} catch/.test(callAudio)]);
+  checks.push(['Call init: CallStartErrorBanner mounted', protectedRoute.includes('CallStartErrorBanner')]);
+  checks.push(['Call init: clearCallError in store', callsStoreSrc.includes('clearCallError')]);
+  checks.push(['Call init: no idle auto-cancel in handleCallInitiated', !callsStoreSrc.includes("if (callState === 'idle') {\n      emitCallCancel")]);
   checks.push(['TURN: TURN_URLS in getIceConfig', callsServiceBe.includes('TURN_URLS')]);
   checks.push(['Deploy: Azure GHA main-only', deployWorkflow.includes('- main') && !deployWorkflow.includes('- develop')]);
   checks.push(['DM pin: backend allows DM', messagesService.includes("channelType === 'DM'")]);
