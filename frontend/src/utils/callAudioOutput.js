@@ -47,7 +47,14 @@ export async function applyRemoteAudioRoute(audioEl, { speakerOn }) {
   audioEl.muted = false;
   audioEl.volume = 1;
 
-  if (!supportsAudioSinkSelection()) return { routed: false };
+  // Desktop: never call setSinkId — it can route to a silent output device.
+  if (isDesktopFinePointer() || !supportsAudioSinkSelection()) {
+    return { routed: false };
+  }
+
+  if (!(await canRouteAudio())) {
+    return { routed: false };
+  }
 
   try {
     const outputs = await getAudioOutputDevices();
@@ -100,7 +107,7 @@ export async function unlockCallAudio(audioEl) {
     audioEl.volume = 1;
     await audioEl.play().catch(() => {});
 
-    if (supportsAudioSinkSelection()) {
+    if (!isDesktopFinePointer() && supportsAudioSinkSelection()) {
       await getAudioOutputDevices();
       await applyRemoteAudioRoute(audioEl, { speakerOn: true });
     }
@@ -119,10 +126,31 @@ export async function attachRemoteCallAudio(audioEl, remoteStream, { speakerOn =
   audioEl.muted = false;
   audioEl.volume = 1;
 
-  try {
-    await audioEl.play();
-  } catch {
-    return false;
+  const tryPlay = async () => {
+    try {
+      await audioEl.play();
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  if (!(await tryPlay())) return false;
+
+  const mutedTracks = liveTracks.filter((track) => track.muted);
+  if (mutedTracks.length) {
+    await new Promise((resolve) => {
+      const timeout = setTimeout(resolve, 2500);
+      const onUnmute = () => {
+        if (liveTracks.some((track) => !track.muted)) {
+          clearTimeout(timeout);
+          mutedTracks.forEach((track) => track.removeEventListener('unmute', onUnmute));
+          void tryPlay();
+          resolve();
+        }
+      };
+      mutedTracks.forEach((track) => track.addEventListener('unmute', onUnmute));
+    });
   }
 
   await applyRemoteAudioRoute(audioEl, { speakerOn });

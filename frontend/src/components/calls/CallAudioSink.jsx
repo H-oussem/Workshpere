@@ -49,7 +49,13 @@ function CallAudioSink() {
   }, [remoteStream, speakerOn, callState]);
 
   return (
-    <audio ref={audioRef} autoPlay playsInline className="hidden" aria-hidden="true" />
+    <audio
+      ref={audioRef}
+      autoPlay
+      playsInline
+      className="pointer-events-none fixed left-0 top-0 h-px w-px opacity-0"
+      aria-hidden="true"
+    />
   );
 }
 
