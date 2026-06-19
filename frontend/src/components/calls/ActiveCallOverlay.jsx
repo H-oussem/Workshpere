@@ -5,7 +5,7 @@ import CallControlButton from './CallControlButton';
 import CallOverlayBackdrop from './CallOverlayBackdrop';
 import useCallsStore from '../../store/callsStore';
 import { shouldShowSpeakerToggle } from '../../utils/callAudioOutput';
-import { formatCallDuration, isTrackMuted } from '../../utils/callDisplay';
+import { formatCallDuration } from '../../utils/callDisplay';
 
 function MicIcon({ muted }) {
   if (muted) {
@@ -60,18 +60,18 @@ function ActiveCallOverlay() {
   const isMinimized = useCallsStore((s) => s.isMinimized);
   const peer = useCallsStore((s) => s.peer);
   const startedAt = useCallsStore((s) => s.startedAt);
-  const localStream = useCallsStore((s) => s.localStream);
   const speakerOn = useCallsStore((s) => s.speakerOn);
   const toggleSpeaker = useCallsStore((s) => s.toggleSpeaker);
   const endCall = useCallsStore((s) => s.endCall);
   const toggleMute = useCallsStore((s) => s.toggleMute);
+  const isMuted = useCallsStore((s) => s.isMuted);
   const setMinimized = useCallsStore((s) => s.setMinimized);
   const remoteStream = useCallsStore((s) => s.remoteStream);
   const remoteAudioAttached = useCallsStore((s) => s.remoteAudioAttached);
   const bindRemoteAudio = useCallsStore((s) => s.bindRemoteAudio);
 
   const [elapsed, setElapsed] = useState('00:00');
-  const [trackMuted, setTrackMuted] = useState(false);
+
   const [showSpeakerControl, setShowSpeakerControl] = useState(false);
 
   const isCallAudioActive = callState === 'connecting' || callState === 'active';
@@ -92,24 +92,6 @@ function ActiveCallOverlay() {
       cancelled = true;
     };
   }, [isCallAudioActive]);
-
-  useEffect(() => {
-    if (!localStream) {
-      setTrackMuted(false);
-      return undefined;
-    }
-
-    const sync = () => setTrackMuted(isTrackMuted(localStream));
-    sync();
-    const track = localStream.getAudioTracks()[0];
-    track?.addEventListener('mute', sync);
-    track?.addEventListener('unmute', sync);
-
-    return () => {
-      track?.removeEventListener('mute', sync);
-      track?.removeEventListener('unmute', sync);
-    };
-  }, [localStream]);
 
   useEffect(() => {
     if (callState !== 'active' || !startedAt) return undefined;
@@ -174,12 +156,12 @@ function ActiveCallOverlay() {
 
           <div className={`mt-8 flex items-end justify-center ${showSpeakerControl ? 'gap-6' : 'gap-8'}`}>
             <CallControlButton
-              label={trackMuted ? 'Unmute' : 'Mute'}
-              variant={trackMuted ? 'active' : 'neutral'}
+              label={isMuted ? 'Unmute' : 'Mute'}
+              variant={isMuted ? 'active' : 'neutral'}
               disabled={controlsDisabled}
               onClick={toggleMute}
-              icon={<MicIcon muted={trackMuted} />}
-              ariaLabel={trackMuted ? 'Unmute microphone' : 'Mute microphone'}
+              icon={<MicIcon muted={isMuted} />}
+              ariaLabel={isMuted ? 'Unmute microphone' : 'Mute microphone'}
             />
             {showSpeakerControl && (
               <CallControlButton

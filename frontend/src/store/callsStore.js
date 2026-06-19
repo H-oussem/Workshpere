@@ -11,7 +11,6 @@ import {
   serializeIceCandidate,
   serializeSessionDescription,
   setRemoteDescription,
-  waitForIceGatheringComplete,
 } from '../services/webrtc.service';
 import {
   emitCallAccept,
@@ -123,11 +122,13 @@ const useCallsStore = create((set, get) => ({
   },
 
   addLocalTracksToPeer: () => {
-    const { peerConnection, localStream } = get();
+    const { peerConnection, localStream, isMuted } = get();
     if (!peerConnection || !localStream) return;
     if (peerConnection.getSenders().length > 0) return;
     localStream.getTracks().forEach((track) => {
-      track.enabled = true;
+      if (track.kind === 'audio') {
+        track.enabled = !isMuted;
+      }
       peerConnection.addTrack(track, localStream);
     });
   },
@@ -277,7 +278,6 @@ const useCallsStore = create((set, get) => ({
   emitLocalOffer: async (pc, callSessionId) => {
     if (get().localOfferSent) return;
 
-    await waitForIceGatheringComplete(pc);
     const sdp = serializeSessionDescription(pc.localDescription);
     if (!sdp) throw new Error('Failed to create call offer');
     await emitCallOffer(callSessionId, sdp);
@@ -285,7 +285,6 @@ const useCallsStore = create((set, get) => ({
   },
 
   emitLocalAnswer: async (pc, callSessionId) => {
-    await waitForIceGatheringComplete(pc);
     const sdp = serializeSessionDescription(pc.localDescription);
     if (!sdp) throw new Error('Failed to create call answer');
     await emitCallAnswer(callSessionId, sdp);
@@ -491,9 +490,12 @@ const useCallsStore = create((set, get) => ({
       },
     });
 
-    const { localStream } = get();
+    const { localStream, isMuted } = get();
     if (localStream) {
       localStream.getTracks().forEach((track) => {
+        if (track.kind === 'audio') {
+          track.enabled = !isMuted;
+        }
         pc.addTrack(track, localStream);
       });
     }
@@ -540,7 +542,11 @@ const useCallsStore = create((set, get) => ({
       }
 
       if (localStream && peerConnection.getSenders().length === 0) {
+        const { isMuted } = get();
         localStream.getTracks().forEach((track) => {
+          if (track.kind === 'audio') {
+            track.enabled = !isMuted;
+          }
           peerConnection.addTrack(track, localStream);
         });
       }
@@ -865,15 +871,24 @@ const useCallsStore = create((set, get) => ({
   },
 
   toggleMute: () => {
-    const { localStream } = get();
-    if (!localStream) return;
+    const { localStream, peerConnection, isMuted } = get();
+    const nextMuted = !isMuted;
 
-    const track = localStream.getAudioTracks()[0];
-    if (!track) return;
+    if (localStream) {
+      localStream.getAudioTracks().forEach((track) => {
+        track.enabled = !nextMuted;
+      });
+    }
 
-    const nextMuted = track.enabled;
-    track.enabled = !nextMuted;
-    set({ isMuted: !track.enabled });
+    if (peerConnection) {
+      peerConnection.getSenders().forEach((sender) => {
+        if (sender.track?.kind === 'audio') {
+          sender.track.enabled = !nextMuted;
+        }
+      });
+    }
+
+    set({ isMuted: nextMuted });
   },
 
   retryPermission: async () => {

@@ -228,8 +228,14 @@ function runStaticChecks() {
   checks.push(['Call signaling: 15s SDP emit timeout', socketService.includes('CALL_SIGNAL_EMIT_TIMEOUT_MS = 15000')]);
   checks.push(['Call ICE: restartIce recovery', callsStoreSrc.includes('attemptIceRestart') && callsStoreSrc.includes('restartIce()')]);
   checks.push(['Call errors: connection failed banner uses store error', readRoot('frontend/src/components/calls/CallConnectionFailedBanner.jsx').includes('formatConnectionFailedMessage')]);
-  checks.push(['Call ICE: serializeIceCandidate in store', callsStoreSrc.includes('serializeIceCandidate(candidate)')]);
-  checks.push(['Call ICE: waitForIceGathering before emit', callsStoreSrc.includes('waitForIceGatheringComplete') && callsStoreSrc.includes('emitLocalOffer')]);
+  checks.push(['Call media: toggleMute uses isMuted store flag', callsStoreSrc.includes('const nextMuted = !isMuted')]);
+  checks.push(['Call media: mute applies to peer senders', callsStoreSrc.includes('getSenders()') && callsStoreSrc.match(/toggleMute:[\s\S]*?getSenders\(\)/)]);
+  checks.push(['Call ICE: trickle ICE without gather wait on emit', !(() => {
+    const offerFn = callsStoreSrc.match(/emitLocalOffer:\s*async[\s\S]*?\n  \},/)?.[0] || '';
+    const answerFn = callsStoreSrc.match(/emitLocalAnswer:\s*async[\s\S]*?\n  \},/)?.[0] || '';
+    return offerFn.includes('waitForIceGatheringComplete') || answerFn.includes('waitForIceGatheringComplete');
+  })()]);
+  checks.push(['Call ICE: onIceCandidate emits over socket', callsStoreSrc.includes('emitCallIceCandidate')]);
   checks.push(['Call ICE: flushPendingIceCandidates loop', callsStoreSrc.includes('flushPendingIceCandidates')]);
   checks.push(['Call ICE: serializeSessionDescription helper', readRoot('frontend/src/services/webrtc.service.js').includes('serializeSessionDescription')]);
   checks.push(['Call flow: acceptCall sets connecting before async prep', (() => {
