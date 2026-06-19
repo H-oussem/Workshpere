@@ -1,6 +1,5 @@
 import { useEffect, useRef } from 'react';
 import useCallsStore from '../../store/callsStore';
-import { attachRemoteCallAudio } from '../../utils/callAudioOutput';
 
 function CallAudioSink() {
   const audioRef = useRef(null);
@@ -22,9 +21,10 @@ function CallAudioSink() {
     let cancelled = false;
 
     async function bindAudio() {
-      const attached = await attachRemoteCallAudio(audioEl, remoteStream, { speakerOn });
-      if (!cancelled && attached) {
-        useCallsStore.getState().markRemoteAudioAttached();
+      try {
+        await useCallsStore.getState().bindRemoteAudio();
+      } catch {
+        // Retry on next track change or probe tick.
       }
     }
 

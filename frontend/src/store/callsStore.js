@@ -165,6 +165,12 @@ const useCallsStore = create((set, get) => ({
     if (!callAudioElement || !remoteStream) return false;
     if (!['connecting', 'active'].includes(callState)) return false;
 
+    try {
+      await unlockCallAudio(callAudioElement);
+    } catch {
+      // Best-effort autoplay unlock before attaching remote stream.
+    }
+
     const attached = await attachRemoteCallAudio(callAudioElement, remoteStream, { speakerOn });
     if (attached) {
       get().markRemoteAudioAttached();
@@ -196,24 +202,32 @@ const useCallsStore = create((set, get) => ({
     get().clearRemoteAudioProbe();
     if (!peerConnection) return;
 
+    const startedAt = Date.now();
     const probeId = setInterval(() => {
-      const { callState, remoteStream } = get();
+      const { callState, remoteStream, remoteAudioAttached } = get();
       if (!['connecting', 'active'].includes(callState)) {
         get().clearRemoteAudioProbe();
         return;
       }
-      if (remoteStream) {
+      if (Date.now() - startedAt >= 12_000) {
         get().clearRemoteAudioProbe();
         return;
       }
-      const attached = get().activateRemoteStream(null, peerConnection);
-      if (attached) {
+      if (remoteStream) {
+        if (!remoteAudioAttached) {
+          void get().bindRemoteAudio();
+        } else {
+          get().clearRemoteAudioProbe();
+        }
+        return;
+      }
+      const activated = get().activateRemoteStream(null, peerConnection);
+      if (activated && get().remoteAudioAttached) {
         get().clearRemoteAudioProbe();
       }
     }, 400);
 
     set({ remoteAudioProbeId: probeId });
-    setTimeout(() => get().clearRemoteAudioProbe(), 12_000);
   },
 
   ensureCallerMediaReady: async () => {
@@ -296,10 +310,17 @@ const useCallsStore = create((set, get) => ({
   startConnectingTimer: () => {
     get().clearConnectingTimer();
     const timerId = setTimeout(() => {
-      const { remoteStream, callState } = get();
-      if (callState === 'connecting' && !remoteStream) {
-        set({ callState: 'CONNECTION_FAILED', error: 'Connection timed out' });
-      }
+      const { remoteStream, callState, peerConnection, remoteAudioProbeId } = get();
+      if (callState !== 'connecting' || remoteStream) return;
+
+      const iceUp = peerConnection && (
+        peerConnection.iceConnectionState === 'connected'
+        || peerConnection.iceConnectionState === 'completed'
+        || peerConnection.connectionState === 'connected'
+      );
+      if (iceUp || remoteAudioProbeId) return;
+
+      set({ callState: 'CONNECTION_FAILED', error: 'Connection timed out' });
     }, CONNECTING_TIMEOUT_MS);
     set({ connectingTimerId: timerId });
   },
@@ -665,11 +686,14 @@ const useCallsStore = create((set, get) => ({
       peerConnection: null,
       pendingIceCandidates: [],
       remoteDescriptionSet: false,
+      remoteAudioAttached: false,
       error: null,
     });
     get().startConnectingTimer();
 
+    await get().ensureCallerMediaReady();
     const { pc } = await get().setupPeerConnection();
+    get().addLocalTracksToPeer();
 
     if (isCaller) {
       await createOffer(pc);
@@ -836,7 +860,9 @@ const useCallsStore = create((set, get) => ({
     get().startConnectingTimer();
 
     try {
+      await get().ensureCallerMediaReady();
       const { pc } = await get().setupPeerConnection();
+      get().addLocalTracksToPeer();
       await createOffer(pc);
       await get().emitLocalOffer(pc, callSessionId);
     } catch (err) {
