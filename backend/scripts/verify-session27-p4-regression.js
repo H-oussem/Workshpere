@@ -250,6 +250,16 @@ function runStaticChecks() {
   checks.push(['Call audio: no force-active without remote stream', !callsStoreSrc.includes("set({ callState: 'active', startedAt: Date.now() });\n    }\n  },\n\n  clearConnectingTimer")]);
   checks.push(['Call audio: scheduleRemoteAudioProbe', callsStoreSrc.includes('scheduleRemoteAudioProbe')]);
   checks.push(['Call audio: probe retries bind when stream exists', callsStoreSrc.includes('remoteAudioAttached') && callsStoreSrc.includes('bindRemoteAudio()')]);
+  checks.push(['Call lifecycle: emitHangupForCurrentSession helper', callsStoreSrc.includes('emitHangupForCurrentSession')]);
+  checks.push(['Call lifecycle: cancel awaits emitCallCancel', (() => {
+    const fn = callsStoreSrc.match(/cancelCall:\s*async[\s\S]*?\n  \},/)?.[0] || '';
+    return fn.includes('await emitCallCancel') && !fn.includes('emitCallCancel(callSessionId).catch');
+  })()]);
+  checks.push(['Call lifecycle: failConnection emits hangup', (() => {
+    const fn = callsStoreSrc.match(/failConnection:\s*async[\s\S]*?\n  \},/)?.[0] || '';
+    return fn.includes('emitHangupForCurrentSession');
+  })()]);
+  checks.push(['Call lifecycle: handleRemoteEnd string session match', callsStoreSrc.includes('String(endedId) !== String(currentId)')]);
   checks.push(['Call signaling: emitCallAccept before setupPeerConnection', (() => {
     const fn = callsStoreSrc.match(/acceptCall:\s*async[\s\S]*?\n  \},/)?.[0] || '';
     const pcIdx = fn.indexOf('setupPeerConnection');

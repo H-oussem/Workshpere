@@ -298,9 +298,11 @@ const useCallsStore = create((set, get) => ({
     }
   },
 
-  failConnection: (error) => {
+  failConnection: async (error) => {
     get().clearConnectingTimer();
     get().clearIceDisconnectedTimer();
+    await get().emitHangupForCurrentSession();
+    get().teardownCall();
     set({ callState: 'CONNECTION_FAILED', error });
   },
 
@@ -363,7 +365,7 @@ const useCallsStore = create((set, get) => ({
       );
       if (iceUp || remoteAudioProbeId) return;
 
-      set({ callState: 'CONNECTION_FAILED', error: 'Connection timed out' });
+      void get().failConnection('Connection timed out');
     }, CONNECTING_TIMEOUT_MS);
     set({ connectingTimerId: timerId });
   },
@@ -453,7 +455,7 @@ const useCallsStore = create((set, get) => ({
         if (state === 'failed') {
           void get().attemptIceRestart(pc).then((restarted) => {
             if (!restarted) {
-              get().failConnection('Peer connection failed');
+              void get().failConnection('Peer connection failed');
             }
           });
         }
@@ -469,7 +471,7 @@ const useCallsStore = create((set, get) => ({
             if (pc.iceConnectionState === 'disconnected') {
               void get().attemptIceRestart(pc).then((restarted) => {
                 if (!restarted) {
-                  get().failConnection('Peer connection failed');
+                  void get().failConnection('Peer connection failed');
                 }
               });
             }
@@ -480,7 +482,7 @@ const useCallsStore = create((set, get) => ({
           get().clearIceDisconnectedTimer();
           void get().attemptIceRestart(pc).then((restarted) => {
             if (!restarted) {
-              get().failConnection('Peer connection failed');
+              void get().failConnection('Peer connection failed');
             }
           });
         }
@@ -601,7 +603,48 @@ const useCallsStore = create((set, get) => ({
 
   clearCallError: () => set({ error: null }),
 
+  emitHangupForCurrentSession: async () => {
+    const { callSessionId, callState, isCaller, acceptEmitted } = get();
+    if (!callSessionId) return;
+
+    try {
+      if (isCaller) {
+        if (callState === 'outgoing' || callState === 'dialing') {
+          await emitCallCancel(callSessionId);
+        } else {
+          await emitCallEnd(callSessionId);
+        }
+      } else if (callState === 'incoming' && !acceptEmitted) {
+        await emitCallDecline(callSessionId);
+      } else {
+        await emitCallEnd(callSessionId);
+      }
+    } catch {
+      // Best-effort — local teardown still runs.
+    }
+  },
+
+  prepareForNewCall: async () => {
+    const { callState, callSessionId } = get();
+    if (!callSessionId) {
+      if (callState !== 'idle') {
+        get().teardownCall();
+      }
+      return;
+    }
+
+    await get().emitHangupForCurrentSession();
+    get().teardownCall();
+  },
+
   initiateCall: async (receiverId, receiverName) => {
+    const preState = get();
+    if (preState.callState === 'CONNECTION_FAILED') {
+      await get().prepareForNewCall();
+    } else if (preState.callState === 'idle' && preState.callSessionId) {
+      await get().prepareForNewCall();
+    }
+
     const state = get();
     if (state.isCallActive()) return;
 
@@ -706,27 +749,54 @@ const useCallsStore = create((set, get) => ({
     }
   },
 
-  declineCall: () => {
+  declineCall: async () => {
     const { callSessionId } = get();
     if (callSessionId) {
-      emitCallDecline(callSessionId).catch(() => {});
+      try {
+        await emitCallDecline(callSessionId);
+      } catch {
+        // Best-effort decline signal.
+      }
     }
     get().teardownCall();
   },
 
-  cancelCall: () => {
-    const { callSessionId, callState } = get();
+  cancelCall: async () => {
     get().clearOutboundWatchdog();
+    let { callSessionId, callState } = get();
+
+    if ((callState === 'outgoing' || callState === 'dialing') && !callSessionId) {
+      for (let attempt = 0; attempt < 25 && !callSessionId; attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        callSessionId = get().callSessionId;
+        callState = get().callState;
+      }
+    }
+
     if (callSessionId && (callState === 'outgoing' || callState === 'dialing')) {
-      emitCallCancel(callSessionId).catch(() => {});
+      try {
+        await emitCallCancel(callSessionId);
+      } catch {
+        // Best-effort cancel signal.
+      }
+    } else if (callSessionId) {
+      try {
+        await emitCallEnd(callSessionId);
+      } catch {
+        // Best-effort end when cancelling from a later call phase.
+      }
     }
     get().teardownCall();
   },
 
-  endCall: () => {
+  endCall: async () => {
     const { callSessionId } = get();
     if (callSessionId) {
-      emitCallEnd(callSessionId).catch(() => {});
+      try {
+        await emitCallEnd(callSessionId);
+      } catch {
+        // Best-effort end signal.
+      }
     }
     get().teardownCall();
   },
@@ -763,13 +833,17 @@ const useCallsStore = create((set, get) => ({
     }
   },
 
-  cancelPermissionDenied: () => {
+  cancelPermissionDenied: async () => {
     const { callSessionId, isCaller, callState } = get();
     if (callSessionId && callState === 'PERMISSION_DENIED') {
-      if (isCaller) {
-        emitCallCancel(callSessionId).catch(() => {});
-      } else {
-        emitCallDecline(callSessionId).catch(() => {});
+      try {
+        if (isCaller) {
+          await emitCallCancel(callSessionId);
+        } else {
+          await emitCallDecline(callSessionId);
+        }
+      } catch {
+        // Best-effort cleanup signal.
       }
     }
     get().teardownCall();
@@ -876,8 +950,9 @@ const useCallsStore = create((set, get) => ({
 
   handleRemoteEnd: (payload = {}) => {
     const { callSessionId: endedId } = payload;
-    const currentId = get().callSessionId;
-    if (endedId && currentId && endedId !== currentId) return;
+    const { callSessionId: currentId, callState } = get();
+    if (callState === 'idle') return;
+    if (endedId && currentId && String(endedId) !== String(currentId)) return;
     get().teardownCall();
   },
 
