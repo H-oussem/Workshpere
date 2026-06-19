@@ -1,17 +1,37 @@
 import { useEffect, useRef } from 'react';
 import useCallsStore from '../../store/callsStore';
+import { logCallAudio } from '../../utils/callAudioDebug';
 
 function CallAudioSink() {
   const audioRef = useRef(null);
   const setCallAudioElement = useCallsStore((state) => state.setCallAudioElement);
   const remoteStream = useCallsStore((state) => state.remoteStream);
+  const remoteAudioAttached = useCallsStore((state) => state.remoteAudioAttached);
   const speakerOn = useCallsStore((state) => state.speakerOn);
   const callState = useCallsStore((state) => state.callState);
 
   useEffect(() => {
-    setCallAudioElement(audioRef.current);
-    return () => setCallAudioElement(null);
+    const audioEl = audioRef.current;
+    logCallAudio('CallAudioSink:register-element', {
+      hasElement: Boolean(audioEl),
+      audioEl,
+    });
+    setCallAudioElement(audioEl);
+    return () => {
+      logCallAudio('CallAudioSink:unregister-element');
+      setCallAudioElement(null);
+    };
   }, [setCallAudioElement]);
+
+  useEffect(() => {
+    logCallAudio('CallAudioSink:effect', {
+      callState,
+      hasRemoteStream: Boolean(remoteStream),
+      remoteAudioAttached,
+      speakerOn,
+      remoteStream,
+    });
+  }, [remoteStream, speakerOn, callState, remoteAudioAttached]);
 
   useEffect(() => {
     const audioEl = audioRef.current;
@@ -20,23 +40,45 @@ function CallAudioSink() {
 
     let cancelled = false;
 
-    async function bindAudio() {
+    async function bindAudio(reason) {
+      logCallAudio('CallAudioSink:bind-start', {
+        reason,
+        audioEl,
+        remoteStream,
+        callState,
+      });
       try {
-        await useCallsStore.getState().bindRemoteAudio();
-      } catch {
-        // Retry on next track change or probe tick.
+        const attached = await useCallsStore.getState().bindRemoteAudio();
+        logCallAudio('CallAudioSink:bind-finished', {
+          reason,
+          attached,
+          audioEl,
+          remoteStream,
+        });
+      } catch (err) {
+        logCallAudio('CallAudioSink:bind-error', {
+          reason,
+          errorName: err?.name,
+          errorMessage: err?.message,
+        });
       }
     }
 
-    bindAudio();
+    bindAudio('remote-stream-effect');
 
     const tracks = remoteStream.getAudioTracks();
-    const onTrackChange = () => {
-      if (!cancelled) bindAudio();
+    const onTrackChange = (event) => {
+      if (cancelled) return;
+      logCallAudio('CallAudioSink:track-event', {
+        type: event.type,
+        track: event.target,
+      });
+      bindAudio(`track-${event.type}`);
     };
     tracks.forEach((track) => {
       track.addEventListener('unmute', onTrackChange);
       track.addEventListener('mute', onTrackChange);
+      track.addEventListener('ended', onTrackChange);
     });
 
     return () => {
@@ -44,6 +86,7 @@ function CallAudioSink() {
       tracks.forEach((track) => {
         track.removeEventListener('unmute', onTrackChange);
         track.removeEventListener('mute', onTrackChange);
+        track.removeEventListener('ended', onTrackChange);
       });
     };
   }, [remoteStream, speakerOn, callState]);

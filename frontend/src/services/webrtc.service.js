@@ -1,4 +1,5 @@
 import { getIceConfig } from './calls.service';
+import { logCallAudio } from '../utils/callAudioDebug';
 
 let iceConfigPromise = null;
 const ICE_CONFIG_TIMEOUT_MS = 5_000;
@@ -128,6 +129,27 @@ export async function createPeerConnection({
   };
 
   pc.ontrack = (event) => {
+    logCallAudio('RTCPeerConnection:ontrack', {
+      track: event.track,
+      streamCount: event.streams?.length ?? 0,
+      streams: event.streams?.map((s) => ({
+        id: s.id,
+        audioTracks: s.getAudioTracks().map((t) => ({
+          id: t.id,
+          readyState: t.readyState,
+          muted: t.muted,
+          enabled: t.enabled,
+        })),
+      })),
+      transceiver: event.transceiver
+        ? {
+            direction: event.transceiver.direction,
+            currentDirection: event.transceiver.currentDirection,
+            mid: event.transceiver.mid,
+          }
+        : null,
+    });
+
     if (!onTrack) return;
     const stream = event.streams?.[0]
       ?? (event.track ? new MediaStream([event.track]) : null);

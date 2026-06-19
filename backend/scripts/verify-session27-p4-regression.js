@@ -183,6 +183,7 @@ function runStaticChecks() {
   const callAudioSink = readRoot('frontend/src/components/calls/CallAudioSink.jsx');
   checks.push(['Call audio: sink avoids display:none', callAudioSink.includes('<audio') && !callAudioSink.includes('className="hidden"')]);
   checks.push(['Call audio: desktop skips setSinkId routing', callAudio.includes('isDesktopFinePointer()') && /applyRemoteAudioRoute[\s\S]*?isDesktopFinePointer/.test(callAudio)]);
+  checks.push(['Call audio: debug logger present', readRoot('frontend/src/utils/callAudioDebug.js').includes('[CallAudio]')]);
   checks.push(['Call signaling: dialing state in initiateCall', callsStoreSrc.includes("callState: 'dialing'")]);
   checks.push(['Call ultimate: emitCallInitiate before getLocalAudioStream', (() => {
     const fn = callsStoreSrc.match(/initiateCall:\s*async[\s\S]*?\n  \},/)?.[0] || '';

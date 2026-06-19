@@ -3,6 +3,8 @@
  * element — on iOS Safari that can break outbound mic audio (WebKit #202405).
  */
 
+import { logCallAudio, logPlayAttempt } from './callAudioDebug';
+
 export function isMobileCallUi() {
   if (typeof window === 'undefined') return false;
   return (
@@ -100,52 +102,87 @@ export async function canRouteAudio() {
 }
 
 export async function unlockCallAudio(audioEl) {
-  if (!audioEl) return;
+  if (!audioEl) {
+    logCallAudio('unlockCallAudio:no-element');
+    return;
+  }
 
   try {
     audioEl.muted = false;
     audioEl.volume = 1;
-    await audioEl.play().catch(() => {});
+    await logPlayAttempt(audioEl, 'unlockCallAudio');
 
     if (!isDesktopFinePointer() && supportsAudioSinkSelection()) {
       await getAudioOutputDevices();
       await applyRemoteAudioRoute(audioEl, { speakerOn: true });
     }
-  } catch {
-    // Best-effort gesture priming — must never abort a call.
+  } catch (err) {
+    logCallAudio('unlockCallAudio:error', {
+      errorName: err?.name,
+      errorMessage: err?.message,
+    });
   }
 }
 
 export async function attachRemoteCallAudio(audioEl, remoteStream, { speakerOn = true } = {}) {
-  if (!audioEl || !remoteStream) return false;
+  logCallAudio('attachRemoteCallAudio:enter', {
+    audioEl,
+    remoteStream,
+    speakerOn,
+  });
 
-  const liveTracks = remoteStream.getAudioTracks().filter((track) => track.readyState === 'live');
-  if (!liveTracks.length) return false;
+  if (!audioEl || !remoteStream) {
+    logCallAudio('attachRemoteCallAudio:abort-missing-input');
+    return false;
+  }
+
+  const allTracks = remoteStream.getAudioTracks();
+  const liveTracks = allTracks.filter((track) => track.readyState === 'live');
+  logCallAudio('attachRemoteCallAudio:tracks', {
+    allTracks: allTracks.map((track) => ({
+      id: track.id,
+      readyState: track.readyState,
+      muted: track.muted,
+      enabled: track.enabled,
+    })),
+    liveTrackCount: liveTracks.length,
+  });
+
+  if (!liveTracks.length) {
+    logCallAudio('attachRemoteCallAudio:abort-no-live-tracks');
+    return false;
+  }
 
   audioEl.srcObject = remoteStream;
   audioEl.muted = false;
   audioEl.volume = 1;
+  logCallAudio('attachRemoteCallAudio:srcObject-set', { audioEl, remoteStream });
 
-  const tryPlay = async () => {
-    try {
-      await audioEl.play();
-      return true;
-    } catch {
-      return false;
-    }
-  };
-
-  if (!(await tryPlay())) return false;
+  const playResult = await logPlayAttempt(audioEl, 'attachRemoteCallAudio');
+  if (!playResult.ok) return false;
 
   const mutedTracks = liveTracks.filter((track) => track.muted);
   if (mutedTracks.length) {
+    logCallAudio('attachRemoteCallAudio:waiting-for-unmute', {
+      mutedTrackCount: mutedTracks.length,
+    });
     await new Promise((resolve) => {
-      const timeout = setTimeout(resolve, 2500);
+      const timeout = setTimeout(() => {
+        logCallAudio('attachRemoteCallAudio:unmute-timeout');
+        resolve();
+      }, 2500);
       const onUnmute = () => {
         if (liveTracks.some((track) => !track.muted)) {
           clearTimeout(timeout);
           mutedTracks.forEach((track) => track.removeEventListener('unmute', onUnmute));
-          void tryPlay();
+          logCallAudio('attachRemoteCallAudio:track-unmuted', {
+            tracks: liveTracks.map((track) => ({
+              id: track.id,
+              muted: track.muted,
+              readyState: track.readyState,
+            })),
+          });
+          void logPlayAttempt(audioEl, 'attachRemoteCallAudio-after-unmute');
           resolve();
         }
       };
@@ -153,6 +190,10 @@ export async function attachRemoteCallAudio(audioEl, remoteStream, { speakerOn =
     });
   }
 
-  await applyRemoteAudioRoute(audioEl, { speakerOn });
+  const route = await applyRemoteAudioRoute(audioEl, { speakerOn });
+  logCallAudio('attachRemoteCallAudio:complete', {
+    routed: route.routed,
+    audioEl,
+  });
   return true;
 }
