@@ -1,6 +1,8 @@
 /** Temporary RCA logging — set VITE_CALL_AUDIO_DEBUG=false to silence. */
 export const CALL_AUDIO_DEBUG = import.meta.env.VITE_CALL_AUDIO_DEBUG !== 'false';
 
+export const PLAY_ATTEMPT_TIMEOUT_MS = 1_000;
+
 function describeTrack(track) {
   if (!track) return null;
   return {
@@ -80,6 +82,21 @@ export function logCallAudio(stage, details = {}) {
   console.log('[CallAudio]', payload);
 }
 
+function playWithTimeout(audioEl, timeoutMs = PLAY_ATTEMPT_TIMEOUT_MS) {
+  let timerId;
+  const timeoutPromise = new Promise((_, reject) => {
+    timerId = setTimeout(() => {
+      const err = new Error(`play() timed out after ${timeoutMs}ms`);
+      err.name = 'TimeoutError';
+      reject(err);
+    }, timeoutMs);
+  });
+
+  return Promise.race([audioEl.play(), timeoutPromise]).finally(() => {
+    clearTimeout(timerId);
+  });
+}
+
 export async function logPlayAttempt(audioEl, label) {
   if (!audioEl) {
     logCallAudio(`${label}:no-element`);
@@ -89,7 +106,7 @@ export async function logPlayAttempt(audioEl, label) {
   logCallAudio(`${label}:play-attempt`, { audioEl });
 
   try {
-    await audioEl.play();
+    await playWithTimeout(audioEl);
     logCallAudio(`${label}:play-resolved`, { audioEl });
     return { ok: true };
   } catch (err) {
@@ -97,6 +114,7 @@ export async function logPlayAttempt(audioEl, label) {
       audioEl,
       errorName: err?.name,
       errorMessage: err?.message,
+      timedOut: err?.name === 'TimeoutError',
     });
     return { ok: false, error: err?.message, errorName: err?.name };
   }

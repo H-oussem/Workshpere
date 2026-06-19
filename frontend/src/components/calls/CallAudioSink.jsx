@@ -99,7 +99,7 @@ function CallAudioSink() {
       ref={audioRef}
       autoPlay
       playsInline
-      className="pointer-events-none fixed left-0 top-0 h-px w-px opacity-0"
+      className="pointer-events-none fixed -left-[9999px] -top-[9999px] h-4 w-4"
       aria-hidden="true"
     />
   );

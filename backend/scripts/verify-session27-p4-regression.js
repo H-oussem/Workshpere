@@ -182,6 +182,9 @@ function runStaticChecks() {
   checks.push(['Speaker: no volume-zero remote mute', !callAudio.includes('volume=0') && !callAudio.includes('speakerOn ? 1 : 0')]);
   const callAudioSink = readRoot('frontend/src/components/calls/CallAudioSink.jsx');
   checks.push(['Call audio: sink avoids display:none', callAudioSink.includes('<audio') && !callAudioSink.includes('className="hidden"')]);
+  checks.push(['Call audio: sink off-screen not opacity-zero', callAudioSink.includes('-left-[9999px]') && !callAudioSink.includes('opacity-0')]);
+  checks.push(['Call audio: play attempt timeout', readRoot('frontend/src/utils/callAudioDebug.js').includes('PLAY_ATTEMPT_TIMEOUT_MS') && readRoot('frontend/src/utils/callAudioDebug.js').includes('Promise.race')]);
+  checks.push(['Call audio: bind generation mutex', callsStoreSrc.includes('remoteAudioBindGeneration')]);
   checks.push(['Call audio: desktop skips setSinkId routing', callAudio.includes('isDesktopFinePointer()') && /applyRemoteAudioRoute[\s\S]*?isDesktopFinePointer/.test(callAudio)]);
   checks.push(['Call audio: debug logger present', readRoot('frontend/src/utils/callAudioDebug.js').includes('[CallAudio]')]);
   checks.push(['Call signaling: dialing state in initiateCall', callsStoreSrc.includes("callState: 'dialing'")]);

@@ -44,6 +44,7 @@ const REMOTE_AUDIO_PROBE_MAX_MS = 12_000;
 let callerMediaReadyPromise = null;
 /** Prevents overlapping bindRemoteAudio calls from thrashing srcObject. */
 let remoteAudioBindPromise = null;
+let remoteAudioBindGeneration = 0;
 
 const useCallsStore = create((set, get) => ({
   callState: 'idle',
@@ -211,62 +212,77 @@ const useCallsStore = create((set, get) => ({
       return remoteAudioBindPromise;
     }
 
+    const generation = ++remoteAudioBindGeneration;
+
     remoteAudioBindPromise = (async () => {
-      const { callAudioElement, remoteStream, speakerOn, callState, remoteAudioAttached } = get();
-      logCallAudio('bindRemoteAudio:enter', {
-        hasAudioElement: Boolean(callAudioElement),
-        remoteStream,
-        callState,
-        speakerOn,
-        remoteAudioAttached,
-        force,
-      });
+      try {
+        const { callAudioElement, remoteStream, speakerOn, callState, remoteAudioAttached } = get();
+        logCallAudio('bindRemoteAudio:enter', {
+          hasAudioElement: Boolean(callAudioElement),
+          remoteStream,
+          callState,
+          speakerOn,
+          remoteAudioAttached,
+          force,
+          generation,
+        });
 
-      if (!callAudioElement || !remoteStream) {
-        logCallAudio('bindRemoteAudio:abort-missing-element-or-stream');
-        return false;
-      }
-      if (!['connecting', 'active'].includes(callState)) {
-        logCallAudio('bindRemoteAudio:abort-call-state', { callState });
-        return false;
-      }
-
-      if (
-        !force
-        && remoteAudioAttached
-        && isRemoteAudioBound(callAudioElement, remoteStream)
-      ) {
-        logCallAudio('bindRemoteAudio:already-attached');
-        return true;
-      }
-
-      if (!isRemoteAudioBound(callAudioElement, remoteStream)) {
-        try {
-          await unlockCallAudio(callAudioElement);
-        } catch (err) {
-          logCallAudio('bindRemoteAudio:unlock-failed', {
-            errorMessage: err?.message,
-          });
+        if (!callAudioElement || !remoteStream) {
+          logCallAudio('bindRemoteAudio:abort-missing-element-or-stream');
+          return false;
         }
-      }
+        if (!['connecting', 'active'].includes(callState)) {
+          logCallAudio('bindRemoteAudio:abort-call-state', { callState });
+          return false;
+        }
 
-      const attached = await attachRemoteCallAudio(callAudioElement, remoteStream, { speakerOn });
-      logCallAudio('bindRemoteAudio:attach-result', {
-        attached,
-        audioEl: callAudioElement,
-        remoteStream,
-      });
+        if (
+          !force
+          && remoteAudioAttached
+          && isRemoteAudioBound(callAudioElement, remoteStream)
+        ) {
+          logCallAudio('bindRemoteAudio:already-attached');
+          return true;
+        }
 
-      if (attached) {
-        get().markRemoteAudioAttached();
+        if (!isRemoteAudioBound(callAudioElement, remoteStream)) {
+          try {
+            await unlockCallAudio(callAudioElement);
+          } catch (err) {
+            logCallAudio('bindRemoteAudio:unlock-failed', {
+              errorMessage: err?.message,
+            });
+          }
+        }
+
+        const attached = await attachRemoteCallAudio(callAudioElement, remoteStream, { speakerOn });
+        logCallAudio('bindRemoteAudio:attach-result', {
+          attached,
+          audioEl: callAudioElement,
+          remoteStream,
+          generation,
+        });
+
+        if (attached) {
+          get().markRemoteAudioAttached();
+        }
+        return attached;
+      } catch (err) {
+        logCallAudio('bindRemoteAudio:unhandled-error', {
+          errorName: err?.name,
+          errorMessage: err?.message,
+          generation,
+        });
+        return false;
       }
-      return attached;
     })();
 
     try {
       return await remoteAudioBindPromise;
     } finally {
-      remoteAudioBindPromise = null;
+      if (remoteAudioBindGeneration === generation) {
+        remoteAudioBindPromise = null;
+      }
     }
   },
 
@@ -532,6 +548,7 @@ const useCallsStore = create((set, get) => ({
     });
     callerMediaReadyPromise = null;
     remoteAudioBindPromise = null;
+    remoteAudioBindGeneration += 1;
     if (hadSession) {
       useCallsHistoryStore.getState().refreshRecentCalls();
     }
