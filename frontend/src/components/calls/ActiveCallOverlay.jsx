@@ -83,14 +83,8 @@ function ActiveCallOverlay() {
       return undefined;
     }
 
-    let cancelled = false;
-    shouldShowSpeakerToggle().then((supported) => {
-      if (!cancelled) setShowSpeakerControl(supported);
-    });
-
-    return () => {
-      cancelled = true;
-    };
+    setShowSpeakerControl(shouldShowSpeakerToggle());
+    return undefined;
   }, [isCallAudioActive]);
 
   useEffect(() => {

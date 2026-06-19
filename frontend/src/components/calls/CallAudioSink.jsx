@@ -1,27 +1,31 @@
 import { useEffect, useRef } from 'react';
 import useCallsStore from '../../store/callsStore';
 import { logCallAudio } from '../../utils/callAudioDebug';
+import { usesMobileElementRouting } from '../../utils/callAudioOutput';
+
+const SINK_CLASS = 'pointer-events-none fixed -left-[9999px] -top-[9999px] h-4 w-4';
 
 function CallAudioSink() {
   const audioRef = useRef(null);
-  const setCallAudioElement = useCallsStore((state) => state.setCallAudioElement);
+  const videoRef = useRef(null);
+  const setCallAudioSink = useCallsStore((state) => state.setCallAudioSink);
   const remoteStream = useCallsStore((state) => state.remoteStream);
   const remoteAudioAttached = useCallsStore((state) => state.remoteAudioAttached);
   const speakerOn = useCallsStore((state) => state.speakerOn);
   const callState = useCallsStore((state) => state.callState);
 
   useEffect(() => {
-    const audioEl = audioRef.current;
-    logCallAudio('CallAudioSink:register-element', {
-      hasElement: Boolean(audioEl),
-      audioEl,
+    const sink = { audioEl: audioRef.current, videoEl: videoRef.current };
+    logCallAudio('CallAudioSink:register-sink', {
+      hasAudio: Boolean(sink.audioEl),
+      hasVideo: Boolean(sink.videoEl),
     });
-    setCallAudioElement(audioEl);
+    setCallAudioSink(sink);
     return () => {
-      logCallAudio('CallAudioSink:unregister-element');
-      setCallAudioElement(null);
+      logCallAudio('CallAudioSink:unregister-sink');
+      setCallAudioSink({ audioEl: null, videoEl: null });
     };
-  }, [setCallAudioElement]);
+  }, [setCallAudioSink]);
 
   useEffect(() => {
     logCallAudio('CallAudioSink:effect', {
@@ -44,20 +48,10 @@ function CallAudioSink() {
     async function bindAudio(reason) {
       if (cancelled || useCallsStore.getState().remoteAudioAttached) return;
 
-      logCallAudio('CallAudioSink:bind-start', {
-        reason,
-        audioEl,
-        remoteStream,
-        callState,
-      });
+      logCallAudio('CallAudioSink:bind-start', { reason, callState });
       try {
         const attached = await useCallsStore.getState().bindRemoteAudio();
-        logCallAudio('CallAudioSink:bind-finished', {
-          reason,
-          attached,
-          audioEl,
-          remoteStream,
-        });
+        logCallAudio('CallAudioSink:bind-finished', { reason, attached });
       } catch (err) {
         logCallAudio('CallAudioSink:bind-error', {
           reason,
@@ -92,16 +86,43 @@ function CallAudioSink() {
         track.removeEventListener('ended', onTrackChange);
       });
     };
-  }, [remoteStream, speakerOn, callState, remoteAudioAttached]);
+  }, [remoteStream, callState, remoteAudioAttached]);
+
+  useEffect(() => {
+    if (!usesMobileElementRouting()) return undefined;
+    if (!remoteStream || !['connecting', 'active'].includes(callState)) return undefined;
+
+    let cancelled = false;
+    (async () => {
+      logCallAudio('CallAudioSink:mobile-route', { speakerOn });
+      await useCallsStore.getState().bindRemoteAudio({ force: true });
+      if (!cancelled) {
+        logCallAudio('CallAudioSink:mobile-route-done', { speakerOn });
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [speakerOn, remoteStream, callState]);
 
   return (
-    <audio
-      ref={audioRef}
-      autoPlay
-      playsInline
-      className="pointer-events-none fixed -left-[9999px] -top-[9999px] h-4 w-4"
-      aria-hidden="true"
-    />
+    <>
+      <audio
+        ref={audioRef}
+        autoPlay
+        playsInline
+        className={SINK_CLASS}
+        aria-hidden="true"
+      />
+      <video
+        ref={videoRef}
+        autoPlay
+        playsInline
+        className={SINK_CLASS}
+        aria-hidden="true"
+      />
+    </>
   );
 }
 

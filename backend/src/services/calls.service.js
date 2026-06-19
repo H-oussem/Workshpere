@@ -216,16 +216,21 @@ function getIceConfig() {
   const turnUrls = parseTurnUrls();
   const turnUsername = process.env.TURN_USERNAME?.trim();
   const turnCredential = process.env.TURN_CREDENTIAL?.trim();
+  const turnConfigured = turnUrls.length > 0 && Boolean(turnUsername && turnCredential);
 
-  if (turnUrls.length > 0 && turnUsername && turnCredential) {
+  if (turnConfigured) {
     iceServers.push({
       urls: turnUrls.length === 1 ? turnUrls[0] : turnUrls,
       username: turnUsername,
       credential: turnCredential,
     });
+  } else if (process.env.NODE_ENV === 'production') {
+    console.warn(
+      '[calls] TURN not configured (TURN_URLS/TURN_USERNAME/TURN_CREDENTIAL) — cellular phone-to-phone calls may fail.'
+    );
   }
 
-  return { iceServers };
+  return { iceServers, turnConfigured };
 }
 
 module.exports = {

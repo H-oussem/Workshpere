@@ -16,7 +16,21 @@ export class MediaPermissionError extends Error {
 export async function loadIceConfig() {
   if (!iceConfigPromise) {
     iceConfigPromise = Promise.race([
-      getIceConfig().then((data) => data.iceServers),
+      getIceConfig().then((data) => {
+        const iceServers = data.iceServers;
+        const hasTurn = Array.isArray(iceServers)
+          && iceServers.some((server) => server.username && server.credential);
+        logCallAudio('loadIceConfig:loaded', {
+          serverCount: iceServers?.length ?? 0,
+          hasTurn,
+        });
+        if (!hasTurn) {
+          console.warn(
+            '[WebRTC] ICE config has no TURN credentials — phone-to-phone on cellular may fail.'
+          );
+        }
+        return iceServers;
+      }),
       new Promise((_, reject) => {
         setTimeout(() => reject(new Error('ICE config timeout')), ICE_CONFIG_TIMEOUT_MS);
       }),
@@ -120,7 +134,12 @@ export async function createPeerConnection({
     iceServers = [{ urls: 'stun:stun.l.google.com:19302' }];
   }
 
-  const pc = new RTCPeerConnection({ iceServers });
+  const pc = new RTCPeerConnection({
+    iceServers,
+    iceTransportPolicy: 'all',
+    iceCandidatePoolSize: 4,
+    bundlePolicy: 'max-bundle',
+  });
 
   pc.onicecandidate = (event) => {
     if (event.candidate && onIceCandidate) {

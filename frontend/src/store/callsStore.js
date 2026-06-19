@@ -27,10 +27,14 @@ import useCallsHistoryStore from './callsHistoryStore';
 import {
   applyRemoteAudioRoute,
   attachRemoteCallAudio,
+  clearPlaybackSink,
+  EMPTY_CALL_AUDIO_SINK,
+  getActivePlaybackElement,
+  hasCallAudioSink,
   isRemoteAudioBound,
   unlockCallAudio,
 } from '../utils/callAudioOutput';
-import { logCallAudio, logPlayAttempt } from '../utils/callAudioDebug';
+import { logCallAudio } from '../utils/callAudioDebug';
 
 const CONNECTING_TIMEOUT_MS = 10_000;
 const OUTBOUND_WATCHDOG_MS = 15_000;
@@ -70,7 +74,7 @@ const useCallsStore = create((set, get) => ({
   isMuted: false,
   isMinimized: false,
   speakerOn: true,
-  callAudioElement: null,
+  callAudioSink: { ...EMPTY_CALL_AUDIO_SINK },
   startedAt: null,
   error: null,
   callStateSince: null,
@@ -216,9 +220,9 @@ const useCallsStore = create((set, get) => ({
 
     remoteAudioBindPromise = (async () => {
       try {
-        const { callAudioElement, remoteStream, speakerOn, callState, remoteAudioAttached } = get();
+        const { callAudioSink, remoteStream, speakerOn, callState, remoteAudioAttached } = get();
         logCallAudio('bindRemoteAudio:enter', {
-          hasAudioElement: Boolean(callAudioElement),
+          hasAudioSink: hasCallAudioSink(callAudioSink),
           remoteStream,
           callState,
           speakerOn,
@@ -227,7 +231,7 @@ const useCallsStore = create((set, get) => ({
           generation,
         });
 
-        if (!callAudioElement || !remoteStream) {
+        if (!hasCallAudioSink(callAudioSink) || !remoteStream) {
           logCallAudio('bindRemoteAudio:abort-missing-element-or-stream');
           return false;
         }
@@ -239,15 +243,15 @@ const useCallsStore = create((set, get) => ({
         if (
           !force
           && remoteAudioAttached
-          && isRemoteAudioBound(callAudioElement, remoteStream)
+          && isRemoteAudioBound(callAudioSink, remoteStream, speakerOn)
         ) {
           logCallAudio('bindRemoteAudio:already-attached');
           return true;
         }
 
-        if (!isRemoteAudioBound(callAudioElement, remoteStream)) {
+        if (!isRemoteAudioBound(callAudioSink, remoteStream, speakerOn)) {
           try {
-            await unlockCallAudio(callAudioElement);
+            await unlockCallAudio(callAudioSink, speakerOn);
           } catch (err) {
             logCallAudio('bindRemoteAudio:unlock-failed', {
               errorMessage: err?.message,
@@ -255,10 +259,10 @@ const useCallsStore = create((set, get) => ({
           }
         }
 
-        const attached = await attachRemoteCallAudio(callAudioElement, remoteStream, { speakerOn });
+        const attached = await attachRemoteCallAudio(callAudioSink, remoteStream, { speakerOn });
         logCallAudio('bindRemoteAudio:attach-result', {
           attached,
-          audioEl: callAudioElement,
+          audioEl: getActivePlaybackElement(callAudioSink, speakerOn),
           remoteStream,
           generation,
         });
@@ -315,7 +319,7 @@ const useCallsStore = create((set, get) => ({
     let bindRetryCount = 0;
 
     const probeId = setInterval(() => {
-      const { callState, remoteStream, remoteAudioAttached, callAudioElement } = get();
+      const { callState, remoteStream, remoteAudioAttached, callAudioSink, speakerOn } = get();
       if (!['connecting', 'active'].includes(callState)) {
         get().clearRemoteAudioProbe();
         return;
@@ -338,8 +342,8 @@ const useCallsStore = create((set, get) => ({
 
       if (
         remoteStream
-        && callAudioElement
-        && isRemoteAudioBound(callAudioElement, remoteStream)
+        && hasCallAudioSink(callAudioSink)
+        && isRemoteAudioBound(callAudioSink, remoteStream, speakerOn)
       ) {
         logCallAudio('remoteAudioProbe:detect-bound-mark-attached');
         get().markRemoteAudioAttached();
@@ -382,7 +386,7 @@ const useCallsStore = create((set, get) => ({
     set({ localStream });
 
     try {
-      await unlockCallAudio(get().callAudioElement);
+      await unlockCallAudio(get().callAudioSink, get().speakerOn);
     } catch {
       // Audio routing is best-effort at call start.
     }
@@ -512,16 +516,14 @@ const useCallsStore = create((set, get) => ({
   },
 
   teardownCall: () => {
-    const { peerConnection, localStream, callSessionId, callAudioElement } = get();
+    const { peerConnection, localStream, callSessionId, callAudioSink } = get();
     const hadSession = Boolean(callSessionId);
     get().clearConnectingTimer();
     get().clearOutboundWatchdog();
     get().clearRemoteAudioProbe();
     get().clearIceDisconnectedTimer();
     closePeerConnection(peerConnection, localStream);
-    if (callAudioElement) {
-      callAudioElement.srcObject = null;
-    }
+    clearPlaybackSink(callAudioSink);
     set({
       callState: 'idle',
       callSessionId: null,
@@ -556,25 +558,32 @@ const useCallsStore = create((set, get) => ({
 
   setMinimized: (value) => set({ isMinimized: value }),
 
-  setCallAudioElement: (element) => {
-    logCallAudio('setCallAudioElement', { hasElement: Boolean(element), audioEl: element });
-    set({ callAudioElement: element });
-    if (element) {
+  setCallAudioSink: (sink) => {
+    const nextSink = {
+      audioEl: sink?.audioEl ?? null,
+      videoEl: sink?.videoEl ?? null,
+    };
+    logCallAudio('setCallAudioSink', {
+      hasAudio: Boolean(nextSink.audioEl),
+      hasVideo: Boolean(nextSink.videoEl),
+    });
+    set({ callAudioSink: nextSink });
+    if (hasCallAudioSink(nextSink)) {
       get().bindRemoteAudio();
     }
   },
 
   toggleSpeaker: async () => {
-    const { speakerOn, callAudioElement, remoteStream } = get();
+    const { speakerOn, callAudioSink, remoteStream } = get();
     const nextSpeakerOn = !speakerOn;
-    set({ speakerOn: nextSpeakerOn });
-    if (callAudioElement && remoteStream) {
-      await attachRemoteCallAudio(callAudioElement, remoteStream, {
-        speakerOn: nextSpeakerOn,
-        forceReattach: true,
-      });
-    } else if (callAudioElement) {
-      await applyRemoteAudioRoute(callAudioElement, { speakerOn: nextSpeakerOn });
+    set({ speakerOn: nextSpeakerOn, remoteAudioAttached: false });
+    if (hasCallAudioSink(callAudioSink) && remoteStream) {
+      await get().bindRemoteAudio({ force: true });
+    } else if (hasCallAudioSink(callAudioSink)) {
+      const audioEl = getActivePlaybackElement(callAudioSink, nextSpeakerOn);
+      if (audioEl) {
+        await applyRemoteAudioRoute(audioEl, { speakerOn: nextSpeakerOn });
+      }
     }
   },
 
@@ -834,7 +843,7 @@ const useCallsStore = create((set, get) => ({
         ]);
         set({ localStream: stream });
         try {
-          await unlockCallAudio(get().callAudioElement);
+          await unlockCallAudio(get().callAudioSink, get().speakerOn);
         } catch {
           // Audio routing is best-effort at call start.
         }
@@ -888,7 +897,7 @@ const useCallsStore = create((set, get) => ({
       get().addLocalTracksToPeer();
 
       try {
-        await unlockCallAudio(get().callAudioElement);
+        await unlockCallAudio(get().callAudioSink, get().speakerOn);
       } catch {
         // Audio routing is best-effort at accept.
       }
@@ -1048,7 +1057,7 @@ const useCallsStore = create((set, get) => ({
 
     try {
       const localStream = await getLocalAudioStream();
-      await unlockCallAudio(get().callAudioElement);
+      await unlockCallAudio(get().callAudioSink, get().speakerOn);
       set({ localStream, error: null });
 
       if (isCaller) {

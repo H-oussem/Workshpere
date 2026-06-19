@@ -183,6 +183,10 @@ function runStaticChecks() {
   const callAudioSink = readRoot('frontend/src/components/calls/CallAudioSink.jsx');
   checks.push(['Call audio: sink avoids display:none', callAudioSink.includes('<audio') && !callAudioSink.includes('className="hidden"')]);
   checks.push(['Call audio: sink off-screen not opacity-zero', callAudioSink.includes('-left-[9999px]') && !callAudioSink.includes('opacity-0')]);
+  checks.push(['Call audio: mobile video speaker sink', callAudioSink.includes('<video') && callAudioSink.includes('playsInline')]);
+  checks.push(['Call audio: mobile element routing helper', callAudio.includes('usesMobileElementRouting') && callAudio.includes('getActivePlaybackElement')]);
+  checks.push(['Call audio: isMobileDevice UA detection', callAudio.includes('isIOSDevice') && callAudio.includes('isAndroidDevice')]);
+  checks.push(['Call audio: callAudioSink store', callsStoreSrc.includes('callAudioSink') && callsStoreSrc.includes('setCallAudioSink')]);
   checks.push(['Call audio: play attempt timeout', readRoot('frontend/src/utils/callAudioDebug.js').includes('PLAY_ATTEMPT_TIMEOUT_MS') && readRoot('frontend/src/utils/callAudioDebug.js').includes('Promise.race')]);
   checks.push(['Call audio: bind generation mutex', callsStoreSrc.includes('remoteAudioBindGeneration')]);
   checks.push(['Call audio: desktop skips setSinkId routing', callAudio.includes('isDesktopFinePointer()') && /applyRemoteAudioRoute[\s\S]*?isDesktopFinePointer/.test(callAudio)]);
@@ -284,7 +288,9 @@ function runStaticChecks() {
   })()]);
   checks.push(['Call lifecycle: server releases orphan sessions on initiate', callHandlers.includes('releaseOrphanSessionsForUsers')]);
   checks.push(['Call lifecycle: call_end socket ack', callHandlers.includes('alreadyEnded')]);
-  checks.push(['Speaker: desktop fine pointer hides toggle', callAudio.includes('isDesktopFinePointer') && readRoot('frontend/src/components/calls/ActiveCallOverlay.jsx').includes('shouldShowSpeakerToggle')]);
+  checks.push(['Speaker: mobile device shows toggle', callAudio.includes('isMobileDevice') && readRoot('frontend/src/components/calls/ActiveCallOverlay.jsx').includes('shouldShowSpeakerToggle')]);
+  checks.push(['WebRTC: iceCandidatePoolSize', readRoot('frontend/src/services/webrtc.service.js').includes('iceCandidatePoolSize')]);
+  checks.push(['TURN: turnConfigured flag', callsServiceBe.includes('turnConfigured')]);
   checks.push(['Call signaling: emitCallAccept before setupPeerConnection', (() => {
     const fn = callsStoreSrc.match(/acceptCall:\s*async[\s\S]*?\n  \},/)?.[0] || '';
     const pcIdx = fn.indexOf('setupPeerConnection');
