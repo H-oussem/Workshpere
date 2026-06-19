@@ -2,7 +2,7 @@ import { getIceConfig } from './calls.service';
 
 let iceConfigPromise = null;
 const ICE_CONFIG_TIMEOUT_MS = 5_000;
-const ICE_GATHER_TIMEOUT_MS = 3_000;
+const ICE_GATHER_TIMEOUT_MS = 8_000;
 
 export class MediaPermissionError extends Error {
   constructor(code, message) {
@@ -141,12 +141,9 @@ export async function createPeerConnection({
   };
 
   pc.oniceconnectionstatechange = () => {
-    const { iceConnectionState } = pc;
-    if (iceConnectionState === 'connected' || iceConnectionState === 'completed') {
-      onIceConnectionStateChange?.(iceConnectionState);
-    }
-    if (iceConnectionState === 'failed' || iceConnectionState === 'disconnected') {
-      console.warn('[WebRTC] ICE connection state:', iceConnectionState);
+    onIceConnectionStateChange?.(pc.iceConnectionState);
+    if (pc.iceConnectionState === 'failed' || pc.iceConnectionState === 'disconnected') {
+      console.warn('[WebRTC] ICE connection state:', pc.iceConnectionState);
     }
   };
 

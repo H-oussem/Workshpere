@@ -1,5 +1,12 @@
 import useCallsStore from '../../store/callsStore';
 
+function formatCallStartError(error) {
+  if (error === 'Call server unreachable') {
+    return 'Realtime server disconnected during call. Check the green socket dot and retry.';
+  }
+  return error;
+}
+
 function CallStartErrorBanner() {
   const callState = useCallsStore((s) => s.callState);
   const error = useCallsStore((s) => s.error);
@@ -12,7 +19,7 @@ function CallStartErrorBanner() {
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-semantic-error/30 bg-card-base px-4 py-3 shadow-premium-md">
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-semantic-error">Call Failed</p>
-          <p className="text-xs text-ink-muted">{error}</p>
+          <p className="text-xs text-ink-muted">{formatCallStartError(error)}</p>
         </div>
         <button
           type="button"

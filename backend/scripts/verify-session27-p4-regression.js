@@ -218,7 +218,16 @@ function runStaticChecks() {
   })()]);
   checks.push(['Call connecting: ontrack track-only fallback', /event\.track\s*\?\s*new MediaStream\(\[event\.track\]\)/.test(readRoot('frontend/src/services/webrtc.service.js'))]);
   checks.push(['Call connecting: live callSessionId in ICE callback', callsStoreSrc.includes('const sessionId = get().callSessionId')]);
-  checks.push(['Call connecting: late-media renegotiate in initiateCall', callsStoreSrc.includes('peerConnection.getSenders().length === 0') && callsStoreSrc.includes('emitLocalOffer')]);
+  checks.push(['Call connecting: no duplicate offer in initiateCall', !(() => {
+    const fn = callsStoreSrc.match(/initiateCall:\s*async[\s\S]*?\n  \},/)?.[0] || '';
+    return fn.includes('emitLocalOffer');
+  })()]);
+  checks.push(['Call signaling: localOfferSent guard', callsStoreSrc.includes('localOfferSent')]);
+  checks.push(['Call ICE: emitCallIceCandidate uses retry/queue', socketService.includes('pendingIceCandidateEmits') && socketService.includes('flushPendingIceCandidateEmits')]);
+  checks.push(['Call ICE: 8s gather timeout', readRoot('frontend/src/services/webrtc.service.js').includes('ICE_GATHER_TIMEOUT_MS = 8_000')]);
+  checks.push(['Call signaling: 15s SDP emit timeout', socketService.includes('CALL_SIGNAL_EMIT_TIMEOUT_MS = 15000')]);
+  checks.push(['Call ICE: restartIce recovery', callsStoreSrc.includes('attemptIceRestart') && callsStoreSrc.includes('restartIce()')]);
+  checks.push(['Call errors: connection failed banner uses store error', readRoot('frontend/src/components/calls/CallConnectionFailedBanner.jsx').includes('formatConnectionFailedMessage')]);
   checks.push(['Call ICE: serializeIceCandidate in store', callsStoreSrc.includes('serializeIceCandidate(candidate)')]);
   checks.push(['Call ICE: waitForIceGathering before emit', callsStoreSrc.includes('waitForIceGatheringComplete') && callsStoreSrc.includes('emitLocalOffer')]);
   checks.push(['Call ICE: flushPendingIceCandidates loop', callsStoreSrc.includes('flushPendingIceCandidates')]);
@@ -237,7 +246,7 @@ function runStaticChecks() {
     return mediaIdx !== -1 && connectingIdx !== -1 && mediaIdx < connectingIdx;
   })()]);
   checks.push(['Call audio: bindRemoteAudio helper', callsStoreSrc.includes('bindRemoteAudio')]);
-  checks.push(['Call audio: CallAudioSink rebinds remote stream', readRoot('frontend/src/components/calls/CallAudioSink.jsx').includes('attachRemoteCallAudio')]);
+  checks.push(['Call audio: CallAudioSink rebinds remote stream', readRoot('frontend/src/components/calls/CallAudioSink.jsx').includes('bindRemoteAudio')]);
   checks.push(['Call audio: no force-active without remote stream', !callsStoreSrc.includes("set({ callState: 'active', startedAt: Date.now() });\n    }\n  },\n\n  clearConnectingTimer")]);
   checks.push(['Call audio: scheduleRemoteAudioProbe', callsStoreSrc.includes('scheduleRemoteAudioProbe')]);
   checks.push(['Call audio: probe retries bind when stream exists', callsStoreSrc.includes('remoteAudioAttached') && callsStoreSrc.includes('bindRemoteAudio()')]);

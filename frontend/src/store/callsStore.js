@@ -34,7 +34,7 @@ import {
 const CONNECTING_TIMEOUT_MS = 10_000;
 const OUTBOUND_WATCHDOG_MS = 15_000;
 const STALE_CALL_STATE_MS = 60_000;
-const ICE_CONFIG_TIMEOUT_MS = 5_000;
+const ICE_DISCONNECTED_RESTART_MS = 5_000;
 
 /** Shared promise so handleCallAccepted reuses initiateCall mic capture (same user gesture). */
 let callerMediaReadyPromise = null;
@@ -54,6 +54,9 @@ const useCallsStore = create((set, get) => ({
   acceptingCall: false,
   acceptEmitted: false,
   negotiatingCall: false,
+  localOfferSent: false,
+  iceRestartAttempted: false,
+  iceDisconnectedTimerId: null,
   remoteAudioAttached: false,
   remoteAudioProbeId: null,
   isMuted: false,
@@ -271,10 +274,13 @@ const useCallsStore = create((set, get) => ({
   },
 
   emitLocalOffer: async (pc, callSessionId) => {
+    if (get().localOfferSent) return;
+
     await waitForIceGatheringComplete(pc);
     const sdp = serializeSessionDescription(pc.localDescription);
     if (!sdp) throw new Error('Failed to create call offer');
     await emitCallOffer(callSessionId, sdp);
+    set({ localOfferSent: true });
   },
 
   emitLocalAnswer: async (pc, callSessionId) => {
@@ -282,6 +288,43 @@ const useCallsStore = create((set, get) => ({
     const sdp = serializeSessionDescription(pc.localDescription);
     if (!sdp) throw new Error('Failed to create call answer');
     await emitCallAnswer(callSessionId, sdp);
+  },
+
+  clearIceDisconnectedTimer: () => {
+    const { iceDisconnectedTimerId } = get();
+    if (iceDisconnectedTimerId) {
+      clearTimeout(iceDisconnectedTimerId);
+      set({ iceDisconnectedTimerId: null });
+    }
+  },
+
+  failConnection: (error) => {
+    get().clearConnectingTimer();
+    get().clearIceDisconnectedTimer();
+    set({ callState: 'CONNECTION_FAILED', error });
+  },
+
+  attemptIceRestart: async (pc) => {
+    const { callSessionId, isCaller, iceRestartAttempted, callState } = get();
+    if (!pc || !callSessionId || iceRestartAttempted) return false;
+    if (!['connecting', 'active'].includes(callState)) return false;
+
+    set({ iceRestartAttempted: true });
+
+    try {
+      if (isCaller) {
+        get().addLocalTracksToPeer();
+        pc.restartIce();
+        set({ localOfferSent: false });
+        await createOffer(pc);
+        await get().emitLocalOffer(pc, callSessionId);
+      } else {
+        await emitCallRetryRequest(callSessionId);
+      }
+      return true;
+    } catch {
+      return false;
+    }
   },
 
   promoteCallIfConnected: (pc) => {
@@ -331,6 +374,7 @@ const useCallsStore = create((set, get) => ({
     get().clearConnectingTimer();
     get().clearOutboundWatchdog();
     get().clearRemoteAudioProbe();
+    get().clearIceDisconnectedTimer();
     closePeerConnection(peerConnection, localStream);
     if (callAudioElement) {
       callAudioElement.srcObject = null;
@@ -353,6 +397,8 @@ const useCallsStore = create((set, get) => ({
       acceptingCall: false,
       acceptEmitted: false,
       negotiatingCall: false,
+      localOfferSent: false,
+      iceRestartAttempted: false,
       remoteAudioAttached: false,
       callStateSince: null,
     });
@@ -393,7 +439,7 @@ const useCallsStore = create((set, get) => ({
         const sessionId = get().callSessionId;
         const payload = serializeIceCandidate(candidate);
         if (sessionId && payload) {
-          emitCallIceCandidate(sessionId, payload);
+          void emitCallIceCandidate(sessionId, payload);
         }
       },
       onTrack: (stream) => {
@@ -405,13 +451,38 @@ const useCallsStore = create((set, get) => ({
           get().promoteCallIfConnected(pc);
         }
         if (state === 'failed') {
-          get().clearConnectingTimer();
-          set({ callState: 'CONNECTION_FAILED', error: 'Peer connection failed' });
+          void get().attemptIceRestart(pc).then((restarted) => {
+            if (!restarted) {
+              get().failConnection('Peer connection failed');
+            }
+          });
         }
       },
       onIceConnectionStateChange: (state) => {
         if (state === 'connected' || state === 'completed') {
+          get().clearIceDisconnectedTimer();
           get().promoteCallIfConnected(pc);
+        }
+        if (state === 'disconnected') {
+          get().clearIceDisconnectedTimer();
+          const timerId = setTimeout(() => {
+            if (pc.iceConnectionState === 'disconnected') {
+              void get().attemptIceRestart(pc).then((restarted) => {
+                if (!restarted) {
+                  get().failConnection('Peer connection failed');
+                }
+              });
+            }
+          }, ICE_DISCONNECTED_RESTART_MS);
+          set({ iceDisconnectedTimerId: timerId });
+        }
+        if (state === 'failed') {
+          get().clearIceDisconnectedTimer();
+          void get().attemptIceRestart(pc).then((restarted) => {
+            if (!restarted) {
+              get().failConnection('Peer connection failed');
+            }
+          });
         }
       },
     });
@@ -561,19 +632,6 @@ const useCallsStore = create((set, get) => ({
       })();
 
       await callerMediaReadyPromise;
-
-      const { peerConnection, callSessionId, callState, isCaller } = get();
-      if (
-        isCaller &&
-        peerConnection &&
-        callSessionId &&
-        callState === 'connecting' &&
-        peerConnection.getSenders().length === 0
-      ) {
-        get().addLocalTracksToPeer();
-        await createOffer(peerConnection);
-        await get().emitLocalOffer(peerConnection, callSessionId);
-      }
     } catch (err) {
       callerMediaReadyPromise = null;
       get().clearOutboundWatchdog();
@@ -687,6 +745,8 @@ const useCallsStore = create((set, get) => ({
       pendingIceCandidates: [],
       remoteDescriptionSet: false,
       remoteAudioAttached: false,
+      localOfferSent: false,
+      iceRestartAttempted: false,
       error: null,
     });
     get().startConnectingTimer();

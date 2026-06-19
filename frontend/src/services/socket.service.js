@@ -13,38 +13,35 @@ let presenceListenersBound = false;
 let pendingChannelJoinId = null;
 let connectPromise = null;
 let pendingCallHandlers = null;
+const pendingIceCandidateEmits = [];
 
 const CALL_EMIT_TIMEOUT_MS = 3000;
+const CALL_SIGNAL_EMIT_TIMEOUT_MS = 15000;
 
 async function emitWithRetry(emitFn, timeoutMs = CALL_EMIT_TIMEOUT_MS) {
   if (!socket) {
     throw new Error('Call server unreachable');
   }
 
-  if (socket.connected) {
-    emitFn();
-    return;
-  }
-
-  await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      socket.off('connect', onConnect);
-      reject(new Error('Call server unreachable'));
-    }, timeoutMs);
-
-    function onConnect() {
-      clearTimeout(timer);
-      resolve();
-    }
-
-    socket.once('connect', onConnect);
-  });
-
   if (!socket.connected) {
-    throw new Error('Call server unreachable');
+    await waitForSocketConnected(socket, timeoutMs);
   }
 
   emitFn();
+}
+
+async function flushPendingIceCandidateEmits() {
+  while (pendingIceCandidateEmits.length > 0 && socket?.connected) {
+    const payload = pendingIceCandidateEmits[0];
+    try {
+      await emitWithRetry(() => {
+        socket.emit('call_ice_candidate', payload);
+      }, CALL_SIGNAL_EMIT_TIMEOUT_MS);
+      pendingIceCandidateEmits.shift();
+    } catch {
+      break;
+    }
+  }
 }
 
 export function waitForSocketConnected(sock, timeoutMs = 15000) {
@@ -58,7 +55,7 @@ export function waitForSocketConnected(sock, timeoutMs = 15000) {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       cleanup();
-      reject(new Error('Socket connect timeout'));
+      reject(new Error('Call server unreachable'));
     }, timeoutMs);
 
     function onConnect() {
@@ -122,6 +119,7 @@ function bindSocketLifecycle(sock) {
   sock.on('connect', () => {
     socketStore.setConnected();
     attachCallHandlers();
+    flushPendingIceCandidateEmits().catch(() => {});
   });
 
   sock.on('disconnect', () => {
@@ -283,30 +281,48 @@ export function bindCallHandlers(handlers) {
 export async function emitCallInitiate(receiverId) {
   await emitWithRetry(() => {
     socket.emit('call_initiate', { receiverId: Number(receiverId) });
-  });
+  }, CALL_SIGNAL_EMIT_TIMEOUT_MS);
 }
 
 export async function emitCallAccept(callSessionId) {
   await emitWithRetry(() => {
     socket.emit('call_accept', { callSessionId });
-  });
+  }, CALL_SIGNAL_EMIT_TIMEOUT_MS);
 }
 
 export async function emitCallOffer(callSessionId, sdp) {
   await emitWithRetry(() => {
     socket.emit('call_offer', { callSessionId, sdp });
-  });
+  }, CALL_SIGNAL_EMIT_TIMEOUT_MS);
 }
 
 export async function emitCallAnswer(callSessionId, sdp) {
   await emitWithRetry(() => {
     socket.emit('call_answer', { callSessionId, sdp });
-  });
+  }, CALL_SIGNAL_EMIT_TIMEOUT_MS);
 }
 
 export async function emitCallIceCandidate(callSessionId, candidate) {
-  if (!socket?.connected) return;
-  socket.emit('call_ice_candidate', { callSessionId, candidate });
+  const payload = { callSessionId, candidate };
+
+  if (!socket) {
+    pendingIceCandidateEmits.push(payload);
+    return;
+  }
+
+  if (!socket.connected) {
+    pendingIceCandidateEmits.push(payload);
+    return;
+  }
+
+  try {
+    await emitWithRetry(() => {
+      socket.emit('call_ice_candidate', payload);
+    }, CALL_SIGNAL_EMIT_TIMEOUT_MS);
+    await flushPendingIceCandidateEmits();
+  } catch {
+    pendingIceCandidateEmits.push(payload);
+  }
 }
 
 export async function emitCallDecline(callSessionId) {
@@ -330,7 +346,7 @@ export async function emitCallEnd(callSessionId) {
 export async function emitCallRetryRequest(callSessionId) {
   await emitWithRetry(() => {
     socket.emit('call_retry_request', { callSessionId });
-  });
+  }, CALL_SIGNAL_EMIT_TIMEOUT_MS);
 }
 
 export function disconnectSocket() {
@@ -345,6 +361,7 @@ export function disconnectSocket() {
     pendingChannelJoinId = null;
     connectPromise = null;
     pendingCallHandlers = null;
+    pendingIceCandidateEmits.length = 0;
     useSocketStore.getState().reset();
   }
 }
