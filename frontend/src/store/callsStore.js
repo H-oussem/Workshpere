@@ -34,6 +34,10 @@ import {
 const CONNECTING_TIMEOUT_MS = 10_000;
 const OUTBOUND_WATCHDOG_MS = 15_000;
 const STALE_CALL_STATE_MS = 60_000;
+const ICE_CONFIG_TIMEOUT_MS = 5_000;
+
+/** Shared promise so handleCallAccepted reuses initiateCall mic capture (same user gesture). */
+let callerMediaReadyPromise = null;
 
 const useCallsStore = create((set, get) => ({
   callState: 'idle',
@@ -49,6 +53,7 @@ const useCallsStore = create((set, get) => ({
   outboundWatchdogId: null,
   acceptingCall: false,
   acceptEmitted: false,
+  negotiatingCall: false,
   isMuted: false,
   isMinimized: false,
   speakerOn: true,
@@ -140,6 +145,10 @@ const useCallsStore = create((set, get) => ({
     let { localStream } = get();
     if (localStream) return localStream;
 
+    if (callerMediaReadyPromise) {
+      return callerMediaReadyPromise;
+    }
+
     await loadIceConfig();
     localStream = await getLocalAudioStream();
     set({ localStream });
@@ -189,8 +198,16 @@ const useCallsStore = create((set, get) => ({
   promoteCallIfConnected: (pc) => {
     if (!pc) return;
     const { callState, remoteStream } = get();
-    if (callState === 'connecting' && !remoteStream) {
-      get().activateRemoteStream(null, pc);
+    if (callState !== 'connecting' || remoteStream) return;
+
+    const iceUp = pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed';
+    const connUp = pc.connectionState === 'connected';
+    if (!iceUp && !connUp) return;
+
+    get().activateRemoteStream(null, pc);
+    if (get().callState === 'connecting') {
+      get().clearConnectingTimer();
+      set({ callState: 'active', startedAt: Date.now() });
     }
   },
 
@@ -239,8 +256,10 @@ const useCallsStore = create((set, get) => ({
       error: null,
       acceptingCall: false,
       acceptEmitted: false,
+      negotiatingCall: false,
       callStateSince: null,
     });
+    callerMediaReadyPromise = null;
     if (hadSession) {
       useCallsHistoryStore.getState().refreshRecentCalls();
     }
@@ -323,7 +342,16 @@ const useCallsStore = create((set, get) => ({
 
   handleRemoteOffer: async (sdp) => {
     try {
-      let { peerConnection, pendingIceCandidates, localStream } = get();
+      if (!sdp?.type || !sdp?.sdp) {
+        throw new Error('Invalid call offer');
+      }
+
+      let { peerConnection, pendingIceCandidates, localStream, callState } = get();
+
+      if (callState === 'incoming') {
+        get().touchCallState({ callState: 'connecting' });
+        get().startConnectingTimer();
+      }
 
       if (!peerConnection) {
         await get().setupPeerConnection();
@@ -362,6 +390,10 @@ const useCallsStore = create((set, get) => ({
 
   handleRemoteAnswer: async (sdp) => {
     try {
+      if (!sdp?.type || !sdp?.sdp) {
+        throw new Error('Invalid call answer');
+      }
+
       let { peerConnection } = get();
       if (!peerConnection) {
         for (let attempt = 0; attempt < 40 && !peerConnection; attempt += 1) {
@@ -408,17 +440,21 @@ const useCallsStore = create((set, get) => ({
     try {
       await emitCallInitiate(receiverId);
 
-      const [, localStream] = await Promise.all([
-        loadIceConfig(),
-        getLocalAudioStream(),
-      ]);
-      set({ localStream });
+      callerMediaReadyPromise = (async () => {
+        const [, stream] = await Promise.all([
+          loadIceConfig(),
+          getLocalAudioStream(),
+        ]);
+        set({ localStream: stream });
+        try {
+          await unlockCallAudio(get().callAudioElement);
+        } catch {
+          // Audio routing is best-effort at call start.
+        }
+        return stream;
+      })();
 
-      try {
-        await unlockCallAudio(get().callAudioElement);
-      } catch {
-        // Audio routing is best-effort at call start.
-      }
+      await callerMediaReadyPromise;
 
       const { peerConnection, callSessionId, callState, isCaller } = get();
       if (
@@ -433,6 +469,7 @@ const useCallsStore = create((set, get) => ({
         await get().emitLocalOffer(peerConnection, callSessionId);
       }
     } catch (err) {
+      callerMediaReadyPromise = null;
       get().clearOutboundWatchdog();
       const { callSessionId } = get();
       if (callSessionId) {
@@ -462,11 +499,12 @@ const useCallsStore = create((set, get) => ({
     if (callState !== 'incoming' || !callSessionId) return;
 
     set({ acceptingCall: true, error: null });
+    get().touchCallState({ callState: 'connecting' });
+    get().startConnectingTimer();
 
     try {
-      const [, , localStream] = await Promise.all([
+      const [, localStream] = await Promise.all([
         get().setupPeerConnection(),
-        loadIceConfig(),
         getLocalAudioStream(),
       ]);
       set({ localStream });
@@ -480,9 +518,6 @@ const useCallsStore = create((set, get) => ({
 
       await emitCallAccept(callSessionId);
       set({ acceptEmitted: true });
-
-      get().touchCallState({ callState: 'connecting' });
-      get().startConnectingTimer();
     } catch (err) {
       if (err instanceof MediaPermissionError && err.code === 'PERMISSION_DENIED') {
         try {
@@ -643,14 +678,16 @@ const useCallsStore = create((set, get) => ({
   },
 
   handleCallAccepted: async () => {
-    const { callSessionId, isCaller } = get();
-    if (!isCaller || !callSessionId) return;
+    const { callSessionId, isCaller, negotiatingCall } = get();
+    if (!isCaller || !callSessionId || negotiatingCall) return;
 
-    get().touchCallState({ callState: 'connecting', error: null });
-    get().startConnectingTimer();
+    set({ negotiatingCall: true, error: null });
 
     try {
       await get().ensureCallerMediaReady();
+      get().touchCallState({ callState: 'connecting' });
+      get().startConnectingTimer();
+
       const { pc } = await get().setupPeerConnection();
       get().addLocalTracksToPeer();
       await createOffer(pc);
@@ -663,6 +700,8 @@ const useCallsStore = create((set, get) => ({
       }
       get().teardownCall();
       set({ error: err.message || 'Failed to start call connection' });
+    } finally {
+      set({ negotiatingCall: false });
     }
   },
 

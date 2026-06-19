@@ -1,6 +1,8 @@
 import { getIceConfig } from './calls.service';
 
 let iceConfigPromise = null;
+const ICE_CONFIG_TIMEOUT_MS = 5_000;
+const ICE_GATHER_TIMEOUT_MS = 3_000;
 
 export class MediaPermissionError extends Error {
   constructor(code, message) {
@@ -12,12 +14,15 @@ export class MediaPermissionError extends Error {
 
 export async function loadIceConfig() {
   if (!iceConfigPromise) {
-    iceConfigPromise = getIceConfig()
-      .then((data) => data.iceServers)
-      .catch((err) => {
-        iceConfigPromise = null;
-        throw err;
-      });
+    iceConfigPromise = Promise.race([
+      getIceConfig().then((data) => data.iceServers),
+      new Promise((_, reject) => {
+        setTimeout(() => reject(new Error('ICE config timeout')), ICE_CONFIG_TIMEOUT_MS);
+      }),
+    ]).catch((err) => {
+      iceConfigPromise = null;
+      throw err;
+    });
   }
   return iceConfigPromise;
 }
@@ -77,7 +82,7 @@ export function normalizeIceCandidate(candidate) {
   return init;
 }
 
-export async function waitForIceGatheringComplete(pc, timeoutMs = 8000) {
+export async function waitForIceGatheringComplete(pc, timeoutMs = ICE_GATHER_TIMEOUT_MS) {
   if (pc.iceGatheringState === 'complete') return;
 
   await new Promise((resolve) => {
@@ -86,12 +91,16 @@ export async function waitForIceGatheringComplete(pc, timeoutMs = 8000) {
     const check = () => {
       if (pc.iceGatheringState === 'complete') {
         clearTimeout(timer);
-        pc.removeEventListener('icegatheringstatechange', check);
         resolve();
       }
     };
 
     pc.addEventListener('icegatheringstatechange', check);
+    const previous = pc.onicegatheringstatechange;
+    pc.onicegatheringstatechange = () => {
+      if (typeof previous === 'function') previous();
+      check();
+    };
     check();
   });
 }

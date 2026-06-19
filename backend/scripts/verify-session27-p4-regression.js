@@ -189,15 +189,14 @@ function runStaticChecks() {
   })()]);
   checks.push(['Call ultimate: emitCallAccept before startConnectingTimer', (() => {
     const fn = callsStoreSrc.match(/acceptCall:\s*async[\s\S]*?\n  \},/)?.[0] || '';
-    const emitIdx = fn.indexOf('emitCallAccept');
     const timerIdx = fn.indexOf('startConnectingTimer');
-    return emitIdx !== -1 && timerIdx !== -1 && emitIdx < timerIdx;
+    const emitIdx = fn.indexOf('emitCallAccept');
+    return timerIdx !== -1 && emitIdx !== -1 && timerIdx < emitIdx;
   })()]);
   checks.push(['Call ultimate: parallel accept prep', (() => {
     const fn = callsStoreSrc.match(/acceptCall:\s*async[\s\S]*?\n  \},/)?.[0] || '';
     return fn.includes('Promise.all') &&
       fn.includes('get().setupPeerConnection()') &&
-      fn.includes('loadIceConfig()') &&
       fn.includes('getLocalAudioStream()');
   })()]);
   checks.push(['Call ultimate: 60s ring timeout', /RING_TIMEOUT_MS\s*=\s*60_000/.test(callsServiceBe)]);
@@ -224,6 +223,19 @@ function runStaticChecks() {
   checks.push(['Call ICE: waitForIceGathering before emit', callsStoreSrc.includes('waitForIceGatheringComplete') && callsStoreSrc.includes('emitLocalOffer')]);
   checks.push(['Call ICE: flushPendingIceCandidates loop', callsStoreSrc.includes('flushPendingIceCandidates')]);
   checks.push(['Call ICE: serializeSessionDescription helper', readRoot('frontend/src/services/webrtc.service.js').includes('serializeSessionDescription')]);
+  checks.push(['Call flow: acceptCall sets connecting before async prep', (() => {
+    const fn = callsStoreSrc.match(/acceptCall:\s*async[\s\S]*?\n  \},/)?.[0] || '';
+    const connectingIdx = fn.indexOf("callState: 'connecting'");
+    const setupIdx = fn.indexOf('setupPeerConnection');
+    return connectingIdx !== -1 && setupIdx !== -1 && connectingIdx < setupIdx;
+  })()]);
+  checks.push(['Call flow: callerMediaReadyPromise shared', callsStoreSrc.includes('callerMediaReadyPromise')]);
+  checks.push(['Call flow: handleCallAccepted awaits media before connecting', (() => {
+    const fn = callsStoreSrc.match(/handleCallAccepted:\s*async[\s\S]*?\n  \},/)?.[0] || '';
+    const mediaIdx = fn.indexOf('ensureCallerMediaReady');
+    const connectingIdx = fn.indexOf("callState: 'connecting'");
+    return mediaIdx !== -1 && connectingIdx !== -1 && mediaIdx < connectingIdx;
+  })()]);
   checks.push(['Call signaling: setupPeerConnection before emitCallAccept', (() => {
     const fn = callsStoreSrc.match(/acceptCall:\s*async[\s\S]*?\n  \},/)?.[0] || '';
     const pcIdx = fn.indexOf('setupPeerConnection');
