@@ -219,7 +219,11 @@ function runStaticChecks() {
   })()]);
   checks.push(['Call connecting: ontrack track-only fallback', /event\.track\s*\?\s*new MediaStream\(\[event\.track\]\)/.test(readRoot('frontend/src/services/webrtc.service.js'))]);
   checks.push(['Call connecting: live callSessionId in ICE callback', callsStoreSrc.includes('const sessionId = get().callSessionId')]);
-  checks.push(['Call connecting: late-media renegotiate in initiateCall', callsStoreSrc.includes('peerConnection.getSenders().length === 0') && callsStoreSrc.includes('ensureCallerMediaReady')]);
+  checks.push(['Call connecting: late-media renegotiate in initiateCall', callsStoreSrc.includes('peerConnection.getSenders().length === 0') && callsStoreSrc.includes('emitLocalOffer')]);
+  checks.push(['Call ICE: serializeIceCandidate in store', callsStoreSrc.includes('serializeIceCandidate(candidate)')]);
+  checks.push(['Call ICE: waitForIceGathering before emit', callsStoreSrc.includes('waitForIceGatheringComplete') && callsStoreSrc.includes('emitLocalOffer')]);
+  checks.push(['Call ICE: flushPendingIceCandidates loop', callsStoreSrc.includes('flushPendingIceCandidates')]);
+  checks.push(['Call ICE: serializeSessionDescription helper', readRoot('frontend/src/services/webrtc.service.js').includes('serializeSessionDescription')]);
   checks.push(['Call signaling: setupPeerConnection before emitCallAccept', (() => {
     const fn = callsStoreSrc.match(/acceptCall:\s*async[\s\S]*?\n  \},/)?.[0] || '';
     const pcIdx = fn.indexOf('setupPeerConnection');

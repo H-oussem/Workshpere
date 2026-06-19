@@ -50,7 +50,58 @@ export async function getLocalAudioStream() {
   }
 }
 
-export async function createPeerConnection({ onIceCandidate, onTrack, onConnectionStateChange }) {
+export function serializeIceCandidate(candidate) {
+  if (!candidate?.candidate) return null;
+  return {
+    candidate: candidate.candidate,
+    sdpMid: candidate.sdpMid ?? null,
+    sdpMLineIndex: candidate.sdpMLineIndex ?? null,
+  };
+}
+
+export function serializeSessionDescription(desc) {
+  if (!desc?.sdp) return null;
+  return { type: desc.type, sdp: desc.sdp };
+}
+
+export function normalizeIceCandidate(candidate) {
+  if (!candidate) return null;
+  const init = typeof candidate === 'string'
+    ? { candidate, sdpMid: null, sdpMLineIndex: null }
+    : {
+        candidate: candidate.candidate,
+        sdpMid: candidate.sdpMid ?? null,
+        sdpMLineIndex: candidate.sdpMLineIndex ?? null,
+      };
+  if (!init.candidate) return null;
+  return init;
+}
+
+export async function waitForIceGatheringComplete(pc, timeoutMs = 8000) {
+  if (pc.iceGatheringState === 'complete') return;
+
+  await new Promise((resolve) => {
+    const timer = setTimeout(resolve, timeoutMs);
+
+    const check = () => {
+      if (pc.iceGatheringState === 'complete') {
+        clearTimeout(timer);
+        pc.removeEventListener('icegatheringstatechange', check);
+        resolve();
+      }
+    };
+
+    pc.addEventListener('icegatheringstatechange', check);
+    check();
+  });
+}
+
+export async function createPeerConnection({
+  onIceCandidate,
+  onTrack,
+  onConnectionStateChange,
+  onIceConnectionStateChange,
+}) {
   let iceServers;
   try {
     iceServers = await loadIceConfig();
@@ -81,8 +132,12 @@ export async function createPeerConnection({ onIceCandidate, onTrack, onConnecti
   };
 
   pc.oniceconnectionstatechange = () => {
-    if (pc.iceConnectionState === 'failed' || pc.iceConnectionState === 'disconnected') {
-      console.warn('[WebRTC] ICE connection state:', pc.iceConnectionState);
+    const { iceConnectionState } = pc;
+    if (iceConnectionState === 'connected' || iceConnectionState === 'completed') {
+      onIceConnectionStateChange?.(iceConnectionState);
+    }
+    if (iceConnectionState === 'failed' || iceConnectionState === 'disconnected') {
+      console.warn('[WebRTC] ICE connection state:', iceConnectionState);
     }
   };
 
@@ -107,8 +162,9 @@ export async function setRemoteDescription(pc, sdp) {
 }
 
 export async function addIceCandidate(pc, candidate) {
-  if (!candidate) return;
-  await pc.addIceCandidate(new RTCIceCandidate(candidate));
+  const init = normalizeIceCandidate(candidate);
+  if (!init) return;
+  await pc.addIceCandidate(new RTCIceCandidate(init));
 }
 
 export function closePeerConnection(pc, localStream) {
@@ -122,6 +178,7 @@ export function closePeerConnection(pc, localStream) {
     pc.onicecandidate = null;
     pc.ontrack = null;
     pc.onconnectionstatechange = null;
+    pc.oniceconnectionstatechange = null;
     pc.close();
   }
 

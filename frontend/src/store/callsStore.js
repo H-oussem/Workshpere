@@ -5,11 +5,13 @@ import {
   createAnswer,
   createOffer,
   createPeerConnection,
-  drainIceCandidateQueue,
   getLocalAudioStream,
   loadIceConfig,
   MediaPermissionError,
+  serializeIceCandidate,
+  serializeSessionDescription,
   setRemoteDescription,
+  waitForIceGatheringComplete,
 } from '../services/webrtc.service';
 import {
   emitCallAccept,
@@ -151,6 +153,47 @@ const useCallsStore = create((set, get) => ({
     return localStream;
   },
 
+  flushPendingIceCandidates: async () => {
+    const { peerConnection, remoteDescriptionSet } = get();
+    if (!peerConnection || !remoteDescriptionSet) return;
+
+    let { pendingIceCandidates } = get();
+    while (pendingIceCandidates.length > 0) {
+      const batch = [...pendingIceCandidates];
+      set({ pendingIceCandidates: [] });
+      for (const candidate of batch) {
+        try {
+          await addIceCandidate(peerConnection, candidate);
+        } catch (err) {
+          console.warn('[WebRTC] Failed to add ICE candidate:', err.message);
+        }
+      }
+      pendingIceCandidates = get().pendingIceCandidates;
+    }
+  },
+
+  emitLocalOffer: async (pc, callSessionId) => {
+    await waitForIceGatheringComplete(pc);
+    const sdp = serializeSessionDescription(pc.localDescription);
+    if (!sdp) throw new Error('Failed to create call offer');
+    await emitCallOffer(callSessionId, sdp);
+  },
+
+  emitLocalAnswer: async (pc, callSessionId) => {
+    await waitForIceGatheringComplete(pc);
+    const sdp = serializeSessionDescription(pc.localDescription);
+    if (!sdp) throw new Error('Failed to create call answer');
+    await emitCallAnswer(callSessionId, sdp);
+  },
+
+  promoteCallIfConnected: (pc) => {
+    if (!pc) return;
+    const { callState, remoteStream } = get();
+    if (callState === 'connecting' && !remoteStream) {
+      get().activateRemoteStream(null, pc);
+    }
+  },
+
   clearConnectingTimer: () => {
     const { connectingTimerId } = get();
     if (connectingTimerId) {
@@ -217,12 +260,17 @@ const useCallsStore = create((set, get) => ({
   },
 
   setupPeerConnection: async () => {
-    const { pendingIceCandidates } = get();
+    const { peerConnection: existingPc } = get();
+    if (existingPc) {
+      closePeerConnection(existingPc, null);
+    }
+
     const pc = await createPeerConnection({
       onIceCandidate: (candidate) => {
         const sessionId = get().callSessionId;
-        if (sessionId) {
-          emitCallIceCandidate(sessionId, candidate);
+        const payload = serializeIceCandidate(candidate);
+        if (sessionId && payload) {
+          emitCallIceCandidate(sessionId, payload);
         }
       },
       onTrack: (stream) => {
@@ -231,14 +279,16 @@ const useCallsStore = create((set, get) => ({
       },
       onConnectionStateChange: (state) => {
         if (state === 'connected') {
-          const { callState, remoteStream } = get();
-          if (callState === 'connecting' && !remoteStream) {
-            get().activateRemoteStream(null, pc);
-          }
+          get().promoteCallIfConnected(pc);
         }
         if (state === 'failed') {
           get().clearConnectingTimer();
           set({ callState: 'CONNECTION_FAILED', error: 'Peer connection failed' });
+        }
+      },
+      onIceConnectionStateChange: (state) => {
+        if (state === 'connected' || state === 'completed') {
+          get().promoteCallIfConnected(pc);
         }
       },
     });
@@ -251,7 +301,7 @@ const useCallsStore = create((set, get) => ({
     }
 
     set({ peerConnection: pc, remoteDescriptionSet: false, pendingIceCandidates: [] });
-    return { pc, pendingIceCandidates };
+    return { pc };
   },
 
   queueOrAddIceCandidate: async (candidate) => {
@@ -290,12 +340,11 @@ const useCallsStore = create((set, get) => ({
 
       const answer = await createAnswer(peerConnection, sdp);
       set({ remoteDescriptionSet: true });
-      await drainIceCandidateQueue(peerConnection, pendingIceCandidates);
-      set({ pendingIceCandidates: [] });
+      await get().flushPendingIceCandidates();
 
       const { callSessionId } = get();
       if (callSessionId) {
-        await emitCallAnswer(callSessionId, answer);
+        await get().emitLocalAnswer(peerConnection, callSessionId);
       }
     } catch (err) {
       const { callSessionId } = get();
@@ -313,13 +362,20 @@ const useCallsStore = create((set, get) => ({
 
   handleRemoteAnswer: async (sdp) => {
     try {
-      const { peerConnection, pendingIceCandidates } = get();
-      if (!peerConnection) return;
+      let { peerConnection } = get();
+      if (!peerConnection) {
+        for (let attempt = 0; attempt < 40 && !peerConnection; attempt += 1) {
+          await new Promise((resolve) => setTimeout(resolve, 50));
+          peerConnection = get().peerConnection;
+        }
+      }
+      if (!peerConnection) {
+        throw new Error('Peer connection not ready for answer');
+      }
 
       await setRemoteDescription(peerConnection, sdp);
       set({ remoteDescriptionSet: true });
-      await drainIceCandidateQueue(peerConnection, pendingIceCandidates);
-      set({ pendingIceCandidates: [] });
+      await get().flushPendingIceCandidates();
     } catch (err) {
       const { callSessionId } = get();
       if (callSessionId) {
@@ -373,8 +429,8 @@ const useCallsStore = create((set, get) => ({
         peerConnection.getSenders().length === 0
       ) {
         get().addLocalTracksToPeer();
-        const offer = await createOffer(peerConnection);
-        await emitCallOffer(callSessionId, offer);
+        await createOffer(peerConnection);
+        await get().emitLocalOffer(peerConnection, callSessionId);
       }
     } catch (err) {
       get().clearOutboundWatchdog();
@@ -496,8 +552,8 @@ const useCallsStore = create((set, get) => ({
     const { pc } = await get().setupPeerConnection();
 
     if (isCaller) {
-      const offer = await createOffer(pc);
-      await emitCallOffer(callSessionId, offer);
+      await createOffer(pc);
+      await get().emitLocalOffer(pc, callSessionId);
     } else {
       await emitCallRetryRequest(callSessionId);
     }
@@ -597,8 +653,8 @@ const useCallsStore = create((set, get) => ({
       await get().ensureCallerMediaReady();
       const { pc } = await get().setupPeerConnection();
       get().addLocalTracksToPeer();
-      const offer = await createOffer(pc);
-      await emitCallOffer(callSessionId, offer);
+      await createOffer(pc);
+      await get().emitLocalOffer(pc, callSessionId);
     } catch (err) {
       if (err instanceof MediaPermissionError && err.code === 'PERMISSION_DENIED') {
         get().teardownCall();
@@ -657,8 +713,8 @@ const useCallsStore = create((set, get) => ({
 
     try {
       const { pc } = await get().setupPeerConnection();
-      const offer = await createOffer(pc);
-      await emitCallOffer(callSessionId, offer);
+      await createOffer(pc);
+      await get().emitLocalOffer(pc, callSessionId);
     } catch (err) {
       get().teardownCall();
       set({ error: err.message || 'Failed to retry call connection' });
