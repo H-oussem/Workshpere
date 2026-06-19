@@ -124,11 +124,46 @@ export async function unlockCallAudio(audioEl) {
   }
 }
 
-export async function attachRemoteCallAudio(audioEl, remoteStream, { speakerOn = true } = {}) {
+export function isRemoteAudioBound(audioEl, remoteStream) {
+  if (!audioEl || !remoteStream) return false;
+  if (audioEl.srcObject !== remoteStream) return false;
+  return remoteStream.getAudioTracks().some((track) => track.readyState === 'live');
+}
+
+function scheduleUnmuteReplay(audioEl, liveTracks) {
+  const mutedTracks = liveTracks.filter((track) => track.muted);
+  if (!mutedTracks.length) return;
+
+  logCallAudio('attachRemoteCallAudio:schedule-unmute-replay', {
+    mutedTrackCount: mutedTracks.length,
+  });
+
+  const onUnmute = () => {
+    if (liveTracks.some((track) => !track.muted)) {
+      mutedTracks.forEach((track) => track.removeEventListener('unmute', onUnmute));
+      logCallAudio('attachRemoteCallAudio:track-unmuted', {
+        tracks: liveTracks.map((track) => ({
+          id: track.id,
+          muted: track.muted,
+          readyState: track.readyState,
+        })),
+      });
+      void logPlayAttempt(audioEl, 'attachRemoteCallAudio-after-unmute');
+    }
+  };
+  mutedTracks.forEach((track) => track.addEventListener('unmute', onUnmute));
+}
+
+export async function attachRemoteCallAudio(
+  audioEl,
+  remoteStream,
+  { speakerOn = true, forceReattach = false } = {},
+) {
   logCallAudio('attachRemoteCallAudio:enter', {
     audioEl,
     remoteStream,
     speakerOn,
+    forceReattach,
   });
 
   if (!audioEl || !remoteStream) {
@@ -153,42 +188,25 @@ export async function attachRemoteCallAudio(audioEl, remoteStream, { speakerOn =
     return false;
   }
 
-  audioEl.srcObject = remoteStream;
-  audioEl.muted = false;
-  audioEl.volume = 1;
-  logCallAudio('attachRemoteCallAudio:srcObject-set', { audioEl, remoteStream });
+  if (!forceReattach && isRemoteAudioBound(audioEl, remoteStream)) {
+    logCallAudio('attachRemoteCallAudio:already-bound-skip-reassign');
+    const playResult = await logPlayAttempt(audioEl, 'attachRemoteCallAudio-replay');
+    return playResult.ok;
+  }
+
+  if (audioEl.srcObject !== remoteStream) {
+    audioEl.srcObject = remoteStream;
+    audioEl.muted = false;
+    audioEl.volume = 1;
+    logCallAudio('attachRemoteCallAudio:srcObject-set', { audioEl, remoteStream });
+  } else {
+    logCallAudio('attachRemoteCallAudio:srcObject-unchanged', { audioEl, remoteStream });
+  }
 
   const playResult = await logPlayAttempt(audioEl, 'attachRemoteCallAudio');
   if (!playResult.ok) return false;
 
-  const mutedTracks = liveTracks.filter((track) => track.muted);
-  if (mutedTracks.length) {
-    logCallAudio('attachRemoteCallAudio:waiting-for-unmute', {
-      mutedTrackCount: mutedTracks.length,
-    });
-    await new Promise((resolve) => {
-      const timeout = setTimeout(() => {
-        logCallAudio('attachRemoteCallAudio:unmute-timeout');
-        resolve();
-      }, 2500);
-      const onUnmute = () => {
-        if (liveTracks.some((track) => !track.muted)) {
-          clearTimeout(timeout);
-          mutedTracks.forEach((track) => track.removeEventListener('unmute', onUnmute));
-          logCallAudio('attachRemoteCallAudio:track-unmuted', {
-            tracks: liveTracks.map((track) => ({
-              id: track.id,
-              muted: track.muted,
-              readyState: track.readyState,
-            })),
-          });
-          void logPlayAttempt(audioEl, 'attachRemoteCallAudio-after-unmute');
-          resolve();
-        }
-      };
-      mutedTracks.forEach((track) => track.addEventListener('unmute', onUnmute));
-    });
-  }
+  scheduleUnmuteReplay(audioEl, liveTracks);
 
   const route = await applyRemoteAudioRoute(audioEl, { speakerOn });
   logCallAudio('attachRemoteCallAudio:complete', {

@@ -27,6 +27,7 @@ import useCallsHistoryStore from './callsHistoryStore';
 import {
   applyRemoteAudioRoute,
   attachRemoteCallAudio,
+  isRemoteAudioBound,
   unlockCallAudio,
 } from '../utils/callAudioOutput';
 import { logCallAudio, logPlayAttempt } from '../utils/callAudioDebug';
@@ -35,9 +36,14 @@ const CONNECTING_TIMEOUT_MS = 10_000;
 const OUTBOUND_WATCHDOG_MS = 15_000;
 const STALE_CALL_STATE_MS = 60_000;
 const ICE_DISCONNECTED_RESTART_MS = 5_000;
+const REMOTE_AUDIO_PROBE_INTERVAL_MS = 1_500;
+const REMOTE_AUDIO_PROBE_MAX_BIND_RETRIES = 3;
+const REMOTE_AUDIO_PROBE_MAX_MS = 12_000;
 
 /** Shared promise so handleCallAccepted reuses initiateCall mic capture (same user gesture). */
 let callerMediaReadyPromise = null;
+/** Prevents overlapping bindRemoteAudio calls from thrashing srcObject. */
+let remoteAudioBindPromise = null;
 
 const useCallsStore = create((set, get) => ({
   callState: 'idle',
@@ -197,43 +203,71 @@ const useCallsStore = create((set, get) => ({
     return true;
   },
 
-  bindRemoteAudio: async () => {
-    const { callAudioElement, remoteStream, speakerOn, callState } = get();
-    logCallAudio('bindRemoteAudio:enter', {
-      hasAudioElement: Boolean(callAudioElement),
-      remoteStream,
-      callState,
-      speakerOn,
-    });
+  bindRemoteAudio: async (options = {}) => {
+    const { force = false } = options;
 
-    if (!callAudioElement || !remoteStream) {
-      logCallAudio('bindRemoteAudio:abort-missing-element-or-stream');
-      return false;
+    if (remoteAudioBindPromise && !force) {
+      logCallAudio('bindRemoteAudio:await-in-flight');
+      return remoteAudioBindPromise;
     }
-    if (!['connecting', 'active'].includes(callState)) {
-      logCallAudio('bindRemoteAudio:abort-call-state', { callState });
-      return false;
-    }
+
+    remoteAudioBindPromise = (async () => {
+      const { callAudioElement, remoteStream, speakerOn, callState, remoteAudioAttached } = get();
+      logCallAudio('bindRemoteAudio:enter', {
+        hasAudioElement: Boolean(callAudioElement),
+        remoteStream,
+        callState,
+        speakerOn,
+        remoteAudioAttached,
+        force,
+      });
+
+      if (!callAudioElement || !remoteStream) {
+        logCallAudio('bindRemoteAudio:abort-missing-element-or-stream');
+        return false;
+      }
+      if (!['connecting', 'active'].includes(callState)) {
+        logCallAudio('bindRemoteAudio:abort-call-state', { callState });
+        return false;
+      }
+
+      if (
+        !force
+        && remoteAudioAttached
+        && isRemoteAudioBound(callAudioElement, remoteStream)
+      ) {
+        logCallAudio('bindRemoteAudio:already-attached');
+        return true;
+      }
+
+      if (!isRemoteAudioBound(callAudioElement, remoteStream)) {
+        try {
+          await unlockCallAudio(callAudioElement);
+        } catch (err) {
+          logCallAudio('bindRemoteAudio:unlock-failed', {
+            errorMessage: err?.message,
+          });
+        }
+      }
+
+      const attached = await attachRemoteCallAudio(callAudioElement, remoteStream, { speakerOn });
+      logCallAudio('bindRemoteAudio:attach-result', {
+        attached,
+        audioEl: callAudioElement,
+        remoteStream,
+      });
+
+      if (attached) {
+        get().markRemoteAudioAttached();
+      }
+      return attached;
+    })();
 
     try {
-      await unlockCallAudio(callAudioElement);
-    } catch (err) {
-      logCallAudio('bindRemoteAudio:unlock-failed', {
-        errorMessage: err?.message,
-      });
+      return await remoteAudioBindPromise;
+    } finally {
+      remoteAudioBindPromise = null;
     }
-
-    const attached = await attachRemoteCallAudio(callAudioElement, remoteStream, { speakerOn });
-    logCallAudio('bindRemoteAudio:attach-result', {
-      attached,
-      audioEl: callAudioElement,
-      remoteStream,
-    });
-
-    if (attached) {
-      get().markRemoteAudioAttached();
-    }
-    return attached;
   },
 
   markRemoteAudioAttached: () => {
@@ -262,31 +296,59 @@ const useCallsStore = create((set, get) => ({
     if (!peerConnection) return;
 
     const startedAt = Date.now();
+    let bindRetryCount = 0;
+
     const probeId = setInterval(() => {
-      const { callState, remoteStream, remoteAudioAttached } = get();
+      const { callState, remoteStream, remoteAudioAttached, callAudioElement } = get();
       if (!['connecting', 'active'].includes(callState)) {
         get().clearRemoteAudioProbe();
         return;
       }
-      if (Date.now() - startedAt >= 12_000) {
+      if (Date.now() - startedAt >= REMOTE_AUDIO_PROBE_MAX_MS) {
+        logCallAudio('remoteAudioProbe:timeout');
         get().clearRemoteAudioProbe();
         return;
       }
-      if (remoteStream) {
-        if (!remoteAudioAttached) {
-          logCallAudio('remoteAudioProbe:retry-bind', { remoteStream });
-          void get().bindRemoteAudio();
-        } else {
-          get().clearRemoteAudioProbe();
-        }
+
+      if (remoteAudioAttached) {
+        get().clearRemoteAudioProbe();
         return;
       }
+
+      if (remoteAudioBindPromise) {
+        logCallAudio('remoteAudioProbe:bind-in-flight');
+        return;
+      }
+
+      if (
+        remoteStream
+        && callAudioElement
+        && isRemoteAudioBound(callAudioElement, remoteStream)
+      ) {
+        logCallAudio('remoteAudioProbe:detect-bound-mark-attached');
+        get().markRemoteAudioAttached();
+        get().clearRemoteAudioProbe();
+        return;
+      }
+
+      if (remoteStream) {
+        if (bindRetryCount >= REMOTE_AUDIO_PROBE_MAX_BIND_RETRIES) {
+          logCallAudio('remoteAudioProbe:max-retries', { bindRetryCount });
+          get().clearRemoteAudioProbe();
+          return;
+        }
+        bindRetryCount += 1;
+        logCallAudio('remoteAudioProbe:retry-bind', { bindRetryCount, remoteStream });
+        void get().bindRemoteAudio();
+        return;
+      }
+
       logCallAudio('remoteAudioProbe:try-activate', { peerConnection });
       const activated = get().activateRemoteStream(null, peerConnection);
       if (activated && get().remoteAudioAttached) {
         get().clearRemoteAudioProbe();
       }
-    }, 400);
+    }, REMOTE_AUDIO_PROBE_INTERVAL_MS);
 
     set({ remoteAudioProbeId: probeId });
   },
@@ -469,6 +531,7 @@ const useCallsStore = create((set, get) => ({
       callStateSince: null,
     });
     callerMediaReadyPromise = null;
+    remoteAudioBindPromise = null;
     if (hadSession) {
       useCallsHistoryStore.getState().refreshRecentCalls();
     }
@@ -489,7 +552,10 @@ const useCallsStore = create((set, get) => ({
     const nextSpeakerOn = !speakerOn;
     set({ speakerOn: nextSpeakerOn });
     if (callAudioElement && remoteStream) {
-      await attachRemoteCallAudio(callAudioElement, remoteStream, { speakerOn: nextSpeakerOn });
+      await attachRemoteCallAudio(callAudioElement, remoteStream, {
+        speakerOn: nextSpeakerOn,
+        forceReattach: true,
+      });
     } else if (callAudioElement) {
       await applyRemoteAudioRoute(callAudioElement, { speakerOn: nextSpeakerOn });
     }

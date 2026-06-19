@@ -139,7 +139,7 @@ function ActiveCallOverlay() {
             {callState === 'active' && remoteStream && !remoteAudioAttached && (
               <button
                 type="button"
-                onClick={() => bindRemoteAudio()}
+                onClick={() => bindRemoteAudio({ force: true })}
                 className="mt-2 text-xs font-medium text-accent-warm underline-offset-2 hover:underline"
               >
                 Tap to enable audio

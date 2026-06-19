@@ -37,10 +37,13 @@ function CallAudioSink() {
     const audioEl = audioRef.current;
     if (!audioEl || !remoteStream) return undefined;
     if (!['connecting', 'active'].includes(callState)) return undefined;
+    if (remoteAudioAttached) return undefined;
 
     let cancelled = false;
 
     async function bindAudio(reason) {
+      if (cancelled || useCallsStore.getState().remoteAudioAttached) return;
+
       logCallAudio('CallAudioSink:bind-start', {
         reason,
         audioEl,
@@ -68,7 +71,7 @@ function CallAudioSink() {
 
     const tracks = remoteStream.getAudioTracks();
     const onTrackChange = (event) => {
-      if (cancelled) return;
+      if (cancelled || useCallsStore.getState().remoteAudioAttached) return;
       logCallAudio('CallAudioSink:track-event', {
         type: event.type,
         track: event.target,
@@ -89,7 +92,7 @@ function CallAudioSink() {
         track.removeEventListener('ended', onTrackChange);
       });
     };
-  }, [remoteStream, speakerOn, callState]);
+  }, [remoteStream, speakerOn, callState, remoteAudioAttached]);
 
   return (
     <audio

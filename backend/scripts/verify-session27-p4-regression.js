@@ -259,6 +259,10 @@ function runStaticChecks() {
   checks.push(['Call audio: CallAudioSink rebinds remote stream', readRoot('frontend/src/components/calls/CallAudioSink.jsx').includes('bindRemoteAudio')]);
   checks.push(['Call audio: no force-active without remote stream', !callsStoreSrc.includes("set({ callState: 'active', startedAt: Date.now() });\n    }\n  },\n\n  clearConnectingTimer")]);
   checks.push(['Call audio: scheduleRemoteAudioProbe', callsStoreSrc.includes('scheduleRemoteAudioProbe')]);
+  checks.push(['Call audio: probe interval >= 1s', callsStoreSrc.includes('REMOTE_AUDIO_PROBE_INTERVAL_MS = 1_500')]);
+  checks.push(['Call audio: probe max bind retries', callsStoreSrc.includes('REMOTE_AUDIO_PROBE_MAX_BIND_RETRIES = 3')]);
+  checks.push(['Call audio: bind in-flight mutex', callsStoreSrc.includes('remoteAudioBindPromise')]);
+  checks.push(['Call audio: skip srcObject reassign when bound', callAudio.includes('isRemoteAudioBound') && callAudio.includes('already-bound-skip-reassign')]);
   checks.push(['Call audio: probe retries bind when stream exists', callsStoreSrc.includes('remoteAudioAttached') && callsStoreSrc.includes('bindRemoteAudio()')]);
   checks.push(['Call lifecycle: emitHangupForCurrentSession helper', callsStoreSrc.includes('emitHangupForCurrentSession')]);
   checks.push(['Call lifecycle: cancel awaits emitCallCancel', (() => {
