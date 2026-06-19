@@ -6,6 +6,7 @@ import {
   emitChannelJoin,
   emitChannelLeave,
   rejoinActiveChannel as socketRejoinActiveChannel,
+  waitForSocketConnected,
 } from '../services/socket.service';
 import { normalizeMessage } from '../utils/messageUtils';
 import { getCallEventPreview } from '../components/messages/CallSystemMessage';
@@ -13,6 +14,7 @@ import { dedupeDmChannels } from '../utils/channelDisplay';
 import useAuthStore from './authStore';
 import useNotificationsStore from './notificationsStore';
 import useDashboardStore from './dashboardStore';
+import useSocketStore from './socketStore';
 
 const MESSAGE_LIMIT = 50;
 
@@ -586,9 +588,18 @@ const useMessagesStore = create((set, get) => ({
   },
 
   initGlobalSocket: () => {
-    if (get().isSocketInitialized) return;
+    if (get().isSocketInitialized) {
+      if (useSocketStore.getState().status !== 'connected') {
+        get().retryGlobalSocket();
+      }
+      return;
+    }
+    get().connectGlobalSocket();
+  },
 
-    connectSocket({
+  connectGlobalSocket: async () => {
+    try {
+      const sock = await connectSocket({
       getActiveChannelId: () => get().activeChannelId,
 
       onChannelNew: (channel) => {
@@ -771,9 +782,18 @@ const useMessagesStore = create((set, get) => ({
           }),
         }));
       },
-    }).catch(() => {});
+    });
+      await waitForSocketConnected(sock);
+      set({ isSocketInitialized: true });
+    } catch {
+      set({ isSocketInitialized: false });
+    }
+  },
 
-    set({ isSocketInitialized: true });
+  retryGlobalSocket: async () => {
+    set({ isSocketInitialized: false });
+    disconnectSocket();
+    await get().connectGlobalSocket();
   },
 }));
 

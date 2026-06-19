@@ -1,6 +1,12 @@
 const callsService = require('../services/calls.service');
 const channelsService = require('../services/channels.service');
 const { notifyCallMissed, notifyCallDeclined } = require('../services/notification.service');
+const presenceService = require('../services/presence.service');
+
+const DISCONNECT_GRACE_MS = 5000;
+
+/** @type {Map<number, NodeJS.Timeout>} */
+const disconnectGraceTimers = new Map();
 
 function emitToUser(io, userId, event, payload) {
   io.to(`user:${userId}`).emit(event, payload);
@@ -48,6 +54,32 @@ async function handleRingTimeout(io, callSessionId) {
   });
 
   await postCallEventIfPresent(io, callLog);
+}
+
+function scheduleCallDisconnectGrace(io, userId) {
+  const uid = Number(userId);
+  if (!uid) return;
+
+  if (presenceService.getSocketIdsForUser(uid).length > 0) {
+    return;
+  }
+
+  const existing = disconnectGraceTimers.get(uid);
+  if (existing) {
+    clearTimeout(existing);
+  }
+
+  const timer = setTimeout(() => {
+    disconnectGraceTimers.delete(uid);
+    if (presenceService.getSocketIdsForUser(uid).length > 0) {
+      return;
+    }
+    handleUserDisconnect(io, uid).catch((err) => {
+      console.error('[calls] disconnect grace cleanup error:', err.message);
+    });
+  }, DISCONNECT_GRACE_MS);
+
+  disconnectGraceTimers.set(uid, timer);
 }
 
 function registerCallHandlers(io, socket) {
@@ -102,6 +134,9 @@ function registerCallHandlers(io, socket) {
     }
     if (Number(session.receiverId) !== Number(userId)) {
       return socket.emit('call_error', { error: 'Forbidden' });
+    }
+    if (session.acceptedAt) {
+      return socket.emit('call_error', { error: 'Call already accepted' });
     }
 
     callsService.markSessionAccepted(callSessionId);
@@ -260,4 +295,4 @@ async function handleUserDisconnect(io, userId) {
   await postCallEventIfPresent(io, callLog);
 }
 
-module.exports = { registerCallHandlers, handleUserDisconnect };
+module.exports = { registerCallHandlers, handleUserDisconnect, scheduleCallDisconnectGrace };

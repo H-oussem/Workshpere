@@ -5,7 +5,7 @@ const prisma = require('../utils/prisma');
 const channelsService = require('../services/channels.service');
 const { assertCanPostToChannel } = require('../services/channels.service');
 const { createMessage } = require('../services/messages.service');
-const { registerCallHandlers, handleUserDisconnect } = require('./callHandlers');
+const { registerCallHandlers, scheduleCallDisconnectGrace } = require('./callHandlers');
 const presenceService = require('../services/presence.service');
 
 function resolveSocketCorsOrigin() {
@@ -181,11 +181,8 @@ function initSocket(server) {
       const disconnectedUserId = socket.user?.userId;
       if (!disconnectedUserId) return;
 
-      handleUserDisconnect(io, disconnectedUserId).catch((err) => {
-        console.error('[calls] disconnect cleanup error:', err.message);
-      });
-
       presenceService.trackDisconnection(io, disconnectedUserId, socket.id);
+      scheduleCallDisconnectGrace(io, disconnectedUserId);
     });
   });
 

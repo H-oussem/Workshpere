@@ -23,6 +23,7 @@ import useWorkspaceStore from './store/workspaceStore';
 import useCallsStore from './store/callsStore';
 import useMessagesStore from './store/messagesStore';
 import useNotificationsStore from './store/notificationsStore';
+import useSocketStore from './store/socketStore';
 import { bindCallHandlers } from './services/socket.service';
 
 function App() {
@@ -31,6 +32,7 @@ function App() {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const user = useAuthStore((state) => state.user);
   const initGlobalSocket = useMessagesStore((state) => state.initGlobalSocket);
+  const retryGlobalSocket = useMessagesStore((state) => state.retryGlobalSocket);
   const fetchChannels = useMessagesStore((state) => state.fetchChannels);
   const resetSession = useMessagesStore((state) => state.resetSession);
   const rejoinActiveChannel = useMessagesStore((state) => state.rejoinActiveChannel);
@@ -44,6 +46,9 @@ function App() {
     const syncSession = () => {
       if (document.visibilityState !== 'visible') return;
       refreshAuth();
+      if (useSocketStore.getState().status !== 'connected') {
+        retryGlobalSocket();
+      }
       rejoinActiveChannel();
     };
 
@@ -53,7 +58,7 @@ function App() {
       document.removeEventListener('visibilitychange', syncSession);
       window.removeEventListener('focus', syncSession);
     };
-  }, [refreshAuth, rejoinActiveChannel]);
+  }, [refreshAuth, rejoinActiveChannel, retryGlobalSocket]);
 
   useEffect(() => {
     if (!isAuthenticated || !user?.id) {

@@ -42,15 +42,17 @@ function PhoneDownIcon({ className = 'h-5 w-5' }) {
 function IncomingCallModal() {
   const callState = useCallsStore((s) => s.callState);
   const peer = useCallsStore((s) => s.peer);
+  const acceptingCall = useCallsStore((s) => s.acceptingCall);
   const acceptCall = useCallsStore((s) => s.acceptCall);
   const declineCall = useCallsStore((s) => s.declineCall);
   const cancelCall = useCallsStore((s) => s.cancelCall);
 
-  const isVisible = callState === 'incoming' || callState === 'outgoing';
+  const isVisible =
+    callState === 'incoming' || callState === 'outgoing' || callState === 'dialing';
 
   if (!isVisible) return null;
 
-  const isOutgoing = callState === 'outgoing';
+  const isOutgoing = callState === 'outgoing' || callState === 'dialing';
   const ringClass = isOutgoing ? 'border-accent-warm/40' : 'border-semantic-success/40';
 
   function handleCancel() {
@@ -89,10 +91,11 @@ function IncomingCallModal() {
             <button
               type="button"
               onClick={acceptCall}
-              className="flex flex-1 items-center justify-center gap-2 rounded-full bg-semantic-success px-4 py-4 text-sm font-semibold text-white transition-colors hover:opacity-90"
+              disabled={acceptingCall}
+              className="flex flex-1 items-center justify-center gap-2 rounded-full bg-semantic-success px-4 py-4 text-sm font-semibold text-white transition-colors hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
             >
               <PhoneIcon />
-              Accept
+              {acceptingCall ? 'Connecting…' : 'Accept'}
             </button>
           )}
         </div>

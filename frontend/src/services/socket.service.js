@@ -14,6 +14,74 @@ let pendingChannelJoinId = null;
 let connectPromise = null;
 let pendingCallHandlers = null;
 
+const CALL_EMIT_TIMEOUT_MS = 3000;
+
+async function emitWithRetry(emitFn, timeoutMs = CALL_EMIT_TIMEOUT_MS) {
+  if (!socket) {
+    throw new Error('Call server unreachable');
+  }
+
+  if (socket.connected) {
+    emitFn();
+    return;
+  }
+
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      socket.off('connect', onConnect);
+      reject(new Error('Call server unreachable'));
+    }, timeoutMs);
+
+    function onConnect() {
+      clearTimeout(timer);
+      resolve();
+    }
+
+    socket.once('connect', onConnect);
+  });
+
+  if (!socket.connected) {
+    throw new Error('Call server unreachable');
+  }
+
+  emitFn();
+}
+
+export function waitForSocketConnected(sock, timeoutMs = 15000) {
+  if (!sock) {
+    return Promise.reject(new Error('Socket connect timeout'));
+  }
+  if (sock.connected) {
+    return Promise.resolve(sock);
+  }
+
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      cleanup();
+      reject(new Error('Socket connect timeout'));
+    }, timeoutMs);
+
+    function onConnect() {
+      cleanup();
+      resolve(sock);
+    }
+
+    function onError(err) {
+      cleanup();
+      reject(err);
+    }
+
+    function cleanup() {
+      clearTimeout(timer);
+      sock.off('connect', onConnect);
+      sock.off('connect_error', onError);
+    }
+
+    sock.once('connect', onConnect);
+    sock.once('connect_error', onError);
+  });
+}
+
 function attachCallHandlers() {
   if (!socket || !pendingCallHandlers || callListenersBound) return;
 
@@ -212,40 +280,57 @@ export function bindCallHandlers(handlers) {
   attachCallHandlers();
 }
 
-export function emitCallInitiate(receiverId) {
-  socket?.emit('call_initiate', { receiverId: Number(receiverId) });
+export async function emitCallInitiate(receiverId) {
+  await emitWithRetry(() => {
+    socket.emit('call_initiate', { receiverId: Number(receiverId) });
+  });
 }
 
-export function emitCallAccept(callSessionId) {
-  socket?.emit('call_accept', { callSessionId });
+export async function emitCallAccept(callSessionId) {
+  await emitWithRetry(() => {
+    socket.emit('call_accept', { callSessionId });
+  });
 }
 
-export function emitCallOffer(callSessionId, sdp) {
-  socket?.emit('call_offer', { callSessionId, sdp });
+export async function emitCallOffer(callSessionId, sdp) {
+  await emitWithRetry(() => {
+    socket.emit('call_offer', { callSessionId, sdp });
+  });
 }
 
-export function emitCallAnswer(callSessionId, sdp) {
-  socket?.emit('call_answer', { callSessionId, sdp });
+export async function emitCallAnswer(callSessionId, sdp) {
+  await emitWithRetry(() => {
+    socket.emit('call_answer', { callSessionId, sdp });
+  });
 }
 
-export function emitCallIceCandidate(callSessionId, candidate) {
-  socket?.emit('call_ice_candidate', { callSessionId, candidate });
+export async function emitCallIceCandidate(callSessionId, candidate) {
+  if (!socket?.connected) return;
+  socket.emit('call_ice_candidate', { callSessionId, candidate });
 }
 
-export function emitCallDecline(callSessionId) {
-  socket?.emit('call_decline', { callSessionId });
+export async function emitCallDecline(callSessionId) {
+  await emitWithRetry(() => {
+    socket.emit('call_decline', { callSessionId });
+  });
 }
 
-export function emitCallCancel(callSessionId) {
-  socket?.emit('call_cancel', { callSessionId });
+export async function emitCallCancel(callSessionId) {
+  await emitWithRetry(() => {
+    socket.emit('call_cancel', { callSessionId });
+  });
 }
 
-export function emitCallEnd(callSessionId) {
-  socket?.emit('call_end', { callSessionId });
+export async function emitCallEnd(callSessionId) {
+  await emitWithRetry(() => {
+    socket.emit('call_end', { callSessionId });
+  });
 }
 
-export function emitCallRetryRequest(callSessionId) {
-  socket?.emit('call_retry_request', { callSessionId });
+export async function emitCallRetryRequest(callSessionId) {
+  await emitWithRetry(() => {
+    socket.emit('call_retry_request', { callSessionId });
+  });
 }
 
 export function disconnectSocket() {

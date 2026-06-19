@@ -2,7 +2,7 @@
  * Session 27 P4 — Production regression (static + live realtime/calls)
  *
  * Usage (production):
- *   API_BASE=https://workshpere.vercel.app
+ *   API_BASE=https://workshpere.vercel.app  (intentional Vercel project spelling)
  *   SOCKET_BASE=https://<your-app>.azurewebsites.net
  *   npm run verify:session27-p4
  */
@@ -137,6 +137,8 @@ function runStaticChecks() {
   const notifPanel = readRoot('frontend/src/components/notifications/NotificationPanel.jsx');
   const notifService = readRoot('backend/src/services/notification.service.js');
   const callHandlers = readRoot('backend/src/socket/callHandlers.js');
+  const socketIndex = readRoot('backend/src/socket/index.js');
+  const incomingCallModal = readRoot('frontend/src/components/calls/IncomingCallModal.jsx');
   const messagesService = readRoot('backend/src/services/messages.service.js');
   const messageThread = readRoot('frontend/src/components/messages/MessageThread.jsx');
   const messageBubble = readRoot('frontend/src/components/messages/MessageBubble.jsx');
@@ -175,16 +177,23 @@ function runStaticChecks() {
   checks.push(['Speaker: unlockCallAudio gesture priming', callsStoreSrc.includes('unlockCallAudio')]);
   checks.push(['Speaker: CallAudioSink mounted', protectedRoute.includes('CallAudioSink')]);
   checks.push(['Speaker: no volume-zero remote mute', !callAudio.includes('volume=0') && !callAudio.includes('speakerOn ? 1 : 0')]);
-  checks.push(['Call init: outgoing before emitCallInitiate', (() => {
-    const fn = callsStoreSrc.match(/initiateCall:\s*async[\s\S]*?\n  \},/)?.[0] || '';
-    const outgoingIdx = fn.indexOf("callState: 'outgoing'");
-    const emitIdx = fn.indexOf('emitCallInitiate');
-    return outgoingIdx !== -1 && emitIdx !== -1 && outgoingIdx < emitIdx;
+  checks.push(['Call signaling: dialing state in initiateCall', callsStoreSrc.includes("callState: 'dialing'")]);
+  checks.push(['Call signaling: setupPeerConnection before emitCallAccept', (() => {
+    const fn = callsStoreSrc.match(/acceptCall:\s*async[\s\S]*?\n  \},/)?.[0] || '';
+    const pcIdx = fn.indexOf('setupPeerConnection');
+    const emitIdx = fn.indexOf('emitCallAccept');
+    return pcIdx !== -1 && emitIdx !== -1 && pcIdx < emitIdx;
   })()]);
+  checks.push(['Call signaling: blocksIncomingRings allows dialing', callsStoreSrc.includes('blocksIncomingRings') && callsStoreSrc.includes("callState === 'dialing'") && callsStoreSrc.includes('return false')]);
+  checks.push(['Call signaling: emitWithRetry in socket.service', socketService.includes('emitWithRetry')]);
+  checks.push(['Call signaling: outbound watchdog + cancel', callsStoreSrc.includes('startOutboundWatchdog') && callsStoreSrc.includes('emitCallCancel')]);
+  checks.push(['Call signaling: disconnect grace scheduling', callHandlers.includes('scheduleCallDisconnectGrace') && socketIndex.includes('scheduleCallDisconnectGrace')]);
+  checks.push(['Call signaling: server rejects already-accepted', callHandlers.includes('Call already accepted')]);
+  checks.push(['Call signaling: IncomingCallModal supports dialing', incomingCallModal.includes("'dialing'")]);
+  checks.push(['Call signaling: accept mutex', callsStoreSrc.includes('acceptingCall')]);
   checks.push(['Call init: unlockCallAudio try/catch in helper', /export async function unlockCallAudio[\s\S]*?try \{[\s\S]*?\} catch/.test(callAudio)]);
   checks.push(['Call init: CallStartErrorBanner mounted', protectedRoute.includes('CallStartErrorBanner')]);
   checks.push(['Call init: clearCallError in store', callsStoreSrc.includes('clearCallError')]);
-  checks.push(['Call init: no idle auto-cancel in handleCallInitiated', !callsStoreSrc.includes("if (callState === 'idle') {\n      emitCallCancel")]);
   checks.push(['TURN: TURN_URLS in getIceConfig', callsServiceBe.includes('TURN_URLS')]);
   checks.push(['Deploy: Azure GHA main-only', deployWorkflow.includes('- main') && !deployWorkflow.includes('- develop')]);
   checks.push(['DM pin: backend allows DM', messagesService.includes("channelType === 'DM'")]);
@@ -218,6 +227,56 @@ function runStaticChecks() {
     'Download URL: sample uses sanitized fl_attachment name',
     /\/fl_attachment:My_Photo\//.test(sampleDownloadUrl),
   ]);
+
+  return checks;
+}
+
+async function runBidirectionalCallChecks() {
+  const checks = [];
+  let socketA;
+  let socketB;
+
+  try {
+    const houssem = await login(USERS.caller);
+    const khalil = await login(USERS.callee);
+
+    const tokenA = await fetchSocketToken(houssem.cookie);
+    const tokenB = await fetchSocketToken(khalil.cookie);
+    socketA = await connectSocket(tokenA);
+    socketB = await connectSocket(tokenB);
+
+    const incomingBtoA = waitForEvent(socketA, 'call_incoming', (p) => p?.callSessionId);
+    const initiatedBtoA = waitForEvent(socketB, 'call_initiated', (p) => p?.callSessionId);
+    socketB.emit('call_initiate', { receiverId: Number(houssem.user.id) });
+    const [inB, initB] = await Promise.all([incomingBtoA, initiatedBtoA]);
+    checks.push(['Live: bidirectional B→A call_incoming', inB.callSessionId === initB.callSessionId]);
+
+    const acceptedBtoA = waitForEvent(socketB, 'call_accepted', (p) => p?.callSessionId === inB.callSessionId);
+    socketA.emit('call_accept', { callSessionId: inB.callSessionId });
+    await acceptedBtoA;
+    checks.push(['Live: bidirectional B→A call_accepted', true]);
+
+    socketA.emit('call_end', { callSessionId: inB.callSessionId });
+    await new Promise((r) => setTimeout(r, 300));
+
+    const incomingAtoB = waitForEvent(socketB, 'call_incoming', (p) => p?.callSessionId);
+    const initiatedAtoB = waitForEvent(socketA, 'call_initiated', (p) => p?.callSessionId);
+    socketA.emit('call_initiate', { receiverId: Number(khalil.user.id) });
+    const [inA, initA] = await Promise.all([incomingAtoB, initiatedAtoB]);
+    checks.push(['Live: bidirectional A→B call_incoming', inA.callSessionId === initA.callSessionId]);
+
+    const acceptedAtoB = waitForEvent(socketA, 'call_accepted', (p) => p?.callSessionId === inA.callSessionId);
+    socketB.emit('call_accept', { callSessionId: inA.callSessionId });
+    await acceptedAtoB;
+    checks.push(['Live: bidirectional A→B call_accepted', true]);
+
+    socketB.emit('call_end', { callSessionId: inA.callSessionId });
+  } catch (err) {
+    checks.push([`Live: bidirectional call flow (${err.message})`, false]);
+  } finally {
+    socketA?.disconnect();
+    socketB?.disconnect();
+  }
 
   return checks;
 }
@@ -386,6 +445,12 @@ async function main() {
 
   console.log('\n=== Session 27 P4 — Live checks (calls) ===\n');
   for (const [label, ok] of await runLiveChecks()) {
+    console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}`);
+    if (!ok) failed += 1;
+  }
+
+  console.log('\n=== Session 27 P4 — Live checks (bidirectional calls) ===\n');
+  for (const [label, ok] of await runBidirectionalCallChecks()) {
     console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}`);
     if (!ok) failed += 1;
   }
