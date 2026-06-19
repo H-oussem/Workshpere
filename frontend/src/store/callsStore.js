@@ -667,6 +667,9 @@ const useCallsStore = create((set, get) => ({
     get().startConnectingTimer();
 
     try {
+      await emitCallAccept(callSessionId);
+      set({ acceptEmitted: true });
+
       const [, localStream] = await Promise.all([
         get().setupPeerConnection(),
         getLocalAudioStream(),
@@ -679,9 +682,6 @@ const useCallsStore = create((set, get) => ({
       } catch {
         // Audio routing is best-effort at accept.
       }
-
-      await emitCallAccept(callSessionId);
-      set({ acceptEmitted: true });
     } catch (err) {
       if (err instanceof MediaPermissionError && err.code === 'PERMISSION_DENIED') {
         try {
@@ -851,11 +851,11 @@ const useCallsStore = create((set, get) => ({
     if (!isCaller || !callSessionId || negotiatingCall) return;
 
     set({ negotiatingCall: true, error: null });
+    get().touchCallState({ callState: 'connecting' });
+    get().startConnectingTimer();
 
     try {
       await get().ensureCallerMediaReady();
-      get().touchCallState({ callState: 'connecting' });
-      get().startConnectingTimer();
 
       const { pc } = await get().setupPeerConnection();
       get().addLocalTracksToPeer();

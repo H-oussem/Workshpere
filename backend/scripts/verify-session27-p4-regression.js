@@ -239,22 +239,22 @@ function runStaticChecks() {
     return connectingIdx !== -1 && setupIdx !== -1 && connectingIdx < setupIdx;
   })()]);
   checks.push(['Call flow: callerMediaReadyPromise shared', callsStoreSrc.includes('callerMediaReadyPromise')]);
-  checks.push(['Call flow: handleCallAccepted awaits media before connecting', (() => {
+  checks.push(['Call flow: handleCallAccepted sets connecting before media', (() => {
     const fn = callsStoreSrc.match(/handleCallAccepted:\s*async[\s\S]*?\n  \},/)?.[0] || '';
     const mediaIdx = fn.indexOf('ensureCallerMediaReady');
     const connectingIdx = fn.indexOf("callState: 'connecting'");
-    return mediaIdx !== -1 && connectingIdx !== -1 && mediaIdx < connectingIdx;
+    return mediaIdx !== -1 && connectingIdx !== -1 && connectingIdx < mediaIdx;
   })()]);
   checks.push(['Call audio: bindRemoteAudio helper', callsStoreSrc.includes('bindRemoteAudio')]);
   checks.push(['Call audio: CallAudioSink rebinds remote stream', readRoot('frontend/src/components/calls/CallAudioSink.jsx').includes('bindRemoteAudio')]);
   checks.push(['Call audio: no force-active without remote stream', !callsStoreSrc.includes("set({ callState: 'active', startedAt: Date.now() });\n    }\n  },\n\n  clearConnectingTimer")]);
   checks.push(['Call audio: scheduleRemoteAudioProbe', callsStoreSrc.includes('scheduleRemoteAudioProbe')]);
   checks.push(['Call audio: probe retries bind when stream exists', callsStoreSrc.includes('remoteAudioAttached') && callsStoreSrc.includes('bindRemoteAudio()')]);
-  checks.push(['Call signaling: setupPeerConnection before emitCallAccept', (() => {
+  checks.push(['Call signaling: emitCallAccept before setupPeerConnection', (() => {
     const fn = callsStoreSrc.match(/acceptCall:\s*async[\s\S]*?\n  \},/)?.[0] || '';
     const pcIdx = fn.indexOf('setupPeerConnection');
     const emitIdx = fn.indexOf('emitCallAccept');
-    return pcIdx !== -1 && emitIdx !== -1 && pcIdx < emitIdx;
+    return pcIdx !== -1 && emitIdx !== -1 && emitIdx < pcIdx;
   })()]);
   checks.push(['Call signaling: blocksIncomingRings allows dialing', callsStoreSrc.includes('blocksIncomingRings') && callsStoreSrc.includes("callState === 'dialing'") && callsStoreSrc.includes('return false')]);
   checks.push(['Call signaling: emitWithRetry in socket.service', socketService.includes('emitWithRetry')]);
