@@ -1,5 +1,5 @@
-/** Temporary RCA logging — set VITE_CALL_AUDIO_DEBUG=false to silence. */
-export const CALL_AUDIO_DEBUG = import.meta.env.VITE_CALL_AUDIO_DEBUG !== 'false';
+/** RCA logging — enable with VITE_CALL_AUDIO_DEBUG=true when debugging call audio. */
+export const CALL_AUDIO_DEBUG = import.meta.env.VITE_CALL_AUDIO_DEBUG === 'true';
 
 export const PLAY_ATTEMPT_TIMEOUT_MS = 1_000;
 

@@ -187,6 +187,7 @@ function runStaticChecks() {
   checks.push(['Call audio: bind generation mutex', callsStoreSrc.includes('remoteAudioBindGeneration')]);
   checks.push(['Call audio: desktop skips setSinkId routing', callAudio.includes('isDesktopFinePointer()') && /applyRemoteAudioRoute[\s\S]*?isDesktopFinePointer/.test(callAudio)]);
   checks.push(['Call audio: debug logger present', readRoot('frontend/src/utils/callAudioDebug.js').includes('[CallAudio]')]);
+  checks.push(['Call audio: debug opt-in only', readRoot('frontend/src/utils/callAudioDebug.js').includes("VITE_CALL_AUDIO_DEBUG === 'true'")]);
   checks.push(['Call signaling: dialing state in initiateCall', callsStoreSrc.includes("callState: 'dialing'")]);
   checks.push(['Call ultimate: emitCallInitiate before getLocalAudioStream', (() => {
     const fn = callsStoreSrc.match(/initiateCall:\s*async[\s\S]*?\n  \},/)?.[0] || '';
