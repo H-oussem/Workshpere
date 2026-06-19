@@ -325,6 +325,30 @@ export async function emitCallIceCandidate(callSessionId, candidate) {
   }
 }
 
+async function emitWithAck(event, payload, timeoutMs = CALL_SIGNAL_EMIT_TIMEOUT_MS) {
+  if (!socket) {
+    throw new Error('Call server unreachable');
+  }
+
+  if (!socket.connected) {
+    await waitForSocketConnected(socket, timeoutMs);
+  }
+
+  return new Promise((resolve, reject) => {
+    socket.timeout(timeoutMs).emit(event, payload, (err, response) => {
+      if (err) {
+        reject(new Error('Call server unreachable'));
+        return;
+      }
+      if (response?.success === false) {
+        reject(new Error(response.error || 'Call signal failed'));
+        return;
+      }
+      resolve(response);
+    });
+  });
+}
+
 export async function emitCallDecline(callSessionId) {
   await emitWithRetry(() => {
     socket.emit('call_decline', { callSessionId });
@@ -338,9 +362,7 @@ export async function emitCallCancel(callSessionId) {
 }
 
 export async function emitCallEnd(callSessionId) {
-  await emitWithRetry(() => {
-    socket.emit('call_end', { callSessionId });
-  });
+  await emitWithAck('call_end', { callSessionId });
 }
 
 export async function emitCallRetryRequest(callSessionId) {

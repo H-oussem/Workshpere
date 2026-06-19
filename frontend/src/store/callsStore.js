@@ -57,6 +57,7 @@ const useCallsStore = create((set, get) => ({
   localOfferSent: false,
   iceRestartAttempted: false,
   iceDisconnectedTimerId: null,
+  endingCall: false,
   remoteAudioAttached: false,
   remoteAudioProbeId: null,
   isMuted: false,
@@ -401,6 +402,7 @@ const useCallsStore = create((set, get) => ({
       negotiatingCall: false,
       localOfferSent: false,
       iceRestartAttempted: false,
+      endingCall: false,
       remoteAudioAttached: false,
       callStateSince: null,
     });
@@ -607,20 +609,28 @@ const useCallsStore = create((set, get) => ({
     const { callSessionId, callState, isCaller, acceptEmitted } = get();
     if (!callSessionId) return;
 
-    try {
-      if (isCaller) {
-        if (callState === 'outgoing' || callState === 'dialing') {
-          await emitCallCancel(callSessionId);
+    const maxAttempts = 3;
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      try {
+        if (isCaller) {
+          if (callState === 'outgoing' || callState === 'dialing') {
+            await emitCallCancel(callSessionId);
+          } else {
+            await emitCallEnd(callSessionId);
+          }
+        } else if (callState === 'incoming' && !acceptEmitted) {
+          await emitCallDecline(callSessionId);
         } else {
           await emitCallEnd(callSessionId);
         }
-      } else if (callState === 'incoming' && !acceptEmitted) {
-        await emitCallDecline(callSessionId);
-      } else {
-        await emitCallEnd(callSessionId);
+        return;
+      } catch (err) {
+        if (attempt === maxAttempts - 1) {
+          console.warn('[calls] Hangup signal failed after retries:', err.message);
+        } else {
+          await new Promise((resolve) => setTimeout(resolve, 200));
+        }
       }
-    } catch {
-      // Best-effort — local teardown still runs.
     }
   },
 
@@ -790,15 +800,20 @@ const useCallsStore = create((set, get) => ({
   },
 
   endCall: async () => {
+    if (get().endingCall) return;
+
     const { callSessionId } = get();
-    if (callSessionId) {
-      try {
-        await emitCallEnd(callSessionId);
-      } catch {
-        // Best-effort end signal.
-      }
+    if (!callSessionId) {
+      get().teardownCall();
+      return;
     }
-    get().teardownCall();
+
+    set({ endingCall: true });
+    try {
+      await get().emitHangupForCurrentSession();
+    } finally {
+      get().teardownCall();
+    }
   },
 
   retryConnection: async () => {
@@ -951,7 +966,7 @@ const useCallsStore = create((set, get) => ({
   handleRemoteEnd: (payload = {}) => {
     const { callSessionId: endedId } = payload;
     const { callSessionId: currentId, callState } = get();
-    if (callState === 'idle') return;
+    if (callState === 'idle' || get().endingCall) return;
     if (endedId && currentId && String(endedId) !== String(currentId)) return;
     get().teardownCall();
   },

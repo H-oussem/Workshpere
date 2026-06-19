@@ -56,6 +56,32 @@ async function handleRingTimeout(io, callSessionId) {
   await postCallEventIfPresent(io, callLog);
 }
 
+async function releaseOrphanSessionsForUsers(io, ...userIds) {
+  const sessions = callsService.getSessionsForUsers(...userIds);
+  for (const session of sessions) {
+    if (!callsService.getSession(session.callSessionId)) continue;
+
+    const status = session.acceptedAt ? 'COMPLETED' : 'MISSED';
+    const callLog = await callsService.finalizeCall({
+      session,
+      status,
+      startedAt: session.startedAt,
+      endedAt: new Date(),
+    });
+
+    emitToUser(io, session.initiatorId, 'call_end', {
+      callSessionId: session.callSessionId,
+      status,
+    });
+    emitToUser(io, session.receiverId, 'call_end', {
+      callSessionId: session.callSessionId,
+      status,
+    });
+
+    await postCallEventIfPresent(io, callLog);
+  }
+}
+
 function scheduleCallDisconnectGrace(io, userId) {
   const uid = Number(userId);
   if (!uid) return;
@@ -89,6 +115,7 @@ function registerCallHandlers(io, socket) {
     try {
       const receiver = Number(receiverId);
       callsService.purgeStaleSessionsForUsers(userId, receiver);
+      await releaseOrphanSessionsForUsers(io, userId, receiver);
 
       if (callsService.isUserInCall(userId)) {
         return socket.emit('call_error', { error: 'You are already in a call' });
@@ -232,27 +259,40 @@ function registerCallHandlers(io, socket) {
     await postCallEventIfPresent(io, callLog);
   });
 
-  socket.on('call_end', async ({ callSessionId }) => {
-    const session = callsService.getSession(callSessionId);
-    if (!session) return;
-    if (
-      Number(session.initiatorId) !== Number(userId) &&
-      Number(session.receiverId) !== Number(userId)
-    ) {
-      return;
+  socket.on('call_end', async ({ callSessionId }, ack) => {
+    const finish = (payload) => {
+      if (typeof ack === 'function') ack(payload);
+    };
+
+    try {
+      const session = callsService.getSession(callSessionId);
+      if (!session) {
+        finish({ success: true, alreadyEnded: true });
+        return;
+      }
+      if (
+        Number(session.initiatorId) !== Number(userId) &&
+        Number(session.receiverId) !== Number(userId)
+      ) {
+        finish({ success: false, error: 'Forbidden' });
+        return;
+      }
+
+      const status = session.acceptedAt ? 'COMPLETED' : 'MISSED';
+      const callLog = await callsService.finalizeCall({
+        session,
+        status,
+        startedAt: session.startedAt,
+        endedAt: new Date(),
+      });
+
+      await postCallEventIfPresent(io, callLog);
+
+      relayToPeer(io, session, userId, 'call_end', { callSessionId, status });
+      finish({ success: true });
+    } catch (error) {
+      finish({ success: false, error: error.message || 'Failed to end call' });
     }
-
-    const status = session.acceptedAt ? 'COMPLETED' : 'MISSED';
-    const callLog = await callsService.finalizeCall({
-      session,
-      status,
-      startedAt: session.startedAt,
-      endedAt: new Date(),
-    });
-
-    await postCallEventIfPresent(io, callLog);
-
-    relayToPeer(io, session, userId, 'call_end', { callSessionId, status });
   });
 
   socket.on('call_retry_request', ({ callSessionId }) => {

@@ -78,6 +78,13 @@ function getSessionForUser(userId) {
   return null;
 }
 
+function getSessionsForUsers(...userIds) {
+  const ids = new Set(userIds.map(Number));
+  return [...activeSessions.values()].filter(
+    (session) => ids.has(session.initiatorId) || ids.has(session.receiverId)
+  );
+}
+
 function clearRingTimer(callSessionId) {
   const timer = ringTimers.get(callSessionId);
   if (timer) {
@@ -229,6 +236,7 @@ module.exports = {
   isUserInCall,
   getSession,
   getSessionForUser,
+  getSessionsForUsers,
   getPeerUserId,
   createSession,
   markSessionAccepted,

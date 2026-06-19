@@ -4,7 +4,7 @@ import CallCardShell from './CallCardShell';
 import CallControlButton from './CallControlButton';
 import CallOverlayBackdrop from './CallOverlayBackdrop';
 import useCallsStore from '../../store/callsStore';
-import { canRouteAudio } from '../../utils/callAudioOutput';
+import { shouldShowSpeakerToggle } from '../../utils/callAudioOutput';
 import { formatCallDuration, isTrackMuted } from '../../utils/callDisplay';
 
 function MicIcon({ muted }) {
@@ -84,7 +84,7 @@ function ActiveCallOverlay() {
     }
 
     let cancelled = false;
-    canRouteAudio().then((supported) => {
+    shouldShowSpeakerToggle().then((supported) => {
       if (!cancelled) setShowSpeakerControl(supported);
     });
 

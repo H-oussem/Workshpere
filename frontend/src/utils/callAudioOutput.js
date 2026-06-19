@@ -63,6 +63,16 @@ export async function applyRemoteAudioRoute(audioEl, { speakerOn }) {
   return { routed: false };
 }
 
+export function isDesktopFinePointer() {
+  if (typeof window === 'undefined') return false;
+  return window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+}
+
+export async function shouldShowSpeakerToggle() {
+  if (isDesktopFinePointer()) return false;
+  return canRouteAudio();
+}
+
 export async function canRouteAudio() {
   if (!isMobileCallUi()) return false;
   if (!supportsAudioSinkSelection()) return false;

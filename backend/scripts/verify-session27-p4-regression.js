@@ -260,6 +260,13 @@ function runStaticChecks() {
     return fn.includes('emitHangupForCurrentSession');
   })()]);
   checks.push(['Call lifecycle: handleRemoteEnd string session match', callsStoreSrc.includes('String(endedId) !== String(currentId)')]);
+  checks.push(['Call lifecycle: endCall awaits hangup with ack', (() => {
+    const fn = callsStoreSrc.match(/endCall:\s*async[\s\S]*?\n  \},/)?.[0] || '';
+    return fn.includes('emitHangupForCurrentSession') && fn.includes('endingCall');
+  })()]);
+  checks.push(['Call lifecycle: server releases orphan sessions on initiate', callHandlers.includes('releaseOrphanSessionsForUsers')]);
+  checks.push(['Call lifecycle: call_end socket ack', callHandlers.includes('alreadyEnded')]);
+  checks.push(['Speaker: desktop fine pointer hides toggle', callAudio.includes('isDesktopFinePointer') && readRoot('frontend/src/components/calls/ActiveCallOverlay.jsx').includes('shouldShowSpeakerToggle')]);
   checks.push(['Call signaling: emitCallAccept before setupPeerConnection', (() => {
     const fn = callsStoreSrc.match(/acceptCall:\s*async[\s\S]*?\n  \},/)?.[0] || '';
     const pcIdx = fn.indexOf('setupPeerConnection');
