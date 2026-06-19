@@ -46,6 +46,7 @@ function App() {
     const syncSession = () => {
       if (document.visibilityState !== 'visible') return;
       refreshAuth();
+      useCallsStore.getState().reconcileStaleCallState();
       if (useSocketStore.getState().status !== 'connected') {
         retryGlobalSocket();
       }

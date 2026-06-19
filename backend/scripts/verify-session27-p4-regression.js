@@ -150,6 +150,9 @@ function runStaticChecks() {
   const protectedRoute = readRoot('frontend/src/components/layout/ProtectedRoute.jsx');
   const callsStoreSrc = readRoot('frontend/src/store/callsStore.js');
   const callsServiceBe = readRoot('backend/src/services/calls.service.js');
+  const callButton = readRoot('frontend/src/components/calls/CallButton.jsx');
+  const employeeCard = readRoot('frontend/src/components/directory/EmployeeCard.jsx');
+  const appJsx = readRoot('frontend/src/App.jsx');
   const deployWorkflow = readRoot('.github/workflows/deploy.yml');
   const messagesRoutes = readRoot('backend/src/routes/messages.routes.js');
   const newMessage = readRoot('frontend/src/components/messages/NewMessageModal.jsx');
@@ -178,6 +181,32 @@ function runStaticChecks() {
   checks.push(['Speaker: CallAudioSink mounted', protectedRoute.includes('CallAudioSink')]);
   checks.push(['Speaker: no volume-zero remote mute', !callAudio.includes('volume=0') && !callAudio.includes('speakerOn ? 1 : 0')]);
   checks.push(['Call signaling: dialing state in initiateCall', callsStoreSrc.includes("callState: 'dialing'")]);
+  checks.push(['Call ultimate: emitCallInitiate before getLocalAudioStream', (() => {
+    const fn = callsStoreSrc.match(/initiateCall:\s*async[\s\S]*?\n  \},/)?.[0] || '';
+    const emitIdx = fn.indexOf('emitCallInitiate');
+    const micIdx = fn.indexOf('getLocalAudioStream');
+    return emitIdx !== -1 && micIdx !== -1 && emitIdx < micIdx;
+  })()]);
+  checks.push(['Call ultimate: emitCallAccept before startConnectingTimer', (() => {
+    const fn = callsStoreSrc.match(/acceptCall:\s*async[\s\S]*?\n  \},/)?.[0] || '';
+    const emitIdx = fn.indexOf('emitCallAccept');
+    const timerIdx = fn.indexOf('startConnectingTimer');
+    return emitIdx !== -1 && timerIdx !== -1 && emitIdx < timerIdx;
+  })()]);
+  checks.push(['Call ultimate: parallel accept prep', (() => {
+    const fn = callsStoreSrc.match(/acceptCall:\s*async[\s\S]*?\n  \},/)?.[0] || '';
+    return fn.includes('Promise.all') &&
+      fn.includes('get().setupPeerConnection()') &&
+      fn.includes('loadIceConfig()') &&
+      fn.includes('getLocalAudioStream()');
+  })()]);
+  checks.push(['Call ultimate: 60s ring timeout', /RING_TIMEOUT_MS\s*=\s*60_000/.test(callsServiceBe)]);
+  checks.push(['Call ultimate: stale session purge on initiate', callHandlers.includes('purgeStaleSessionsForUsers')]);
+  checks.push(['Call ultimate: handleRemoteOffer try/catch', /handleRemoteOffer:\s*async[\s\S]*?try \{/.test(callsStoreSrc)]);
+  checks.push(['Call ultimate: handleRemoteAnswer try/catch', /handleRemoteAnswer:\s*async[\s\S]*?try \{/.test(callsStoreSrc)]);
+  checks.push(['Call ultimate: reconcileStaleCallState on focus', appJsx.includes('reconcileStaleCallState')]);
+  checks.push(['Call ultimate: CallButton socket gate', callButton.includes("socketStatus === 'connected'")]);
+  checks.push(['Call ultimate: EmployeeCard socket gate', employeeCard.includes("socketStatus === 'connected'")]);
   checks.push(['Call signaling: setupPeerConnection before emitCallAccept', (() => {
     const fn = callsStoreSrc.match(/acceptCall:\s*async[\s\S]*?\n  \},/)?.[0] || '';
     const pcIdx = fn.indexOf('setupPeerConnection');

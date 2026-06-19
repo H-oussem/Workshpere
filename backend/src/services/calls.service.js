@@ -1,7 +1,8 @@
 const crypto = require('crypto');
 const prisma = require('../utils/prisma');
 
-const RING_TIMEOUT_MS = 30_000;
+const RING_TIMEOUT_MS = 60_000;
+const STALE_SESSION_MS = 45_000;
 
 /** @type {Map<string, object>} */
 const activeSessions = new Map();
@@ -113,6 +114,19 @@ function endSession(callSessionId) {
   activeSessions.delete(callSessionId);
 }
 
+function purgeStaleSessionsForUsers(...userIds) {
+  const ids = new Set(userIds.map(Number));
+  const now = Date.now();
+  for (const [sessionId, session] of [...activeSessions.entries()]) {
+    if (session.acceptedAt) continue;
+    const age = now - new Date(session.createdAt).getTime();
+    if (age < STALE_SESSION_MS) continue;
+    if (ids.has(session.initiatorId) || ids.has(session.receiverId)) {
+      endSession(sessionId);
+    }
+  }
+}
+
 async function finalizeCall({ session, status, startedAt, endedAt }) {
   if (!session) return null;
 
@@ -209,6 +223,7 @@ function getIceConfig() {
 
 module.exports = {
   RING_TIMEOUT_MS,
+  STALE_SESSION_MS,
   activeSessions,
   assertCanCall,
   isUserInCall,
@@ -218,6 +233,7 @@ module.exports = {
   createSession,
   markSessionAccepted,
   endSession,
+  purgeStaleSessionsForUsers,
   finalizeCall,
   scheduleRingTimeout,
   clearRingTimer,

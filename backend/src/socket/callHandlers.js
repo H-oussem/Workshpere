@@ -87,11 +87,13 @@ function registerCallHandlers(io, socket) {
 
   socket.on('call_initiate', async ({ receiverId }) => {
     try {
+      const receiver = Number(receiverId);
+      callsService.purgeStaleSessionsForUsers(userId, receiver);
+
       if (callsService.isUserInCall(userId)) {
         return socket.emit('call_error', { error: 'You are already in a call' });
       }
 
-      const receiver = Number(receiverId);
       if (callsService.isUserInCall(receiver)) {
         return socket.emit('call_busy', { receiverId: receiver });
       }

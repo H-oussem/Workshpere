@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import useAuthStore from '../../store/authStore';
 import useCallsStore from '../../store/callsStore';
+import useSocketStore from '../../store/socketStore';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import AvatarWithPresence from '../shared/AvatarWithPresence';
 
@@ -18,6 +19,9 @@ function EmployeeCard({ user, viewMode = 'grid' }) {
   const currentUserId = useAuthStore((state) => state.user?.id);
   const initiateCall = useCallsStore((s) => s.initiateCall);
   const isCallActive = useCallsStore((s) => s.isCallActive);
+  const socketStatus = useSocketStore((s) => s.status);
+  const isSocketConnected = socketStatus === 'connected';
+  const disconnectedTitle = 'Realtime disconnected — calls unavailable';
   const isCurrentUser =
     currentUserId != null && Number(user.id) === Number(currentUserId);
 
@@ -38,7 +42,7 @@ function EmployeeCard({ user, viewMode = 'grid' }) {
 
   function handleCallClick(e) {
     e.stopPropagation();
-    if (isCallActive()) return;
+    if (isCallActive() || !isSocketConnected) return;
     initiateCall(user.id, user.name);
     closeInfo();
   }
@@ -115,7 +119,9 @@ function EmployeeCard({ user, viewMode = 'grid' }) {
         <button
           type="button"
           onClick={handleCallClick}
-          disabled={isCallActive()}
+          disabled={isCallActive() || !isSocketConnected}
+          title={isSocketConnected ? 'Voice call' : disconnectedTitle}
+          aria-label={isSocketConnected ? `Call ${user.name}` : disconnectedTitle}
           className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg border border-stone-200/60 px-3 py-2 text-xs font-medium text-ink-primary transition-colors hover:bg-warm-surface disabled:cursor-not-allowed disabled:opacity-50"
         >
           <svg

@@ -31,6 +31,7 @@ import {
 
 const CONNECTING_TIMEOUT_MS = 10_000;
 const OUTBOUND_WATCHDOG_MS = 15_000;
+const STALE_CALL_STATE_MS = 60_000;
 
 const useCallsStore = create((set, get) => ({
   callState: 'idle',
@@ -52,6 +53,23 @@ const useCallsStore = create((set, get) => ({
   callAudioElement: null,
   startedAt: null,
   error: null,
+  callStateSince: null,
+
+  touchCallState: (patch) => {
+    const nextState = patch.callState ?? get().callState;
+    const isActive = !['idle', 'PERMISSION_DENIED', 'CONNECTION_FAILED'].includes(nextState);
+    set({
+      ...patch,
+      callStateSince: isActive ? Date.now() : null,
+    });
+  },
+
+  reconcileStaleCallState: () => {
+    const { callState, callStateSince } = get();
+    if (['idle', 'PERMISSION_DENIED', 'CONNECTION_FAILED'].includes(callState)) return;
+    if (!callStateSince || Date.now() - callStateSince < STALE_CALL_STATE_MS) return;
+    get().teardownCall();
+  },
 
   isCallActive: () => {
     const state = get().callState;
@@ -145,6 +163,7 @@ const useCallsStore = create((set, get) => ({
       error: null,
       acceptingCall: false,
       acceptEmitted: false,
+      callStateSince: null,
     });
     if (hadSession) {
       useCallsHistoryStore.getState().refreshRecentCalls();
@@ -212,40 +231,66 @@ const useCallsStore = create((set, get) => ({
   },
 
   handleRemoteOffer: async (sdp) => {
-    let { peerConnection, pendingIceCandidates, localStream } = get();
+    try {
+      let { peerConnection, pendingIceCandidates, localStream } = get();
 
-    if (!peerConnection) {
-      await get().setupPeerConnection();
-      peerConnection = get().peerConnection;
-      pendingIceCandidates = get().pendingIceCandidates;
-      localStream = get().localStream;
-    }
+      if (!peerConnection) {
+        await get().setupPeerConnection();
+        peerConnection = get().peerConnection;
+        pendingIceCandidates = get().pendingIceCandidates;
+        localStream = get().localStream;
+      }
 
-    if (localStream && peerConnection.getSenders().length === 0) {
-      localStream.getTracks().forEach((track) => {
-        peerConnection.addTrack(track, localStream);
-      });
-    }
+      if (localStream && peerConnection.getSenders().length === 0) {
+        localStream.getTracks().forEach((track) => {
+          peerConnection.addTrack(track, localStream);
+        });
+      }
 
-    const answer = await createAnswer(peerConnection, sdp);
-    set({ remoteDescriptionSet: true });
-    await drainIceCandidateQueue(peerConnection, pendingIceCandidates);
-    set({ pendingIceCandidates: [] });
+      const answer = await createAnswer(peerConnection, sdp);
+      set({ remoteDescriptionSet: true });
+      await drainIceCandidateQueue(peerConnection, pendingIceCandidates);
+      set({ pendingIceCandidates: [] });
 
-    const { callSessionId } = get();
-    if (callSessionId) {
-      await emitCallAnswer(callSessionId, answer);
+      const { callSessionId } = get();
+      if (callSessionId) {
+        await emitCallAnswer(callSessionId, answer);
+      }
+    } catch (err) {
+      const { callSessionId } = get();
+      if (callSessionId) {
+        try {
+          await emitCallEnd(callSessionId);
+        } catch {
+          // Best-effort end when offer handling fails.
+        }
+      }
+      get().teardownCall();
+      set({ error: err.message || 'Call connection failed' });
     }
   },
 
   handleRemoteAnswer: async (sdp) => {
-    const { peerConnection, pendingIceCandidates } = get();
-    if (!peerConnection) return;
+    try {
+      const { peerConnection, pendingIceCandidates } = get();
+      if (!peerConnection) return;
 
-    await setRemoteDescription(peerConnection, sdp);
-    set({ remoteDescriptionSet: true });
-    await drainIceCandidateQueue(peerConnection, pendingIceCandidates);
-    set({ pendingIceCandidates: [] });
+      await setRemoteDescription(peerConnection, sdp);
+      set({ remoteDescriptionSet: true });
+      await drainIceCandidateQueue(peerConnection, pendingIceCandidates);
+      set({ pendingIceCandidates: [] });
+    } catch (err) {
+      const { callSessionId } = get();
+      if (callSessionId) {
+        try {
+          await emitCallEnd(callSessionId);
+        } catch {
+          // Best-effort end when answer handling fails.
+        }
+      }
+      get().teardownCall();
+      set({ error: err.message || 'Call connection failed' });
+    }
   },
 
   clearCallError: () => set({ error: null }),
@@ -254,7 +299,7 @@ const useCallsStore = create((set, get) => ({
     const state = get();
     if (state.isCallActive()) return;
 
-    set({
+    get().touchCallState({
       callState: 'dialing',
       peer: { id: receiverId, name: receiverName },
       isCaller: true,
@@ -264,6 +309,8 @@ const useCallsStore = create((set, get) => ({
     get().startOutboundWatchdog();
 
     try {
+      await emitCallInitiate(receiverId);
+
       const [, localStream] = await Promise.all([
         loadIceConfig(),
         getLocalAudioStream(),
@@ -275,12 +322,18 @@ const useCallsStore = create((set, get) => ({
       } catch {
         // Audio routing is best-effort at call start.
       }
-
-      await emitCallInitiate(receiverId);
     } catch (err) {
       get().clearOutboundWatchdog();
+      const { callSessionId } = get();
+      if (callSessionId) {
+        try {
+          await emitCallCancel(callSessionId);
+        } catch {
+          // Best-effort cancel when mic fails after signal.
+        }
+      }
       if (err instanceof MediaPermissionError && err.code === 'PERMISSION_DENIED') {
-        set({
+        get().touchCallState({
           callState: 'PERMISSION_DENIED',
           error: err.message,
           peer: { id: receiverId, name: receiverName },
@@ -301,9 +354,8 @@ const useCallsStore = create((set, get) => ({
     set({ acceptingCall: true, error: null });
 
     try {
-      await get().setupPeerConnection();
-
-      const [, localStream] = await Promise.all([
+      const [, , localStream] = await Promise.all([
+        get().setupPeerConnection(),
         loadIceConfig(),
         getLocalAudioStream(),
       ]);
@@ -316,11 +368,11 @@ const useCallsStore = create((set, get) => ({
         // Audio routing is best-effort at accept.
       }
 
-      set({ callState: 'connecting' });
-      get().startConnectingTimer();
-
       await emitCallAccept(callSessionId);
       set({ acceptEmitted: true });
+
+      get().touchCallState({ callState: 'connecting' });
+      get().startConnectingTimer();
     } catch (err) {
       if (err instanceof MediaPermissionError && err.code === 'PERMISSION_DENIED') {
         try {
@@ -460,7 +512,7 @@ const useCallsStore = create((set, get) => ({
 
   handleCallInitiated: ({ callSessionId, receiver }) => {
     get().clearOutboundWatchdog();
-    set({
+    get().touchCallState({
       callSessionId,
       peer: receiver,
       callState: 'outgoing',
@@ -471,7 +523,7 @@ const useCallsStore = create((set, get) => ({
   handleCallIncoming: ({ callSessionId, caller }) => {
     if (get().blocksIncomingRings()) return;
 
-    set({
+    get().touchCallState({
       callSessionId,
       peer: caller,
       callState: 'incoming',
@@ -484,7 +536,7 @@ const useCallsStore = create((set, get) => ({
     const { callSessionId, isCaller } = get();
     if (!isCaller || !callSessionId) return;
 
-    set({ callState: 'connecting', error: null });
+    get().touchCallState({ callState: 'connecting', error: null });
     get().startConnectingTimer();
 
     try {
