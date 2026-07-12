@@ -1,10 +1,12 @@
 import api from './api';
 
-const ICE_CONFIG_REQUEST_TIMEOUT_MS = 5_000;
+// Dead-man's-switch only — webrtc.service.js's per-attempt AbortController is the real deadline owner.
+const ICE_CONFIG_REQUEST_TIMEOUT_MS = 9_000;
 
-export async function getIceConfig() {
+export async function getIceConfig({ signal } = {}) {
   const { data } = await api.get('/api/calls/ice-config', {
     timeout: ICE_CONFIG_REQUEST_TIMEOUT_MS,
+    signal,
   });
   return data.data;
 }

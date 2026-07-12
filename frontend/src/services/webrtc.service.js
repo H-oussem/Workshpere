@@ -2,7 +2,16 @@ import { getIceConfig } from './calls.service';
 import { logCallAudio } from '../utils/callAudioDebug';
 
 let iceConfigPromise = null;
-const ICE_CONFIG_TIMEOUT_MS = 5_000;
+let iceConfigFetchedAt = 0;
+// This attempt timeout is the real deadline owner (see calls.service.js comment) — it drives
+// both the retry decision and aborts the underlying request via AbortController, so the two
+// timeouts can't silently race each other or leave a stale request running in the background.
+const ICE_CONFIG_ATTEMPT_TIMEOUT_MS = 3_500;
+const ICE_CONFIG_RETRY_DELAY_MS = 400;
+const ICE_CONFIG_MAX_ATTEMPTS = 2;
+// TURN providers (e.g. Metered.ca) issue time-limited credentials (commonly ~24h) — refresh
+// the cache before they expire so a long-lived tab doesn't silently degrade to STUN-only.
+const ICE_CONFIG_TTL_MS = 20 * 60 * 60 * 1000;
 const ICE_GATHER_TIMEOUT_MS = 8_000;
 
 export class MediaPermissionError extends Error {
@@ -13,33 +22,97 @@ export class MediaPermissionError extends Error {
   }
 }
 
-export async function loadIceConfig() {
-  if (!iceConfigPromise) {
-    iceConfigPromise = Promise.race([
-      getIceConfig().then((data) => {
-        const iceServers = data.iceServers;
-        const hasTurn = Array.isArray(iceServers)
-          && iceServers.some((server) => server.username && server.credential);
-        logCallAudio('loadIceConfig:loaded', {
-          serverCount: iceServers?.length ?? 0,
-          hasTurn,
-        });
-        if (!hasTurn) {
-          console.warn(
-            '[WebRTC] ICE config has no TURN credentials — phone-to-phone on cellular may fail.'
-          );
-        }
-        return iceServers;
-      }),
-      new Promise((_, reject) => {
-        setTimeout(() => reject(new Error('ICE config timeout')), ICE_CONFIG_TIMEOUT_MS);
-      }),
-    ]).catch((err) => {
-      iceConfigPromise = null;
-      throw err;
+async function fetchIceServersOnce() {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ICE_CONFIG_ATTEMPT_TIMEOUT_MS);
+
+  try {
+    const data = await getIceConfig({ signal: controller.signal });
+    const iceServers = data.iceServers;
+    const hasTurn = Array.isArray(iceServers)
+      && iceServers.some((server) => server.username && server.credential);
+    logCallAudio('loadIceConfig:loaded', {
+      serverCount: iceServers?.length ?? 0,
+      hasTurn,
     });
+    if (!hasTurn) {
+      console.warn(
+        '[WebRTC] ICE config has no TURN credentials — phone-to-phone on cellular may fail.'
+      );
+    }
+    return iceServers;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function loadIceConfig() {
+  if (iceConfigPromise && iceConfigFetchedAt && Date.now() - iceConfigFetchedAt > ICE_CONFIG_TTL_MS) {
+    logCallAudio('loadIceConfig:cache-expired');
+    iceConfigPromise = null;
+  }
+
+  if (!iceConfigPromise) {
+    iceConfigPromise = (async () => {
+      let lastErr;
+      for (let attempt = 1; attempt <= ICE_CONFIG_MAX_ATTEMPTS; attempt += 1) {
+        try {
+          return await fetchIceServersOnce();
+        } catch (err) {
+          lastErr = err;
+          logCallAudio('loadIceConfig:attempt-failed', {
+            attempt,
+            maxAttempts: ICE_CONFIG_MAX_ATTEMPTS,
+            errorMessage: err?.message,
+          });
+          if (attempt < ICE_CONFIG_MAX_ATTEMPTS) {
+            await new Promise((resolve) => setTimeout(resolve, ICE_CONFIG_RETRY_DELAY_MS));
+          }
+        }
+      }
+      throw lastErr;
+    })()
+      .then((iceServers) => {
+        iceConfigFetchedAt = Date.now();
+        return iceServers;
+      })
+      .catch((err) => {
+        iceConfigPromise = null;
+        throw err;
+      });
   }
   return iceConfigPromise;
+}
+
+/**
+ * QA-only: forces iceTransportPolicy='relay' so a manual test can conclusively prove a call
+ * completes via TURN alone, instead of possibly succeeding via a lucky direct/STUN path.
+ * Never a production default — off unless explicitly set.
+ */
+export function shouldForceRelay() {
+  if (typeof window === 'undefined') return false;
+
+  const envFlag = import.meta.env.VITE_CALL_FORCE_RELAY === 'true';
+  let queryFlag;
+  try {
+    queryFlag = new URLSearchParams(window.location.search).get('forceRelay') === '1';
+  } catch {
+    queryFlag = false;
+  }
+
+  const forced = envFlag || queryFlag;
+  if (forced) {
+    console.info(
+      '[WebRTC] iceTransportPolicy=relay (forced via VITE_CALL_FORCE_RELAY or ?forceRelay=1) — TURN-only test mode'
+    );
+    if (import.meta.env.PROD) {
+      console.warn(
+        '🚨 [WebRTC] forceRelay is active in a PRODUCTION build — this forces every call ' +
+        'through TURN and should only be on for a deliberate manual QA session.'
+      );
+    }
+  }
+  return forced;
 }
 
 export async function getLocalAudioStream() {
@@ -130,13 +203,20 @@ export async function createPeerConnection({
   try {
     iceServers = await loadIceConfig();
   } catch (err) {
-    console.warn('[WebRTC] ICE config fetch failed, using fallback STUN:', err.message);
+    console.error(
+      '[WebRTC] ICE config fetch failed after retries — proceeding with STUN-only fallback ' +
+      '(TURN unavailable, cellular calls will likely fail):',
+      err.message
+    );
+    logCallAudio('createPeerConnection:ice-config-fallback', { errorMessage: err.message });
     iceServers = [{ urls: 'stun:stun.l.google.com:19302' }];
   }
 
+  const iceTransportPolicy = shouldForceRelay() ? 'relay' : 'all';
+
   const pc = new RTCPeerConnection({
     iceServers,
-    iceTransportPolicy: 'all',
+    iceTransportPolicy,
     iceCandidatePoolSize: 4,
     bundlePolicy: 'max-bundle',
   });

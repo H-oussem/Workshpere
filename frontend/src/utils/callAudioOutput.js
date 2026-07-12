@@ -49,8 +49,18 @@ export function isMobileDevice() {
   return false;
 }
 
+/**
+ * Android has no equivalent of the iOS/WebKit video-tag routing quirk above — its OS routes
+ * call audio via AudioManager mode, not by which HTML element is playing — so it needs its
+ * own setSinkId()-based strategy instead of the element-swap trick `usesMobileElementRouting`
+ * implements for iOS.
+ */
+export function usesAndroidSinkRouting() {
+  return isAndroidDevice();
+}
+
 export function usesMobileElementRouting() {
-  return isMobileDevice();
+  return isMobileDevice() && !isAndroidDevice();
 }
 
 export function normalizeCallAudioSink(sink) {
@@ -104,6 +114,10 @@ function isSpeakerLabel(label) {
   return /speaker|loud/i.test(label || '');
 }
 
+function isEarpieceLabel(label) {
+  return /earpiece|receiver|handset/i.test(label || '');
+}
+
 async function getAudioOutputDevices() {
   if (!navigator.mediaDevices?.enumerateDevices) return [];
   const devices = await navigator.mediaDevices.enumerateDevices();
@@ -123,6 +137,26 @@ export function pickAudioSinkId(outputs, mode) {
   return mode === 'speaker' ? speakerDevice.deviceId : earpieceDevice.deviceId;
 }
 
+/**
+ * Android-specific picker: only returns a device when confident, never guesses. A wrong
+ * guess would invert the toggle (worse than a no-op), unlike desktop's `pickAudioSinkId`
+ * which can safely fall back to "some" output device.
+ */
+export function pickAndroidSinkId(outputs, mode) {
+  if (!outputs.length) return null;
+
+  if (mode === 'speaker') {
+    const speaker = outputs.find((device) => isSpeakerLabel(device.label));
+    return speaker ? speaker.deviceId : null;
+  }
+
+  const earpiece = outputs.find((device) => isEarpieceLabel(device.label));
+  if (earpiece) return earpiece.deviceId;
+
+  const dflt = outputs.find((device) => device.deviceId === 'default');
+  return dflt && !isSpeakerLabel(dflt.label) ? dflt.deviceId : null;
+}
+
 export async function applyRemoteAudioRoute(audioEl, { speakerOn }) {
   if (!audioEl) return { routed: false };
 
@@ -131,6 +165,38 @@ export async function applyRemoteAudioRoute(audioEl, { speakerOn }) {
 
   if (usesMobileElementRouting()) {
     return { routed: true, mode: speakerOn ? 'video-speaker' : 'audio-earpiece' };
+  }
+
+  if (usesAndroidSinkRouting()) {
+    if (!supportsAudioSinkSelection()) {
+      logCallAudio('applyRemoteAudioRoute:android-sink-unsupported');
+      return { routed: false, mode: 'android-sink-unsupported' };
+    }
+
+    try {
+      const outputs = await getAudioOutputDevices();
+      const sinkId = pickAndroidSinkId(outputs, speakerOn ? 'speaker' : 'earpiece');
+      logCallAudio('applyRemoteAudioRoute:android-sink-candidate', {
+        speakerOn,
+        outputCount: outputs.length,
+        outputLabels: outputs.map((device) => device.label || '(no label)'),
+        sinkId,
+      });
+
+      if (!sinkId) {
+        return { routed: false, mode: 'android-sink-no-match' };
+      }
+
+      await audioEl.setSinkId(sinkId);
+      logCallAudio('applyRemoteAudioRoute:android-sink-applied', { sinkId, speakerOn });
+      return { routed: true, mode: 'android-setSinkId' };
+    } catch (err) {
+      logCallAudio('applyRemoteAudioRoute:android-sink-error', {
+        errorName: err?.name,
+        errorMessage: err?.message,
+      });
+      return { routed: false, mode: 'android-sink-error' };
+    }
   }
 
   if (isDesktopFinePointer() || !supportsAudioSinkSelection()) {
@@ -282,6 +348,13 @@ export async function attachRemoteCallAudio(
   if (!forceReattach && isRemoteAudioBound(sink, remoteStream, speakerOn)) {
     logCallAudio('attachRemoteCallAudio:already-bound-skip-reassign');
     const playResult = await logPlayAttempt(audioEl, 'attachRemoteCallAudio-replay');
+    if (playResult.ok) {
+      const route = await applyRemoteAudioRoute(audioEl, { speakerOn });
+      logCallAudio('attachRemoteCallAudio:already-bound-route-applied', {
+        routed: route.routed,
+        mode: route.mode,
+      });
+    }
     return playResult.ok;
   }
 

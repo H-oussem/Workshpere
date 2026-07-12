@@ -1101,6 +1101,10 @@ const useCallsStore = create((set, get) => ({
   handleCallIncoming: ({ callSessionId, caller }) => {
     if (get().blocksIncomingRings()) return;
 
+    // Pre-warm the ICE config cache during ring time, before startConnectingTimer() ever runs
+    // on accept — mirrors the caller side's pre-warm in initiateCall.
+    loadIceConfig().catch(() => {});
+
     get().touchCallState({
       callSessionId,
       peer: caller,
