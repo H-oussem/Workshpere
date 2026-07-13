@@ -4,6 +4,8 @@ const { verifyToken, requireRole } = require('../middleware/auth.middleware');
 const {
   listUsersAdmin,
   inviteUser,
+  listInvites,
+  revokeInvite,
   adminUpdateUser,
 } = require('../services/users.service');
 
@@ -62,19 +64,42 @@ router.post(
   }
 );
 
+router.get('/invites', async (req, res) => {
+  try {
+    const invites = await listInvites(req.user.activeWorkspaceId);
+    return res.status(200).json({ success: true, data: { invites } });
+  } catch (error) {
+    return res.status(error.status || 500).json({ success: false, error: error.message });
+  }
+});
+
+router.delete(
+  '/invites/:id',
+  param('id').toInt().isInt({ min: 1 }),
+  handleValidation,
+  async (req, res) => {
+    try {
+      const result = await revokeInvite(req.user.userId, req.user.activeWorkspaceId, req.params.id);
+      return res.status(200).json({ success: true, data: result });
+    } catch (error) {
+      return res.status(error.status || 500).json({ success: false, error: error.message });
+    }
+  }
+);
+
 router.patch(
   '/users/:id',
   param('id').toInt().isInt({ min: 1 }),
   body('role').optional().isIn(['ADMIN', 'MANAGER', 'EMPLOYEE']),
   body('department').optional({ nullable: true }).isString().trim(),
-  body('isActive').optional().isBoolean(),
+  body('status').optional().isIn(['ACTIVE', 'SUSPENDED']),
   handleValidation,
   async (req, res) => {
     try {
       const user = await adminUpdateUser(req.user.userId, req.user.activeWorkspaceId, req.params.id, {
         role: req.body.role,
         department: req.body.department,
-        isActive: req.body.isActive,
+        status: req.body.status,
       });
       return res.status(200).json({ success: true, data: { user } });
     } catch (error) {

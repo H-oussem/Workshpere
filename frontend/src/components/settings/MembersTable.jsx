@@ -31,7 +31,7 @@ function MembersTable({
         <tbody>
           {users.map((user) => {
             const isSelf = Number(currentUserId) === Number(user.id);
-            const isInactive = !user.isActive;
+            const isSuspended = user.membershipStatus === 'SUSPENDED';
             const isUpdating = Number(isUpdatingId) === Number(user.id);
 
             return (
@@ -53,19 +53,19 @@ function MembersTable({
                     user={user}
                     currentUserId={currentUserId}
                     onRoleChange={onRoleChange}
-                    disabled={isInactive}
+                    disabled={isSuspended}
                   />
                 </td>
                 <td className="px-4 py-3 text-ink-muted">{user.department || '—'}</td>
                 <td className="px-4 py-3">
                   <span
                     className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${
-                      isInactive
+                      isSuspended
                         ? 'bg-stone-100 text-ink-muted'
                         : 'bg-semantic-success/10 text-semantic-success'
                     }`}
                   >
-                    {isInactive ? 'Inactive' : 'Active'}
+                    {isSuspended ? 'Suspended' : 'Active'}
                   </span>
                 </td>
                 <td className="px-4 py-3 text-ink-muted">{formatLastLogin(user.lastLogin)}</td>
@@ -78,16 +78,16 @@ function MembersTable({
                       disabled={isUpdating}
                       onClick={() => onToggleActive(user)}
                       className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-60 ${
-                        isInactive
+                        isSuspended
                           ? 'border border-semantic-success/30 text-semantic-success hover:bg-semantic-success/5'
                           : 'border border-semantic-error/30 text-semantic-error hover:bg-semantic-error/5'
                       }`}
                     >
                       {isUpdating
                         ? 'Saving...'
-                        : isInactive
+                        : isSuspended
                           ? 'Reactivate'
-                          : 'Deactivate'}
+                          : 'Suspend'}
                     </button>
                   )}
                 </td>

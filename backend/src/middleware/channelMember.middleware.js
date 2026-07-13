@@ -19,16 +19,27 @@ async function requireChannelMember(req, res, next) {
         .json({ success: false, error: 'Channel not found or has been deleted' });
     }
 
-    const member = await prisma.channelMember.findUnique({
-      where: {
-        channelId_userId: {
-          channelId,
-          userId: req.user.userId,
+    const [member, workspaceMembership] = await Promise.all([
+      prisma.channelMember.findUnique({
+        where: {
+          channelId_userId: {
+            channelId,
+            userId: req.user.userId,
+          },
         },
-      },
-    });
+      }),
+      // Live status check — a suspended member keeps their ChannelMember row
+      // (it's not cleaned up on suspension), so this is what actually stops
+      // them mid-session instead of waiting out the JWT's 24h lifetime.
+      prisma.workspaceMember.findUnique({
+        where: {
+          workspaceId_userId: { workspaceId: req.user.activeWorkspaceId, userId: req.user.userId },
+        },
+        select: { status: true },
+      }),
+    ]);
 
-    if (!member) {
+    if (!member || workspaceMembership?.status !== 'ACTIVE') {
       return res.status(403).json({
         success: false,
         error: 'Forbidden: Access requires active channel membership',

@@ -18,7 +18,7 @@ function handleValidation(req, res, next) {
 
 router.get('/', async (req, res) => {
   try {
-    const projects = await projectsService.listProjectsForUser(req.user.userId);
+    const projects = await projectsService.listProjectsForUser(req.user.userId, req.user.activeWorkspaceId);
     return res.status(200).json({ success: true, data: { projects } });
   } catch (error) {
     return res.status(error.status || 500).json({ success: false, error: error.message });

@@ -193,6 +193,38 @@ async function inviteUser(actorId, workspaceId, { name, email, role, department 
   };
 }
 
+// Pending invites for a workspace — accepted/revoked ones excluded, expired
+// ones marked so the UI can distinguish "waiting" from "needs a resend".
+async function listInvites(workspaceId) {
+  const invites = await prisma.workspaceInvite.findMany({
+    where: { workspaceId: Number(workspaceId), acceptedAt: null, revokedAt: null },
+    orderBy: { createdAt: 'desc' },
+    select: { id: true, email: true, role: true, department: true, expiresAt: true, createdAt: true },
+  });
+
+  const now = new Date();
+  return invites.map((invite) => ({ ...invite, isExpired: invite.expiresAt < now }));
+}
+
+async function revokeInvite(actorId, workspaceId, inviteId) {
+  const invite = await prisma.workspaceInvite.findFirst({
+    where: { id: Number(inviteId), workspaceId: Number(workspaceId), acceptedAt: null, revokedAt: null },
+  });
+
+  if (!invite) {
+    const error = new Error('Invite not found');
+    error.status = 404;
+    throw error;
+  }
+
+  await prisma.workspaceInvite.update({
+    where: { id: invite.id },
+    data: { revokedAt: new Date() },
+  });
+
+  return { id: invite.id, revoked: true };
+}
+
 // Strict server-side contract (decision #4) — never lets an arbitrary
 // logged-in account attach itself to a workspace just because it happened
 // to be the active session when an invite link was clicked.
@@ -298,12 +330,7 @@ function assertNotSelf(actorId, targetId, message) {
 async function adminUpdateUser(actorId, workspaceId, targetId, patch) {
   assertNotSelf(actorId, targetId, 'Cannot modify your own account via admin endpoints');
 
-  // Back-compat: pre-pivot frontend sends `isActive` boolean; new contract is
-  // membership `status`. Accept both until the members UI is reworked.
-  let status = patch.status;
-  if (status === undefined && patch.isActive !== undefined) {
-    status = patch.isActive ? 'ACTIVE' : 'SUSPENDED';
-  }
+  const status = patch.status;
 
   if (status === 'SUSPENDED') {
     assertNotSelf(actorId, targetId, 'Cannot deactivate your own account');
@@ -349,7 +376,7 @@ async function adminUpdateUser(actorId, workspaceId, targetId, patch) {
         : targetMembership;
 
     const user = await tx.user.findFirst({ where: { id: Number(targetId) }, select: PROFILE_SELECT });
-    return composeUserWithMembership(user, updatedMembership);
+    return { ...composeUserWithMembership(user, updatedMembership), membershipStatus: updatedMembership.status };
   });
 }
 
@@ -360,6 +387,8 @@ module.exports = {
   updateNotificationPrefs,
   listUsersAdmin,
   inviteUser,
+  listInvites,
+  revokeInvite,
   acceptInvite,
   adminUpdateUser,
 };

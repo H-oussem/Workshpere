@@ -192,6 +192,7 @@ async function createEvent(userId, role, { title, type, startTime, endTime, part
       participantIds: notifyIds,
       event,
       actor,
+      workspaceId,
     });
   }
 
@@ -273,6 +274,7 @@ async function updateEvent(eventId, userId, role, body, io, workspaceId) {
         participantIds: addedIds,
         event,
         actor,
+        workspaceId,
       });
     }
   }

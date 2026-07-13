@@ -25,8 +25,11 @@ router.get(
       const limit = req.query.limit ? parseInt(req.query.limit, 10) : 50;
       const beforeId = req.query.beforeId ? parseInt(req.query.beforeId, 10) : undefined;
       const [notifications, unreadCount] = await Promise.all([
-        notificationsInboxService.listNotifications(req.user.userId, { limit, beforeId }),
-        notificationsInboxService.getUnreadCount(req.user.userId),
+        notificationsInboxService.listNotifications(req.user.userId, req.user.activeWorkspaceId, {
+          limit,
+          beforeId,
+        }),
+        notificationsInboxService.getUnreadCount(req.user.userId, req.user.activeWorkspaceId),
       ]);
       return res.status(200).json({
         success: true,
@@ -42,7 +45,7 @@ router.patch(
   '/read-all',
   async (req, res) => {
     try {
-      await notificationsInboxService.markAllNotificationsRead(req.user.userId);
+      await notificationsInboxService.markAllNotificationsRead(req.user.userId, req.user.activeWorkspaceId);
       return res.status(200).json({ success: true, data: { unreadCount: 0 } });
     } catch (error) {
       return res.status(error.status || 500).json({ success: false, error: error.message });
@@ -58,9 +61,10 @@ router.patch(
     try {
       const notification = await notificationsInboxService.markNotificationRead(
         req.user.userId,
+        req.user.activeWorkspaceId,
         req.params.id
       );
-      const unreadCount = await notificationsInboxService.getUnreadCount(req.user.userId);
+      const unreadCount = await notificationsInboxService.getUnreadCount(req.user.userId, req.user.activeWorkspaceId);
       return res.status(200).json({
         success: true,
         data: { notification, unreadCount },

@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import useMessagesStore from '../../store/messagesStore';
-import useWorkspaceStore, { selectWorkspaceName } from '../../store/workspaceStore';
 import NavIcon from './NavIcon';
 import UserPresenceMenu from './UserPresenceMenu';
+import WorkspaceSwitcher from './WorkspaceSwitcher';
 
 const NAV_ITEMS = [
   { label: 'Dashboard', icon: 'dashboard', to: '/dashboard' },
@@ -15,7 +15,6 @@ const NAV_ITEMS = [
 
 function GlobalSidebar() {
   const [expanded, setExpanded] = useState(false);
-  const workspaceName = useWorkspaceStore(selectWorkspaceName);
   const channels = useMessagesStore((state) => state.channels);
   const totalUnread = channels.reduce((sum, channel) => sum + (channel.unreadCount || 0), 0);
 
@@ -26,24 +25,7 @@ function GlobalSidebar() {
       }`}
     >
       <div className={`flex h-14 items-center border-b border-stone-200/60 ${expanded ? 'px-5' : 'justify-center'}`}>
-        <NavLink
-          to="/dashboard"
-          title="Go to Dashboard"
-          className={`rounded-lg transition-colors hover:bg-warm-surface/60 active:scale-[0.98] ${
-            expanded ? 'px-1 py-1' : 'flex h-10 w-10 items-center justify-center'
-          }`}
-        >
-          {expanded ? (
-            <span className="font-display text-lg font-semibold text-ink-primary">
-              {workspaceName}
-              <span className="text-accent-warm">.</span>
-            </span>
-          ) : (
-            <span className="font-display text-xl font-bold text-accent-warm">
-              {workspaceName.charAt(0).toUpperCase()}
-            </span>
-          )}
-        </NavLink>
+        <WorkspaceSwitcher expanded={expanded} />
       </div>
 
       <nav className="flex flex-1 flex-col gap-1 px-2 py-3">

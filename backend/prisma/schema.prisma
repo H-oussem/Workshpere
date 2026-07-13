@@ -93,11 +93,12 @@ model Workspace {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  members  WorkspaceMember[]
-  invites  WorkspaceInvite[]
-  channels Channel[]
-  projects Project[]
-  events   CalendarEvent[]
+  members       WorkspaceMember[]
+  invites       WorkspaceInvite[]
+  channels      Channel[]
+  projects      Project[]
+  events        CalendarEvent[]
+  notifications Notification[]
 }
 
 model WorkspaceMember {
@@ -364,17 +365,19 @@ model CallLog {
 }
 
 model Notification {
-  id        Int              @id @default(autoincrement())
-  userId    Int
-  type      NotificationType
-  payload   Json
-  readAt    DateTime?
-  createdAt DateTime         @default(now())
+  id          Int              @id @default(autoincrement())
+  userId      Int
+  workspaceId Int
+  type        NotificationType
+  payload     Json
+  readAt      DateTime?
+  createdAt   DateTime         @default(now())
 
-  user User @relation(fields: [userId], references: [id])
+  user      User      @relation(fields: [userId], references: [id])
+  workspace Workspace @relation(fields: [workspaceId], references: [id])
 
-  @@index([userId, readAt])
-  @@index([userId, createdAt(sort: Desc)])
+  @@index([userId, workspaceId, readAt])
+  @@index([userId, workspaceId, createdAt(sort: Desc)])
 }
 
 model EmailToken {

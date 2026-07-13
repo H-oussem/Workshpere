@@ -73,6 +73,7 @@ async function dispatchNewMessage(io, { channelId, message, sender }) {
       message,
       actor,
       recipients,
+      workspaceId: channel.workspaceId,
     });
   }
 
@@ -91,6 +92,7 @@ async function dispatchNewMessage(io, { channelId, message, sender }) {
       mentionedUserIds,
       actor,
       members: channel.members,
+      workspaceId: channel.workspaceId,
     });
   }
 }

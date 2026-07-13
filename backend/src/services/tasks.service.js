@@ -11,7 +11,7 @@ const { notifyTaskAssigned } = require('./notification.service');
 async function getProjectOrThrow(projectId) {
   const project = await prisma.project.findFirst({
     where: { id: projectId, deletedAt: null },
-    select: { id: true, name: true, status: true },
+    select: { id: true, name: true, status: true, workspaceId: true },
   });
   if (!project) {
     const error = new Error('Project not found or has been deleted');
@@ -98,6 +98,7 @@ async function maybeNotifyAssignee(io, assigneeId, task, project, actor) {
       task,
       project,
       actor: { userId: actor.id, name: actor.name },
+      workspaceId: project.workspaceId,
     });
   } catch (err) {
     console.error('[notification] Task assignment notify failed', { taskId: task.id, err });

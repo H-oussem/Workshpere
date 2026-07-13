@@ -33,10 +33,11 @@ async function getTaskProgress(projectId) {
   return { completed, total };
 }
 
-async function listProjectsForUser(userId) {
+async function listProjectsForUser(userId, workspaceId) {
   const projects = await prisma.project.findMany({
     where: {
       deletedAt: null,
+      workspaceId: Number(workspaceId),
       members: { some: { userId } },
     },
     select: PROJECT_LIST_SELECT,

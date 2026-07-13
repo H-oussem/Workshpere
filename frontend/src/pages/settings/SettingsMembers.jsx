@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import InviteMemberModal from '../../components/settings/InviteMemberModal';
 import MembersTable from '../../components/settings/MembersTable';
+import PendingInvitesList from '../../components/settings/PendingInvitesList';
 import {
   adminUpdateUser,
   getAdminUsers,
+  getPendingInvites,
   inviteUser,
+  revokeInvite,
 } from '../../services/adminUsers.service';
 import useAuthStore from '../../store/authStore';
 
@@ -15,6 +18,7 @@ function SettingsMembers() {
   const currentUserId = useAuthStore((s) => s.user?.id);
 
   const [users, setUsers] = useState([]);
+  const [invites, setInvites] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
@@ -22,13 +26,18 @@ function SettingsMembers() {
   const [isInviteOpen, setIsInviteOpen] = useState(false);
   const [successMessage, setSuccessMessage] = useState('');
   const [updatingId, setUpdatingId] = useState(null);
+  const [revokingId, setRevokingId] = useState(null);
 
   const loadUsers = useCallback(async () => {
     setIsLoading(true);
     setError('');
     try {
-      const data = await getAdminUsers({ includeInactive: true });
-      setUsers(data);
+      const [usersData, invitesData] = await Promise.all([
+        getAdminUsers({ includeInactive: true }),
+        getPendingInvites(),
+      ]);
+      setUsers(usersData);
+      setInvites(invitesData);
     } catch (err) {
       setError(err.response?.data?.error || err.message || 'Failed to load members');
     } finally {
@@ -43,7 +52,7 @@ function SettingsMembers() {
   const filteredUsers = useMemo(() => {
     const query = search.trim().toLowerCase();
     return users.filter((user) => {
-      if (!showInactive && !user.isActive) return false;
+      if (!showInactive && user.membershipStatus === 'SUSPENDED') return false;
       if (!query) return true;
       return (
         user.name?.toLowerCase().includes(query) ||
@@ -68,19 +77,25 @@ function SettingsMembers() {
   }
 
   async function handleToggleActive(user) {
-    if (user.isActive) {
+    const isSuspended = user.membershipStatus === 'SUSPENDED';
+
+    if (!isSuspended) {
       const confirmed = window.confirm(
-        `Deactivate ${user.name}? They will lose access but their history will be preserved.`
+        `Suspend ${user.name}? They will lose access to this workspace but their history will be preserved.`
       );
       if (!confirmed) return;
     }
 
     setUpdatingId(user.id);
     try {
-      const updated = await adminUpdateUser(user.id, { isActive: !user.isActive });
+      const updated = await adminUpdateUser(user.id, {
+        status: isSuspended ? 'ACTIVE' : 'SUSPENDED',
+      });
       setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
       setSuccessMessage(
-        updated.isActive ? `${updated.name} reactivated.` : `${updated.name} deactivated.`
+        updated.membershipStatus === 'SUSPENDED'
+          ? `${updated.name} suspended.`
+          : `${updated.name} reactivated.`
       );
       setTimeout(() => setSuccessMessage(''), 4000);
     } catch (err) {
@@ -91,16 +106,25 @@ function SettingsMembers() {
   }
 
   async function handleInvite(payload) {
-    const user = await inviteUser(payload);
-    setUsers((prev) => {
-      const exists = prev.some((u) => u.id === user.id);
-      if (exists) {
-        return prev.map((u) => (u.id === user.id ? user : u));
-      }
-      return [...prev, user].sort((a, b) => a.name.localeCompare(b.name));
-    });
-    setSuccessMessage(`Invite email sent to ${user.email}.`);
+    const invite = await inviteUser(payload);
+    setInvites((prev) => [invite, ...prev.filter((i) => i.email !== invite.email)]);
+    setSuccessMessage(`Invite email sent to ${invite.email}.`);
     setTimeout(() => setSuccessMessage(''), 6000);
+  }
+
+  async function handleRevoke(invite) {
+    const confirmed = window.confirm(`Revoke the invite sent to ${invite.email}?`);
+    if (!confirmed) return;
+
+    setRevokingId(invite.id);
+    try {
+      await revokeInvite(invite.id);
+      setInvites((prev) => prev.filter((i) => i.id !== invite.id));
+    } catch (err) {
+      setError(err.response?.data?.error || err.message || 'Failed to revoke invite');
+    } finally {
+      setRevokingId(null);
+    }
   }
 
   return (
@@ -137,7 +161,7 @@ function SettingsMembers() {
               onChange={(e) => setShowInactive(e.target.checked)}
               className="rounded border-stone-300 text-accent-warm focus:ring-accent-warm"
             />
-            Show inactive
+            Show suspended
           </label>
         </div>
 
@@ -164,6 +188,10 @@ function SettingsMembers() {
           />
         )}
       </div>
+
+      {!isLoading && (
+        <PendingInvitesList invites={invites} onRevoke={handleRevoke} isRevokingId={revokingId} />
+      )}
 
       <InviteMemberModal
         isOpen={isInviteOpen}

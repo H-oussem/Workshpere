@@ -12,7 +12,7 @@ function isUserOnline(io, userId) {
   return Boolean(room && room.size > 0);
 }
 
-async function notifyTaskAssigned(io, { assigneeId, task, project, actor }) {
+async function notifyTaskAssigned(io, { assigneeId, task, project, actor, workspaceId }) {
   if (!assigneeId || !io) return;
   if (Number(assigneeId) === Number(actor.userId)) return;
 
@@ -36,7 +36,7 @@ async function notifyTaskAssigned(io, { assigneeId, task, project, actor }) {
     actorName: actor.name,
   };
 
-  await deliverNotification(io, assignee.id, { type: 'TASK_ASSIGNED', payload });
+  await deliverNotification(io, assignee.id, workspaceId, { type: 'TASK_ASSIGNED', payload });
 
   if (!isUserOnline(io, assignee.id)) {
     await sendTaskAssignedEmail({
@@ -49,7 +49,7 @@ async function notifyTaskAssigned(io, { assigneeId, task, project, actor }) {
   }
 }
 
-async function notifyMeetingInvite(io, { participantIds, event, actor }) {
+async function notifyMeetingInvite(io, { participantIds, event, actor, workspaceId }) {
   if (!io || !participantIds?.length) return;
 
   for (const participantId of participantIds) {
@@ -80,7 +80,7 @@ async function notifyMeetingInvite(io, { participantIds, event, actor }) {
       actorName: actor.name,
     };
 
-    await deliverNotification(io, participant.id, { type: 'MEETING_INVITE', payload });
+    await deliverNotification(io, participant.id, workspaceId, { type: 'MEETING_INVITE', payload });
 
     if (!isUserOnline(io, participant.id)) {
       await sendMeetingInviteEmail({
@@ -95,7 +95,7 @@ async function notifyMeetingInvite(io, { participantIds, event, actor }) {
   }
 }
 
-async function notifyCallMissed(io, { calleeId, callerId, callLogId }) {
+async function notifyCallMissed(io, { calleeId, callerId, callLogId, workspaceId }) {
   if (!io || !calleeId || !callerId) return;
 
   const callee = await prisma.user.findFirst({
@@ -121,7 +121,7 @@ async function notifyCallMissed(io, { calleeId, callerId, callLogId }) {
     callLogId: callLogId ?? null,
   };
 
-  await deliverNotification(io, callee.id, { type: 'CALL_MISSED', payload });
+  await deliverNotification(io, callee.id, workspaceId, { type: 'CALL_MISSED', payload });
 
   if (!isUserOnline(io, callee.id)) {
     await sendMissedCallEmail({
@@ -132,7 +132,7 @@ async function notifyCallMissed(io, { calleeId, callerId, callLogId }) {
   }
 }
 
-async function notifyCallDeclined(io, { callerId, calleeId, callLogId }) {
+async function notifyCallDeclined(io, { callerId, calleeId, callLogId, workspaceId }) {
   if (!io || !callerId || !calleeId) return;
 
   const caller = await prisma.user.findFirst({
@@ -156,10 +156,10 @@ async function notifyCallDeclined(io, { callerId, calleeId, callLogId }) {
     callLogId: callLogId ?? null,
   };
 
-  await deliverNotification(io, caller.id, { type: 'CALL_DECLINED', payload });
+  await deliverNotification(io, caller.id, workspaceId, { type: 'CALL_DECLINED', payload });
 }
 
-async function notifyAnnouncement(io, { channelId, message, actor, recipients }) {
+async function notifyAnnouncement(io, { channelId, message, actor, recipients, workspaceId }) {
   if (!io || !recipients?.length) return;
 
   for (const recipient of recipients) {
@@ -170,7 +170,7 @@ async function notifyAnnouncement(io, { channelId, message, actor, recipients })
       actorName: actor.name,
     };
 
-    await deliverNotification(io, recipient.id, { type: 'ANNOUNCEMENT', payload });
+    await deliverNotification(io, recipient.id, workspaceId, { type: 'ANNOUNCEMENT', payload });
 
     if (!isUserOnline(io, recipient.id)) {
       queueBatchedEmail({
@@ -210,6 +210,7 @@ async function notifyChatMention(io, {
   mentionedUserIds,
   actor,
   members,
+  workspaceId,
 }) {
   if (!io || !mentionedUserIds?.length) return;
 
@@ -231,7 +232,7 @@ async function notifyChatMention(io, {
       actorName: actor.name,
     };
 
-    await deliverNotification(io, user.id, { type: 'CHAT_MENTION', payload });
+    await deliverNotification(io, user.id, workspaceId, { type: 'CHAT_MENTION', payload });
 
     if (!isUserOnline(io, user.id)) {
       queueBatchedEmail({

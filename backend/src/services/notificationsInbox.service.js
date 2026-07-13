@@ -13,10 +13,11 @@ function toClientShape(row) {
   };
 }
 
-async function deliverNotification(io, userId, { type, payload }) {
+async function deliverNotification(io, userId, workspaceId, { type, payload }) {
   const row = await prisma.notification.create({
     data: {
       userId: Number(userId),
+      workspaceId: Number(workspaceId),
       type,
       payload,
     },
@@ -31,9 +32,9 @@ async function deliverNotification(io, userId, { type, payload }) {
   return row;
 }
 
-async function listNotifications(userId, { limit = 50, beforeId } = {}) {
+async function listNotifications(userId, workspaceId, { limit = 50, beforeId } = {}) {
   const take = Math.min(Math.max(Number(limit) || 50, 1), 50);
-  const where = { userId: Number(userId) };
+  const where = { userId: Number(userId), workspaceId: Number(workspaceId) };
 
   if (beforeId != null) {
     where.id = { lt: Number(beforeId) };
@@ -48,15 +49,15 @@ async function listNotifications(userId, { limit = 50, beforeId } = {}) {
   return rows.map(toClientShape);
 }
 
-async function getUnreadCount(userId) {
+async function getUnreadCount(userId, workspaceId) {
   return prisma.notification.count({
-    where: { userId: Number(userId), readAt: null },
+    where: { userId: Number(userId), workspaceId: Number(workspaceId), readAt: null },
   });
 }
 
-async function markNotificationRead(userId, notificationId) {
+async function markNotificationRead(userId, workspaceId, notificationId) {
   const notification = await prisma.notification.findFirst({
-    where: { id: Number(notificationId), userId: Number(userId) },
+    where: { id: Number(notificationId), userId: Number(userId), workspaceId: Number(workspaceId) },
   });
 
   if (!notification) {
@@ -77,9 +78,9 @@ async function markNotificationRead(userId, notificationId) {
   return toClientShape(updated);
 }
 
-async function markAllNotificationsRead(userId) {
+async function markAllNotificationsRead(userId, workspaceId) {
   await prisma.notification.updateMany({
-    where: { userId: Number(userId), readAt: null },
+    where: { userId: Number(userId), workspaceId: Number(workspaceId), readAt: null },
     data: { readAt: new Date() },
   });
 }

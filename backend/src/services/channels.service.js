@@ -173,11 +173,12 @@ async function loadChannelListItem(tx, channelId, userId) {
   };
 }
 
-async function listChannelsForUser(userId) {
+async function listChannelsForUser(userId, workspaceId) {
   const numericUserId = Number(userId);
   const channels = await prisma.channel.findMany({
     where: {
       deletedAt: null,
+      workspaceId: Number(workspaceId),
       members: {
         some: { userId: numericUserId },
       },
@@ -307,11 +308,12 @@ async function createGroupChannel(creatorId, { name, memberIds }, workspaceId) {
   };
 }
 
-async function getChannelById(channelId, userId) {
+async function getChannelById(channelId, userId, workspaceId) {
   const channel = await prisma.channel.findFirst({
     where: {
       id: channelId,
       deletedAt: null,
+      workspaceId: Number(workspaceId),
       members: { some: { userId } },
     },
     select: {

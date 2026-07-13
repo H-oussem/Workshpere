@@ -51,6 +51,7 @@ async function handleRingTimeout(io, callSessionId) {
     calleeId: session.receiverId,
     callerId: session.initiatorId,
     callLogId: callLog?.id,
+    workspaceId: session.workspaceId,
   });
 
   await postCallEventIfPresent(io, callLog, session.workspaceId);
@@ -226,6 +227,7 @@ function registerCallHandlers(io, socket) {
       callerId: session.initiatorId,
       calleeId: session.receiverId,
       callLogId: callLog?.id,
+      workspaceId: session.workspaceId,
     });
     emitToUser(io, session.initiatorId, 'call_end', {
       callSessionId,
@@ -258,6 +260,7 @@ function registerCallHandlers(io, socket) {
       calleeId: session.receiverId,
       callerId: session.initiatorId,
       callLogId: callLog?.id,
+      workspaceId: session.workspaceId,
     });
 
     await postCallEventIfPresent(io, callLog, session.workspaceId);
@@ -335,6 +338,7 @@ async function handleUserDisconnect(io, userId) {
       calleeId: session.receiverId,
       callerId: session.initiatorId,
       callLogId: callLog?.id,
+      workspaceId: session.workspaceId,
     });
   }
 

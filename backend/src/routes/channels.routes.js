@@ -23,7 +23,7 @@ function handleValidation(req, res, next) {
 
 router.get('/', async (req, res) => {
   try {
-    const channels = await channelsService.listChannelsForUser(req.user.userId);
+    const channels = await channelsService.listChannelsForUser(req.user.userId, req.user.activeWorkspaceId);
     return res.status(200).json({ success: true, data: { channels } });
   } catch (error) {
     return res.status(500).json({ success: false, error: error.message });
@@ -97,7 +97,8 @@ router.get(
     try {
       const channel = await channelsService.getChannelById(
         parseInt(req.params.channelId, 10),
-        req.user.userId
+        req.user.userId,
+        req.user.activeWorkspaceId
       );
       return res.status(200).json({ success: true, data: channel });
     } catch (error) {
@@ -238,7 +239,11 @@ router.post(
       const io = req.app.get('io');
 
       if (!wasAlreadyMember) {
-        const fullChannel = await channelsService.getChannelById(channelId, targetUserId);
+        const fullChannel = await channelsService.getChannelById(
+          channelId,
+          targetUserId,
+          req.user.activeWorkspaceId
+        );
         if (fullChannel) {
           io.to(`user:${targetUserId}`).emit('channel_new', fullChannel);
         }
