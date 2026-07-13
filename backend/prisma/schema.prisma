@@ -76,33 +76,82 @@ enum MessageType {
 
 enum EmailTokenType {
   RESET
-  INVITE
+}
+
+enum MembershipStatus {
+  INVITED
+  ACTIVE
+  SUSPENDED
 }
 
 // ─── Models ───────────────────────────────────────────────────────────────────
 
 model Workspace {
   id          Int      @id @default(autoincrement())
-  name        String   @default("WorkSphere")
+  name        String
   departments String[]
+  createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+
+  members  WorkspaceMember[]
+  invites  WorkspaceInvite[]
+  channels Channel[]
+  projects Project[]
+  events   CalendarEvent[]
+}
+
+model WorkspaceMember {
+  id          Int               @id @default(autoincrement())
+  workspaceId Int
+  userId      Int
+  role        Role
+  department  String?
+  status      MembershipStatus  @default(ACTIVE)
+  joinedAt    DateTime          @default(now())
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id])
+  user      User      @relation(fields: [userId], references: [id])
+
+  @@unique([workspaceId, userId])
+  @@index([userId])
+  @@index([workspaceId, role])
+}
+
+model WorkspaceInvite {
+  id          Int       @id @default(autoincrement())
+  workspaceId Int
+  email       String
+  role        Role
+  department  String?
+  invitedBy   Int
+  tokenHash   String
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id])
+  inviter   User       @relation(fields: [invitedBy], references: [id])
+
+  @@index([tokenHash])
+  @@index([workspaceId, email])
 }
 
 model User {
-  id         Int        @id @default(autoincrement())
-  name       String
-  email      String     @unique
-  password   String
-  role       Role
-  department String?
-  bio        String?
-  avatar     String?
-  status     UserStatus @default(OFFLINE)
-  isActive   Boolean    @default(true)
-  lastLogin  DateTime?
-  deletedAt  DateTime?
-  createdAt  DateTime   @default(now())
-  updatedAt  DateTime   @updatedAt
+  id        Int        @id @default(autoincrement())
+  name      String
+  email     String     @unique
+  password  String
+  bio       String?
+  avatar    String?
+  status    UserStatus @default(OFFLINE)
+  isActive  Boolean    @default(true)
+  lastLogin DateTime?
+  deletedAt DateTime?
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
 
   // Notification preferences (persisted for settings page)
   prefTaskAssigned  Boolean @default(true)
@@ -112,34 +161,40 @@ model User {
   prefCallMissed    Boolean @default(true)
 
   // Relations
-  createdChannels    Channel[]
-  channels           ChannelMember[]
-  sentMessages       Message[]
-  messageReads       MessageRead[]
-  assignedTasks      Task[]            @relation("AssignedTasks")
-  projectMemberships ProjectMember[]
-  eventParticipants  EventParticipant[]
-  createdEvents      CalendarEvent[]   @relation("CreatedEvents")
-  createdProjects    Project[]         @relation("CreatedProjects")
-  initiatedCalls     CallLog[]         @relation("InitiatedCalls")
-  receivedCalls      CallLog[]         @relation("ReceivedCalls")
-  taskComments       TaskComment[]
-  notifications      Notification[]
-  emailTokens        EmailToken[]
+  workspaceMemberships WorkspaceMember[]
+  sentWorkspaceInvites WorkspaceInvite[]
+  createdChannels      Channel[]
+  channels             ChannelMember[]
+  sentMessages         Message[]
+  messageReads         MessageRead[]
+  assignedTasks        Task[]             @relation("AssignedTasks")
+  projectMemberships   ProjectMember[]
+  eventParticipants    EventParticipant[]
+  createdEvents        CalendarEvent[]    @relation("CreatedEvents")
+  createdProjects      Project[]          @relation("CreatedProjects")
+  initiatedCalls       CallLog[]          @relation("InitiatedCalls")
+  receivedCalls        CallLog[]          @relation("ReceivedCalls")
+  taskComments         TaskComment[]
+  notifications        Notification[]
+  emailTokens          EmailToken[]
 }
 
 model Channel {
-  id        Int         @id @default(autoincrement())
-  name      String?     // Optional: null or auto-generated for DM channels
-  type      ChannelType
-  createdBy Int
-  deletedAt DateTime?
-  createdAt DateTime    @default(now())
-  updatedAt DateTime    @updatedAt
+  id          Int         @id @default(autoincrement())
+  workspaceId Int
+  name        String?     // Optional: null or auto-generated for DM channels
+  type        ChannelType
+  createdBy   Int
+  deletedAt   DateTime?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
 
-  creator  User            @relation(fields: [createdBy], references: [id])
-  members  ChannelMember[]
-  messages Message[]
+  workspace Workspace       @relation(fields: [workspaceId], references: [id])
+  creator   User            @relation(fields: [createdBy], references: [id])
+  members   ChannelMember[]
+  messages  Message[]
+
+  @@index([workspaceId, type])
 }
 
 model ChannelMember {
@@ -201,6 +256,7 @@ model Attachment {
 
 model Project {
   id          Int           @id @default(autoincrement())
+  workspaceId Int
   name        String
   description String?
   status      ProjectStatus @default(ACTIVE)
@@ -209,9 +265,12 @@ model Project {
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
 
-  creator User            @relation("CreatedProjects", fields: [createdBy], references: [id])
-  members ProjectMember[]
-  tasks   Task[]
+  workspace Workspace       @relation(fields: [workspaceId], references: [id])
+  creator   User            @relation("CreatedProjects", fields: [createdBy], references: [id])
+  members   ProjectMember[]
+  tasks     Task[]
+
+  @@index([workspaceId])
 }
 
 model ProjectMember {
@@ -258,20 +317,24 @@ model TaskComment {
 }
 
 model CalendarEvent {
-  id        Int       @id @default(autoincrement())
-  title     String
-  type      EventType
-  startTime DateTime
-  endTime   DateTime?
-  createdBy Int
-  taskId    Int?      @unique // One-to-one with Task for auto-synced deadlines
-  deletedAt DateTime?
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
+  id          Int       @id @default(autoincrement())
+  workspaceId Int
+  title       String
+  type        EventType
+  startTime   DateTime
+  endTime     DateTime?
+  createdBy   Int
+  taskId      Int?      @unique // One-to-one with Task for auto-synced deadlines
+  deletedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
+  workspace    Workspace          @relation(fields: [workspaceId], references: [id])
   creator      User               @relation("CreatedEvents", fields: [createdBy], references: [id])
   task         Task?              @relation(fields: [taskId], references: [id])
   participants EventParticipant[]
+
+  @@index([workspaceId])
 }
 
 model EventParticipant {
