@@ -93,27 +93,27 @@ function LoginPanel() {
         <div className="absolute bottom-0 -left-32 h-72 w-72 rounded-full bg-accent-warm/5 blur-3xl" />
       </div>
 
-      <div className="motion-safe:animate-slide-up relative flex w-full max-w-md overflow-hidden rounded-2xl bg-card-base shadow-premium-md md:max-w-3xl lg:max-w-4xl">
+      <div className="motion-safe:animate-slide-up relative flex w-full max-w-lg overflow-hidden rounded-2xl bg-card-base shadow-premium-md md:max-w-4xl lg:max-w-5xl">
         {/* Brand panel — hidden on mobile so login stays fast and simple there. */}
-        <div className="hidden w-1/2 flex-col justify-center gap-6 border-r border-stone-200/60 bg-warm-surface p-10 md:flex">
-          <div className="flex items-center gap-2">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-warm text-white">
-              <NavIcon name="dashboard" className="h-5 w-5" />
+        <div className="hidden w-1/2 flex-col justify-center gap-8 border-r border-stone-200/60 bg-warm-surface p-12 md:flex">
+          <div className="flex items-center gap-3">
+            <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-accent-warm text-white">
+              <NavIcon name="dashboard" className="h-6 w-6" />
             </span>
-            <span className="font-display text-lg text-ink-primary">WorkSphere</span>
+            <span className="font-display text-xl text-ink-primary">WorkSphere</span>
           </div>
 
-          <p className="font-display text-xl leading-snug text-ink-primary">
+          <p className="font-display text-2xl leading-snug text-ink-primary">
             The workspace where your team actually gets things done.
           </p>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-2 gap-5">
             {FEATURES.map((feature) => (
-              <div key={feature.icon} className="flex items-center gap-2">
-                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-warm/10 text-accent-warm">
-                  <NavIcon name={feature.icon} className="h-4 w-4" />
+              <div key={feature.icon} className="flex items-center gap-3">
+                <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-accent-warm/10 text-accent-warm">
+                  <NavIcon name={feature.icon} className="h-5 w-5" />
                 </span>
-                <span className="text-sm font-medium text-ink-primary">{feature.title}</span>
+                <span className="text-base font-medium text-ink-primary">{feature.title}</span>
               </div>
             ))}
           </div>
@@ -124,16 +124,16 @@ function LoginPanel() {
             role="img"
             aria-label="Illustration of team members with real-time online status indicators"
           >
-            <div className="flex -space-x-2">
+            <div className="flex -space-x-3">
               {TEAM_PRESENCE.map((member, index) => (
                 <div key={member.initials} className="relative" aria-hidden="true">
                   <div
-                    className={`flex h-8 w-8 items-center justify-center rounded-full text-xs font-semibold ring-2 ring-warm-surface ${AVATAR_VARIANTS[index % AVATAR_VARIANTS.length]}`}
+                    className={`flex h-10 w-10 items-center justify-center rounded-full text-sm font-semibold ring-2 ring-warm-surface ${AVATAR_VARIANTS[index % AVATAR_VARIANTS.length]}`}
                   >
                     {member.initials}
                   </div>
                   <span
-                    className={`absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-warm-surface ${
+                    className={`absolute bottom-0 right-0 h-3.5 w-3.5 rounded-full border-2 border-warm-surface ${
                       member.status === 'available' ? 'bg-status-available' : 'bg-status-offline'
                     }`}
                   />
@@ -144,32 +144,32 @@ function LoginPanel() {
         </div>
 
         {/* Form panel */}
-        <div className="w-full p-8 md:w-1/2">
-          <div className="mx-auto max-w-sm">
-            <div className="flex items-center gap-2">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-warm text-white">
-                <NavIcon name="dashboard" className="h-5 w-5" />
+        <div className="w-full p-10 md:w-1/2">
+          <div className="mx-auto max-w-md">
+            <div className="flex items-center gap-3">
+              <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-accent-warm text-white">
+                <NavIcon name="dashboard" className="h-6 w-6" />
               </span>
-              <span className="font-display text-lg text-ink-primary">WorkSphere</span>
+              <span className="font-display text-xl text-ink-primary">WorkSphere</span>
             </div>
-            <h1 className="mt-6 font-display text-2xl text-ink-primary">
+            <h1 className="mt-8 font-display text-3xl text-ink-primary">
               Sign in to your workspace
             </h1>
 
             {successMessage && (
-              <p className="mt-4 rounded-lg bg-warm-surface px-3 py-2 text-sm text-ink-primary">
+              <p className="mt-4 rounded-lg bg-warm-surface px-4 py-3 text-base text-ink-primary">
                 {successMessage}
               </p>
             )}
 
-            <form onSubmit={handleSubmit} className="mt-8 space-y-4">
+            <form onSubmit={handleSubmit} className="mt-10 space-y-5">
               <div className="relative">
                 <label htmlFor="email" className="sr-only">
                   Email
                 </label>
                 <MailIcon
                   aria-hidden="true"
-                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
+                  className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-ink-muted"
                 />
                 <input
                   id="email"
@@ -179,7 +179,7 @@ function LoginPanel() {
                   placeholder="Email"
                   required
                   autoComplete="email"
-                  className="h-10 w-full rounded-lg border border-stone-200/60 bg-warm-surface pl-10 pr-3 text-sm text-ink-primary placeholder:text-ink-muted focus:outline-none focus:ring-2 focus:ring-accent-warm"
+                  className="h-12 w-full rounded-lg border border-stone-200/60 bg-warm-surface pl-12 pr-4 text-base text-ink-primary placeholder:text-ink-muted focus:outline-none focus:ring-2 focus:ring-accent-warm"
                 />
               </div>
 
@@ -189,7 +189,7 @@ function LoginPanel() {
                 </label>
                 <LockIcon
                   aria-hidden="true"
-                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
+                  className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-ink-muted"
                 />
                 <input
                   id="password"
@@ -199,12 +199,12 @@ function LoginPanel() {
                   placeholder="Password"
                   required
                   autoComplete="current-password"
-                  className="h-10 w-full rounded-lg border border-stone-200/60 bg-warm-surface pl-10 pr-3 text-sm text-ink-primary placeholder:text-ink-muted focus:outline-none focus:ring-2 focus:ring-accent-warm"
+                  className="h-12 w-full rounded-lg border border-stone-200/60 bg-warm-surface pl-12 pr-4 text-base text-ink-primary placeholder:text-ink-muted focus:outline-none focus:ring-2 focus:ring-accent-warm"
                 />
               </div>
 
               <div className="flex justify-end">
-                <Link to="/forgot-password" className="text-xs text-accent-warm hover:underline">
+                <Link to="/forgot-password" className="text-sm text-accent-warm hover:underline">
                   Forgot password?
                 </Link>
               </div>
@@ -214,7 +214,7 @@ function LoginPanel() {
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="h-10 w-full rounded-lg bg-accent-warm text-sm font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-60"
+                className="h-12 w-full rounded-lg bg-accent-warm text-base font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-60"
               >
                 {isSubmitting ? 'Signing in…' : 'Sign in'}
               </button>
