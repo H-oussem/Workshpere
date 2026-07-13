@@ -11,6 +11,7 @@ import useAuthStore from '../../store/authStore';
 function ProtectedRoute() {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const isLoading = useAuthStore((state) => state.isLoading);
+  const hasActiveWorkspace = useAuthStore((state) => state.hasActiveWorkspace);
 
   if (isLoading) {
     return (
@@ -22,6 +23,10 @@ function ProtectedRoute() {
 
   if (!isAuthenticated) {
     return <Navigate to="/login" replace />;
+  }
+
+  if (!hasActiveWorkspace) {
+    return <Navigate to="/choose-workspace" replace />;
   }
 
   return (

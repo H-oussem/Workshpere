@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import * as authService from '../services/auth.service';
 import NavIcon from '../components/layout/NavIcon';
 import useAuthStore from '../store/authStore';
@@ -55,6 +55,8 @@ function LockIcon(props) {
 function LoginPanel() {
   const navigate = useNavigate();
   const location = useLocation();
+  const [searchParams] = useSearchParams();
+  const redirectTo = searchParams.get('redirectTo');
   const establishSession = useAuthStore((state) => state.establishSession);
   const resetSession = useMessagesStore((state) => state.resetSession);
   const [email, setEmail] = useState('');
@@ -72,8 +74,18 @@ function LoginPanel() {
       const response = await authService.login(email, password);
       if (response.success) {
         resetSession();
-        establishSession(response.data.user);
-        navigate('/dashboard');
+        establishSession(response.data.user, {
+          workspaces: response.data.workspaces,
+          activeWorkspaceId: response.data.activeWorkspaceId,
+          hasActiveWorkspace: response.data.hasActiveWorkspace,
+        });
+        // e.g. returning from /accept-invite?token=... — that page has its
+        // own membership logic and doesn't require hasActiveWorkspace first.
+        if (redirectTo) {
+          navigate(redirectTo);
+        } else {
+          navigate(response.data.hasActiveWorkspace ? '/dashboard' : '/choose-workspace');
+        }
       } else {
         setError(response.error || 'Sign in failed');
       }

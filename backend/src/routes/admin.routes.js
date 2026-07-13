@@ -26,7 +26,7 @@ router.get(
   handleValidation,
   async (req, res) => {
     try {
-      const users = await listUsersAdmin({
+      const users = await listUsersAdmin(req.user.activeWorkspaceId, {
         search: req.query.search,
         includeInactive: req.query.includeInactive === 'true',
       });
@@ -48,8 +48,8 @@ router.post(
   handleValidation,
   async (req, res) => {
     try {
-      const user = await inviteUser(req.user.userId, req.body);
-      return res.status(201).json({ success: true, data: { user } });
+      const invite = await inviteUser(req.user.userId, req.user.activeWorkspaceId, req.body);
+      return res.status(201).json({ success: true, data: { invite } });
     } catch (error) {
       if (error.status === 409) {
         return res.status(409).json({ success: false, error: error.message });
@@ -71,7 +71,7 @@ router.patch(
   handleValidation,
   async (req, res) => {
     try {
-      const user = await adminUpdateUser(req.user.userId, req.params.id, {
+      const user = await adminUpdateUser(req.user.userId, req.user.activeWorkspaceId, req.params.id, {
         role: req.body.role,
         department: req.body.department,
         isActive: req.body.isActive,

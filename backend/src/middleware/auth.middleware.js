@@ -39,4 +39,15 @@ function requireRole(...roles) {
   };
 }
 
-module.exports = { verifyToken, optionalVerifyToken, requireRole };
+// Guards workspace-scoped routers against a partial session (post-login,
+// pre-choose-workspace, or a 0-membership account) — without this, routes
+// reading req.user.activeWorkspaceId hit Prisma with an undefined id and
+// leak a raw 500 instead of a clean, actionable error.
+function requireActiveWorkspace(req, res, next) {
+  if (!req.user?.activeWorkspaceId) {
+    return res.status(409).json({ success: false, error: 'No active workspace selected' });
+  }
+  next();
+}
+
+module.exports = { verifyToken, optionalVerifyToken, requireRole, requireActiveWorkspace };

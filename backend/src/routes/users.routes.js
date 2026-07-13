@@ -1,6 +1,6 @@
 const express = require('express');
 const { body, query, validationResult } = require('express-validator');
-const { verifyToken } = require('../middleware/auth.middleware');
+const { verifyToken, requireActiveWorkspace } = require('../middleware/auth.middleware');
 const {
   listUsers,
   getUserById,
@@ -16,7 +16,7 @@ const { uploadAvatarFromPath } = require('../services/upload.service');
 const router = express.Router();
 
 // All routes require authentication
-router.use(verifyToken);
+router.use(verifyToken, requireActiveWorkspace);
 
 // GET /api/users — directory list with optional filters
 router.get(
@@ -34,7 +34,7 @@ router.get(
       return res.status(400).json({ success: false, error: errors.array() });
 
     try {
-      const users = await listUsers(req.query);
+      const users = await listUsers(req.user.activeWorkspaceId, req.query);
       res.json({ success: true, data: { users } });
     } catch (err) {
       res.status(500).json({ success: false, error: err.message });
@@ -71,6 +71,7 @@ router.patch(
 
     try {
       const userId = req.user.userId;
+      const workspaceId = req.user.activeWorkspaceId;
       const {
         name,
         department,
@@ -88,9 +89,9 @@ router.patch(
 
       let user;
       if (hasProfileUpdates) {
-        user = await updateProfile(userId, profileData);
+        user = await updateProfile(userId, workspaceId, profileData);
       } else {
-        user = await getUserById(userId);
+        user = await getUserById(userId, workspaceId);
       }
 
       const hasPrefs = [
@@ -102,7 +103,7 @@ router.patch(
       ].some((v) => v !== undefined);
 
       if (hasPrefs) {
-        user = await updateNotificationPrefs(userId, {
+        user = await updateNotificationPrefs(userId, workspaceId, {
           prefTaskAssigned,
           prefMeetingInvite,
           prefAnnouncement,
@@ -141,7 +142,7 @@ router.post(
 
       const userId = req.user.userId;
       const uploaded = await uploadAvatarFromPath(req.file.path, userId, req.file);
-      const user = await updateProfile(userId, { avatar: uploaded.fileUrl });
+      const user = await updateProfile(userId, req.user.activeWorkspaceId, { avatar: uploaded.fileUrl });
       return res.status(200).json({ success: true, data: { user } });
     } catch (err) {
       return res.status(err.status || 500).json({ success: false, error: err.message });
@@ -208,7 +209,7 @@ router.patch(
 // GET /api/users/:id — single profile
 router.get('/:id', async (req, res) => {
   try {
-    const user = await getUserById(req.params.id);
+    const user = await getUserById(req.params.id, req.user.activeWorkspaceId);
     if (!user)
       return res.status(404).json({ success: false, error: 'User not found' });
     res.json({ success: true, data: { user } });

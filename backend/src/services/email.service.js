@@ -33,16 +33,20 @@ function buildResetUrl(rawToken) {
   return `${getFrontendUrl()}/reset-password?token=${encodeURIComponent(rawToken)}`;
 }
 
-function logDevEmailLink(label, email, rawToken) {
+function buildInviteUrl(rawToken) {
+  return `${getFrontendUrl()}/accept-invite?token=${encodeURIComponent(rawToken)}`;
+}
+
+function logDevEmailLink(label, email, url) {
   const transport = getTransporter();
   const isDev = process.env.NODE_ENV === 'development' || !transport;
   if (!isDev) return;
 
-  console.log(`[DEV] ${label} for ${email} → ${buildResetUrl(rawToken)}`);
+  console.log(`[DEV] ${label} for ${email} → ${url}`);
 }
 
-async function sendAuthLinkEmail({ to, subject, text, html, rawToken, devLabel }) {
-  logDevEmailLink(devLabel, to, rawToken);
+async function sendAuthLinkEmail({ to, subject, text, html, url, devLabel }) {
+  logDevEmailLink(devLabel, to, url);
 
   const transport = getTransporter();
   if (!transport) {
@@ -70,19 +74,21 @@ async function sendPasswordResetEmail(user, rawToken) {
     subject: 'Reset your WorkSphere password',
     text: `Hi ${user.name},\n\nReset your password using this link (valid 48 hours):\n${url}\n\nIf you did not request this, ignore this email.\n\n— WorkSphere`,
     html: `<p>Hi ${user.name},</p><p><a href="${url}">Reset your password</a> (link valid 48 hours).</p><p>If you did not request this, ignore this email.</p><p>— WorkSphere</p>`,
-    rawToken,
+    url,
     devLabel: 'Password reset',
   });
 }
 
-async function sendInviteEmail(user, rawToken, invitedByName) {
-  const url = buildResetUrl(rawToken);
+async function sendInviteEmail(user, rawToken, invitedByName, workspaceName) {
+  const url = buildInviteUrl(rawToken);
+  const workspaceLabel = workspaceName ? ` to join **${workspaceName}**` : ' to join WorkSphere';
+  const workspaceLabelHtml = workspaceName ? ` to join <strong>${workspaceName}</strong>` : ' to join WorkSphere';
   await sendAuthLinkEmail({
     to: user.email,
-    subject: 'You are invited to WorkSphere',
-    text: `Hi ${user.name},\n\n${invitedByName} invited you to join WorkSphere. Set your password using this link (valid 48 hours):\n${url}\n\n— WorkSphere`,
-    html: `<p>Hi ${user.name},</p><p><strong>${invitedByName}</strong> invited you to join WorkSphere. <a href="${url}">Set your password</a> (link valid 48 hours).</p><p>— WorkSphere</p>`,
-    rawToken,
+    subject: workspaceName ? `You're invited to join ${workspaceName} on WorkSphere` : 'You are invited to WorkSphere',
+    text: `Hi ${user.name},\n\n${invitedByName} invited you${workspaceLabel.replace(/\*\*/g, '')}. Accept your invite using this link (valid 48 hours):\n${url}\n\n— WorkSphere`,
+    html: `<p>Hi ${user.name},</p><p><strong>${invitedByName}</strong> invited you${workspaceLabelHtml}. <a href="${url}">Accept your invite</a> (link valid 48 hours).</p><p>— WorkSphere</p>`,
+    url,
     devLabel: 'Invite',
   });
 }

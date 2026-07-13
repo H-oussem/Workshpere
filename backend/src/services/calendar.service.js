@@ -128,7 +128,7 @@ async function assertParticipantsExist(participantIds) {
   }
 }
 
-async function createEvent(userId, role, { title, type, startTime, endTime, participantIds = [] }, io) {
+async function createEvent(userId, role, { title, type, startTime, endTime, participantIds = [] }, io, workspaceId) {
   if ((type === 'MEETING' || type === 'COMPANY_EVENT') && !isAdminOrManager(role)) {
     const error = new Error('Forbidden');
     error.status = 403;
@@ -166,6 +166,7 @@ async function createEvent(userId, role, { title, type, startTime, endTime, part
   const event = await prisma.$transaction(async (tx) => {
     return tx.calendarEvent.create({
       data: {
+        workspaceId,
         title: title.trim(),
         type,
         startTime: new Date(startTime),

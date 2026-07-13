@@ -1,13 +1,13 @@
 const express = require('express');
 const { body, param, validationResult } = require('express-validator');
-const { verifyToken, requireRole } = require('../middleware/auth.middleware');
+const { verifyToken, requireRole, requireActiveWorkspace } = require('../middleware/auth.middleware');
 const { requireProjectMember } = require('../middleware/projectMember.middleware');
 const tasksService = require('../services/tasks.service');
 
 // mergeParams: true — required so req.params.projectId is available from parent mount
 const router = express.Router({ mergeParams: true });
 
-router.use(verifyToken);
+router.use(verifyToken, requireActiveWorkspace);
 router.use(requireProjectMember);
 
 function handleValidation(req, res, next) {

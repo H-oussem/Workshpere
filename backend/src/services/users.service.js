@@ -1,65 +1,90 @@
+const crypto = require('crypto');
 const prisma = require('../utils/prisma');
-const { USER_SELECT } = require('../utils/userSelect');
-const { provisionInvitedUser } = require('../utils/userProvisioning');
+const { PROFILE_SELECT, composeUserWithMembership } = require('../utils/userSelect');
+const { provisionUser, joinAnnouncementChannel } = require('../utils/userProvisioning');
 const emailTokenService = require('./emailToken.service');
 const { sendInviteEmail } = require('./email.service');
 
-// List all active, non-deleted users with optional filters
-async function listUsers({ search, department, status } = {}) {
-  return prisma.user.findMany({
-    where: {
-      isActive: true,
-      deletedAt: null,
-      ...(department && {
-        department: { equals: department, mode: 'insensitive' },
-      }),
-      ...(status && { status }),
-      ...(search && {
+const INVITE_TTL_MS = 48 * 60 * 60 * 1000;
+
+// List active workspace members (directory), scoped to one workspace.
+async function listUsers(workspaceId, { search, department, status } = {}) {
+  const searchClause = search
+    ? {
         OR: [
-          { name: { contains: search, mode: 'insensitive' } },
-          { email: { contains: search, mode: 'insensitive' } },
           { department: { contains: search, mode: 'insensitive' } },
+          { user: { name: { contains: search, mode: 'insensitive' } } },
+          { user: { email: { contains: search, mode: 'insensitive' } } },
         ],
-      }),
+      }
+    : {};
+
+  const memberships = await prisma.workspaceMember.findMany({
+    where: {
+      workspaceId: Number(workspaceId),
+      status: { not: 'SUSPENDED' },
+      ...(department && { department: { equals: department, mode: 'insensitive' } }),
+      user: {
+        isActive: true,
+        deletedAt: null,
+        ...(status && { status }),
+      },
+      ...searchClause,
     },
-    select: USER_SELECT,
-    orderBy: { name: 'asc' },
+    select: { role: true, department: true, user: { select: PROFILE_SELECT } },
+    orderBy: { user: { name: 'asc' } },
   });
+
+  return memberships.map((m) => composeUserWithMembership(m.user, m));
 }
 
-// Get single user by ID
-async function getUserById(id) {
-  return prisma.user.findFirst({
-    where: { id: Number(id), isActive: true, deletedAt: null },
-    select: USER_SELECT,
+// Get a single member by id, scoped to one workspace.
+async function getUserById(id, workspaceId) {
+  const membership = await prisma.workspaceMember.findFirst({
+    where: {
+      workspaceId: Number(workspaceId),
+      userId: Number(id),
+      status: { not: 'SUSPENDED' },
+      user: { isActive: true, deletedAt: null },
+    },
+    select: { role: true, department: true, user: { select: PROFILE_SELECT } },
   });
+
+  if (!membership) return null;
+  return composeUserWithMembership(membership.user, membership);
 }
 
-// Update name, department, bio, avatar
-async function updateProfile(userId, { name, department, bio, avatar }) {
-  const data = {
+// Update name/bio/avatar (User-level) and/or department (per-workspace,
+// on the caller's WorkspaceMember row for the given workspace).
+async function updateProfile(userId, workspaceId, { name, department, bio, avatar }) {
+  const userData = {
     ...(name !== undefined && { name }),
-    ...(department !== undefined && { department }),
     ...(bio !== undefined && { bio }),
     ...(avatar !== undefined && { avatar }),
   };
 
-  if (Object.keys(data).length === 0) {
-    return getUserById(userId);
+  const writes = [];
+  if (Object.keys(userData).length > 0) {
+    writes.push(prisma.user.update({ where: { id: Number(userId) }, data: userData }));
+  }
+  if (department !== undefined) {
+    writes.push(
+      prisma.workspaceMember.update({
+        where: { workspaceId_userId: { workspaceId: Number(workspaceId), userId: Number(userId) } },
+        data: { department },
+      })
+    );
   }
 
-  return prisma.user.update({
-    where: { id: Number(userId) },
-    data,
-    select: USER_SELECT,
-  });
+  if (writes.length > 0) {
+    await Promise.all(writes);
+  }
+
+  return getUserById(userId, workspaceId);
 }
 
-// Presence status changes live in presence.service.js (setUserStatus) —
-// single write path that also broadcasts user_status_update.
-
-// Update notification preferences
-async function updateNotificationPrefs(userId, prefs) {
+// Update notification preferences (User-level, unaffected by workspaces).
+async function updateNotificationPrefs(userId, workspaceId, prefs) {
   const allowed = [
     'prefTaskAssigned',
     'prefMeetingInvite',
@@ -72,86 +97,190 @@ async function updateNotificationPrefs(userId, prefs) {
     if (prefs[key] !== undefined) data[key] = Boolean(prefs[key]);
   });
 
-  if (Object.keys(data).length === 0) {
-    return getUserById(userId);
+  if (Object.keys(data).length > 0) {
+    await prisma.user.update({ where: { id: Number(userId) }, data });
   }
 
-  return prisma.user.update({
-    where: { id: Number(userId) },
-    data,
-    select: USER_SELECT,
-  });
+  return getUserById(userId, workspaceId);
 }
 
-async function listUsersAdmin({ search, includeInactive } = {}) {
-  return prisma.user.findMany({
-    where: {
-      deletedAt: null,
-      ...(!includeInactive && { isActive: true }),
-      ...(search && {
+// Admin directory listing, scoped to one workspace.
+async function listUsersAdmin(workspaceId, { search, includeInactive } = {}) {
+  const searchClause = search
+    ? {
         OR: [
-          { name: { contains: search, mode: 'insensitive' } },
-          { email: { contains: search, mode: 'insensitive' } },
           { department: { contains: search, mode: 'insensitive' } },
+          { user: { name: { contains: search, mode: 'insensitive' } } },
+          { user: { email: { contains: search, mode: 'insensitive' } } },
         ],
-      }),
+      }
+    : {};
+
+  const memberships = await prisma.workspaceMember.findMany({
+    where: {
+      workspaceId: Number(workspaceId),
+      ...(!includeInactive && { status: { not: 'SUSPENDED' } }),
+      user: { deletedAt: null },
+      ...searchClause,
     },
-    select: USER_SELECT,
-    orderBy: { name: 'asc' },
+    select: { role: true, department: true, status: true, user: { select: PROFILE_SELECT } },
+    orderBy: { user: { name: 'asc' } },
   });
+
+  return memberships.map((m) => ({
+    ...composeUserWithMembership(m.user, m),
+    membershipStatus: m.status,
+  }));
 }
 
-async function inviteUser(actorId, { name, email, role, department }) {
+// Invites an email to a specific workspace (WorkspaceInvite, not a User
+// row — see decision #4 in the pivot plan). Idempotent resend: replaces any
+// prior unaccepted invite for the same email+workspace.
+async function inviteUser(actorId, workspaceId, { name, email, role, department }) {
   const normalizedEmail = String(email).trim().toLowerCase();
 
-  const actor = await prisma.user.findFirst({
-    where: { id: Number(actorId), deletedAt: null },
-    select: { name: true },
-  });
-
-  const existing = await prisma.user.findFirst({
-    where: { email: { equals: normalizedEmail, mode: 'insensitive' } },
-  });
-
-  if (existing) {
-    if (existing.deletedAt) {
-      const error = new Error('Email already in use');
-      error.status = 409;
-      throw error;
-    }
-
-    if (existing.isActive) {
-      const error = new Error('Email already in use');
-      error.status = 409;
-      throw error;
-    }
-
-    const updated = await prisma.user.update({
-      where: { id: existing.id },
-      data: {
-        name,
-        role,
-        isActive: false,
-        ...(department !== undefined && { department }),
+  const [actor, workspace, existingMembership] = await Promise.all([
+    prisma.user.findFirst({ where: { id: Number(actorId), deletedAt: null }, select: { name: true } }),
+    prisma.workspace.findUnique({ where: { id: Number(workspaceId) }, select: { name: true } }),
+    prisma.workspaceMember.findFirst({
+      where: {
+        workspaceId: Number(workspaceId),
+        status: 'ACTIVE',
+        user: { email: { equals: normalizedEmail, mode: 'insensitive' } },
       },
-      select: USER_SELECT,
-    });
+    }),
+  ]);
 
-    const rawToken = await emailTokenService.createToken(updated.id, 'INVITE');
-    await sendInviteEmail(updated, rawToken, actor?.name || 'An admin');
-    return updated;
+  if (existingMembership) {
+    const error = new Error('This person is already a member of this workspace');
+    error.status = 409;
+    throw error;
   }
 
-  const user = await provisionInvitedUser({
-    name,
-    email: normalizedEmail,
-    role,
-    department,
+  const rawToken = crypto.randomBytes(32).toString('hex');
+  const tokenHash = emailTokenService.hashToken(rawToken);
+  const expiresAt = new Date(Date.now() + INVITE_TTL_MS);
+
+  await prisma.workspaceInvite.deleteMany({
+    where: { workspaceId: Number(workspaceId), email: normalizedEmail, acceptedAt: null },
   });
 
-  const rawToken = await emailTokenService.createToken(user.id, 'INVITE');
-  await sendInviteEmail(user, rawToken, actor?.name || 'An admin');
-  return user;
+  const invite = await prisma.workspaceInvite.create({
+    data: {
+      workspaceId: Number(workspaceId),
+      email: normalizedEmail,
+      role,
+      department: department || null,
+      invitedBy: Number(actorId),
+      tokenHash,
+      expiresAt,
+    },
+  });
+
+  await sendInviteEmail(
+    { name, email: normalizedEmail },
+    rawToken,
+    actor?.name || 'An admin',
+    workspace?.name
+  );
+
+  return {
+    id: invite.id,
+    email: invite.email,
+    role: invite.role,
+    department: invite.department,
+    expiresAt: invite.expiresAt,
+  };
+}
+
+// Strict server-side contract (decision #4) — never lets an arbitrary
+// logged-in account attach itself to a workspace just because it happened
+// to be the active session when an invite link was clicked.
+async function acceptInvite({ token, name, password }, authenticatedUserId) {
+  const tokenHash = emailTokenService.hashToken(token);
+
+  const invite = await prisma.workspaceInvite.findFirst({
+    where: { tokenHash, acceptedAt: null, revokedAt: null, expiresAt: { gt: new Date() } },
+  });
+
+  if (!invite) {
+    const error = new Error('Invalid or expired invite');
+    error.status = 400;
+    throw error;
+  }
+
+  const existingUser = await prisma.user.findUnique({ where: { email: invite.email } });
+
+  if (!existingUser) {
+    if (!name || !password) {
+      const error = new Error('Name and password are required to accept this invite');
+      error.status = 400;
+      error.needsAccount = true;
+      throw error;
+    }
+
+    const result = await prisma.$transaction(async (tx) => {
+      const user = await provisionUser({ name, email: invite.email, password }, tx);
+      const membership = await tx.workspaceMember.create({
+        data: {
+          workspaceId: invite.workspaceId,
+          userId: user.id,
+          role: invite.role,
+          department: invite.department,
+          status: 'ACTIVE',
+        },
+      });
+      await tx.workspaceInvite.update({ where: { id: invite.id }, data: { acceptedAt: new Date() } });
+      await joinAnnouncementChannel(user.id, invite.workspaceId, tx);
+      return { user, membership };
+    });
+
+    return {
+      requiresLogin: false,
+      user: composeUserWithMembership(result.user, result.membership),
+      workspaceId: invite.workspaceId,
+    };
+  }
+
+  if (!authenticatedUserId) {
+    return { requiresLogin: true, email: invite.email };
+  }
+
+  if (Number(authenticatedUserId) !== existingUser.id) {
+    const error = new Error(
+      'This invite is for a different account. Log in as the invited email to accept it.'
+    );
+    error.status = 403;
+    throw error;
+  }
+
+  const membership = await prisma.$transaction(async (tx) => {
+    const created = await tx.workspaceMember.upsert({
+      where: { workspaceId_userId: { workspaceId: invite.workspaceId, userId: existingUser.id } },
+      update: { role: invite.role, department: invite.department, status: 'ACTIVE' },
+      create: {
+        workspaceId: invite.workspaceId,
+        userId: existingUser.id,
+        role: invite.role,
+        department: invite.department,
+        status: 'ACTIVE',
+      },
+    });
+    await tx.workspaceInvite.update({ where: { id: invite.id }, data: { acceptedAt: new Date() } });
+    await joinAnnouncementChannel(existingUser.id, invite.workspaceId, tx);
+    return created;
+  });
+
+  const profile = await prisma.user.findFirst({
+    where: { id: existingUser.id },
+    select: PROFILE_SELECT,
+  });
+
+  return {
+    requiresLogin: false,
+    user: composeUserWithMembership(profile, membership),
+    workspaceId: invite.workspaceId,
+  };
 }
 
 function assertNotSelf(actorId, targetId, message) {
@@ -162,21 +291,31 @@ function assertNotSelf(actorId, targetId, message) {
   }
 }
 
-async function adminUpdateUser(actorId, targetId, patch) {
+// Scoped to one workspace's WorkspaceMember row — an admin can only ever
+// touch members of their own workspace (closes the pre-pivot bug where this
+// took an unscoped global user id). Role/department/status live on the
+// membership now, not on User.
+async function adminUpdateUser(actorId, workspaceId, targetId, patch) {
   assertNotSelf(actorId, targetId, 'Cannot modify your own account via admin endpoints');
 
-  if (patch.isActive === false) {
+  // Back-compat: pre-pivot frontend sends `isActive` boolean; new contract is
+  // membership `status`. Accept both until the members UI is reworked.
+  let status = patch.status;
+  if (status === undefined && patch.isActive !== undefined) {
+    status = patch.isActive ? 'ACTIVE' : 'SUSPENDED';
+  }
+
+  if (status === 'SUSPENDED') {
     assertNotSelf(actorId, targetId, 'Cannot deactivate your own account');
   }
 
   return prisma.$transaction(async (tx) => {
-    const target = await tx.user.findFirst({
-      where: { id: Number(targetId), deletedAt: null },
-      select: USER_SELECT,
+    const targetMembership = await tx.workspaceMember.findUnique({
+      where: { workspaceId_userId: { workspaceId: Number(workspaceId), userId: Number(targetId) } },
     });
 
-    if (!target) {
-      const error = new Error('User not found');
+    if (!targetMembership) {
+      const error = new Error('User not found in this workspace');
       error.status = 404;
       throw error;
     }
@@ -184,15 +323,15 @@ async function adminUpdateUser(actorId, targetId, patch) {
     const data = {};
     if (patch.role !== undefined) data.role = patch.role;
     if (patch.department !== undefined) data.department = patch.department;
-    if (patch.isActive !== undefined) data.isActive = Boolean(patch.isActive);
+    if (status !== undefined) data.status = status;
 
     const willRemoveAdmin =
-      (data.role && data.role !== 'ADMIN' && target.role === 'ADMIN') ||
-      (data.isActive === false && target.role === 'ADMIN');
+      (data.role && data.role !== 'ADMIN' && targetMembership.role === 'ADMIN') ||
+      (data.status === 'SUSPENDED' && targetMembership.role === 'ADMIN');
 
     if (willRemoveAdmin) {
-      const adminCount = await tx.user.count({
-        where: { role: 'ADMIN', isActive: true, deletedAt: null },
+      const adminCount = await tx.workspaceMember.count({
+        where: { workspaceId: Number(workspaceId), role: 'ADMIN', status: 'ACTIVE' },
       });
       if (adminCount <= 1) {
         const error = new Error('Cannot remove the last active admin');
@@ -201,15 +340,16 @@ async function adminUpdateUser(actorId, targetId, patch) {
       }
     }
 
-    if (Object.keys(data).length === 0) {
-      return target;
-    }
+    const updatedMembership =
+      Object.keys(data).length > 0
+        ? await tx.workspaceMember.update({
+            where: { workspaceId_userId: { workspaceId: Number(workspaceId), userId: Number(targetId) } },
+            data,
+          })
+        : targetMembership;
 
-    return tx.user.update({
-      where: { id: target.id },
-      data,
-      select: USER_SELECT,
-    });
+    const user = await tx.user.findFirst({ where: { id: Number(targetId) }, select: PROFILE_SELECT });
+    return composeUserWithMembership(user, updatedMembership);
   });
 }
 
@@ -220,5 +360,6 @@ module.exports = {
   updateNotificationPrefs,
   listUsersAdmin,
   inviteUser,
+  acceptInvite,
   adminUpdateUser,
 };

@@ -36,6 +36,28 @@ async function ensureAnnouncementChannel() {
   return channel;
 }
 
+// Creates a brand-new workspace's announcement channel with just its
+// founding admin as the sole member. Safe by construction (a workspace has
+// exactly one member at creation time) — unlike syncAnnouncementMembers
+// below, which is workspace-unaware and still scheduled for its Phase 3 fix.
+// Accepts an optional transaction client so callers (e.g. auth.service.js's
+// registerUser) can keep user+workspace+membership+channel atomic.
+async function createWorkspaceAnnouncementChannel(client, workspaceId, creatorUserId) {
+  const db = client || prisma;
+  const channel = await db.channel.create({
+    data: {
+      workspaceId,
+      name: ANNOUNCEMENT_CHANNEL_NAME,
+      type: 'ANNOUNCEMENT',
+      createdBy: creatorUserId,
+    },
+  });
+  await db.channelMember.create({
+    data: { channelId: channel.id, userId: creatorUserId },
+  });
+  return channel;
+}
+
 async function syncAnnouncementMembers(channelId) {
   const allActiveUsers = await prisma.user.findMany({
     where: { isActive: true, deletedAt: null },
@@ -229,7 +251,7 @@ async function listChannelsForUser(userId) {
   return dedupeDmChannels(enriched, numericUserId);
 }
 
-async function findOrCreateDm(currentUserId, targetUserId) {
+async function findOrCreateDm(currentUserId, targetUserId, workspaceId) {
   const currentId = Number(currentUserId);
   const targetId = Number(targetUserId);
 
@@ -264,6 +286,7 @@ async function findOrCreateDm(currentUserId, targetUserId) {
 
     const channel = await tx.channel.create({
       data: {
+        workspaceId,
         type: 'DM',
         createdBy: currentId,
         name: null,
@@ -282,7 +305,7 @@ async function findOrCreateDm(currentUserId, targetUserId) {
   });
 }
 
-async function createGroupChannel(creatorId, { name, memberIds }) {
+async function createGroupChannel(creatorId, { name, memberIds }, workspaceId) {
   const uniqueMembers = Array.from(
     new Set([creatorId, ...memberIds.map((id) => parseInt(id, 10))])
   );
@@ -290,6 +313,7 @@ async function createGroupChannel(creatorId, { name, memberIds }) {
   const createdChannel = await prisma.$transaction(async (tx) => {
     const channel = await tx.channel.create({
       data: {
+        workspaceId,
         type: 'GROUP',
         name,
         createdBy: creatorId,
@@ -572,6 +596,7 @@ async function postCallEventToDm(io, callLog) {
 
 module.exports = {
   ensureAnnouncementChannel,
+  createWorkspaceAnnouncementChannel,
   syncAnnouncementMembers,
   assertCanPostToChannel,
   listChannelsForUser,

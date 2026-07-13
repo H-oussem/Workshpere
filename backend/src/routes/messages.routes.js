@@ -1,6 +1,6 @@
 const express = require('express');
 const { body, param, query, validationResult } = require('express-validator');
-const { verifyToken } = require('../middleware/auth.middleware');
+const { verifyToken, requireActiveWorkspace } = require('../middleware/auth.middleware');
 const messagesService = require('../services/messages.service');
 const searchService = require('../services/search.service');
 const {
@@ -11,7 +11,7 @@ const prisma = require('../utils/prisma');
 
 const router = express.Router();
 
-router.use(verifyToken);
+router.use(verifyToken, requireActiveWorkspace);
 
 function handleValidation(req, res, next) {
   const errors = validationResult(req);

@@ -1,7 +1,5 @@
 const prisma = require('../utils/prisma');
 
-const DEFAULT_DEPARTMENTS = ['Engineering', 'Product', 'Operations', 'Growth'];
-
 function stripControlChars(value) {
   return String(value).replace(/[\x00-\x1F\x7F]/g, '');
 }
@@ -27,25 +25,18 @@ function sanitizeDepartments(departments) {
   return result;
 }
 
-async function ensureDefault() {
-  let workspace = await prisma.workspace.findFirst();
+async function getWorkspace(workspaceId) {
+  const workspace = await prisma.workspace.findUnique({ where: { id: Number(workspaceId) } });
   if (!workspace) {
-    workspace = await prisma.workspace.create({
-      data: {
-        name: 'WorkSphere',
-        departments: DEFAULT_DEPARTMENTS,
-      },
-    });
+    const error = new Error('Workspace not found');
+    error.status = 404;
+    throw error;
   }
   return workspace;
 }
 
-async function getWorkspace() {
-  return ensureDefault();
-}
-
-async function updateWorkspace({ name, departments }) {
-  const workspace = await ensureDefault();
+async function updateWorkspace(workspaceId, { name, departments }) {
+  const workspace = await getWorkspace(workspaceId);
   const data = {};
 
   if (name !== undefined) {
@@ -78,18 +69,19 @@ async function updateWorkspace({ name, departments }) {
   });
 }
 
-async function countUsersInDepartment(department) {
+async function countUsersInDepartment(workspaceId, department) {
   if (!department) return 0;
-  return prisma.user.count({
+  return prisma.workspaceMember.count({
     where: {
-      deletedAt: null,
+      workspaceId: Number(workspaceId),
+      status: { not: 'SUSPENDED' },
       department: { equals: department, mode: 'insensitive' },
+      user: { deletedAt: null },
     },
   });
 }
 
 module.exports = {
-  ensureDefault,
   getWorkspace,
   updateWorkspace,
   countUsersInDepartment,

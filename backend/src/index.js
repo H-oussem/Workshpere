@@ -20,6 +20,8 @@ const tasksRouter = require('./routes/tasks.routes');
 const calendarRouter = require('./routes/calendar.routes');
 const callsRouter = require('./routes/calls.routes');
 const workspaceRouter = require('./routes/workspace.routes');
+const workspacesRouter = require('./routes/workspaces.routes');
+const invitesRouter = require('./routes/invites.routes');
 const adminRouter = require('./routes/admin.routes');
 const uploadsRouter = require('./routes/uploads.routes');
 const notificationsRouter = require('./routes/notifications.routes');
@@ -68,6 +70,8 @@ app.use('/api/projects/:projectId/tasks', tasksRouter);
 app.use('/api/calendar', calendarRouter);
 app.use('/api/calls', callsRouter);
 app.use('/api/workspace', workspaceRouter);
+app.use('/api/workspaces', workspacesRouter);
+app.use('/api/invites', invitesRouter);
 app.use('/api/admin', adminRouter);
 app.use('/api/uploads', uploadsRouter);
 app.use('/api/notifications', notificationsRouter);
@@ -76,12 +80,12 @@ const server = http.createServer(app);
 const io = initSocket(server);
 app.set('io', io);
 
-const { ensureAnnouncementChannel } = require('./services/channels.service');
 const { verifyCloudinaryCredentials } = require('./config/cloudinary');
 
-ensureAnnouncementChannel()
-  .then(() => console.log('[Boot] Announcements channel ready'))
-  .catch((err) => console.error('[Boot] Announcements channel setup failed:', err.message));
+// No boot-time global announcement-channel bootstrap anymore — each
+// workspace gets its own announcement channel created at workspace-creation
+// time (channels.service.js's createWorkspaceAnnouncementChannel, called
+// from auth.service.js's registerUser/createAdditionalWorkspace).
 
 verifyCloudinaryCredentials();
 

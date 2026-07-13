@@ -1,20 +1,20 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import * as authService from '../services/auth.service';
-import useAuthStore from '../store/authStore';
-import useMessagesStore from '../store/messagesStore';
 
 const INPUT_CLASS =
   'h-10 w-full rounded-lg border border-stone-200/60 bg-warm-surface px-3 text-sm text-ink-primary placeholder:text-ink-muted focus:outline-none focus:ring-2 focus:ring-accent-warm';
 
+// Handles password-RESET links only. Admin-invite links now go through
+// /accept-invite (AcceptInvitePage.jsx) — invites moved off the shared
+// EmailToken/reset-password flow to WorkspaceInvite as part of the
+// multi-tenant pivot, since an invite targets a (email, workspace, role)
+// triple, not a global user account.
 function ResetPasswordPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const token = searchParams.get('token') || '';
-  const setUser = useAuthStore((state) => state.setUser);
-  const resetSession = useMessagesStore((state) => state.resetSession);
 
-  const [tokenType, setTokenType] = useState(null);
   const [userEmail, setUserEmail] = useState('');
   const [isValidating, setIsValidating] = useState(true);
   const [validationError, setValidationError] = useState('');
@@ -39,7 +39,6 @@ function ResetPasswordPage() {
         const response = await authService.validateResetToken(token);
         if (cancelled) return;
         if (response.success) {
-          setTokenType(response.data.type);
           setUserEmail(response.data.email || '');
         } else {
           setValidationError('This link has expired or is invalid.');
@@ -59,11 +58,6 @@ function ResetPasswordPage() {
     };
   }, [token]);
 
-  const heading =
-    tokenType === 'INVITE'
-      ? 'Set your password to activate your account'
-      : 'Choose a new password';
-
   async function handleSubmit(e) {
     e.preventDefault();
     setError('');
@@ -82,21 +76,6 @@ function ResetPasswordPage() {
       const response = await authService.resetPassword(token, password);
       if (!response.success) {
         setError(response.error || 'Reset failed');
-        return;
-      }
-
-      const { type, user } = response.data;
-
-      if (type === 'INVITE') {
-        const loginResponse = await authService.login(user.email, password);
-        if (loginResponse.success) {
-          resetSession();
-          setUser(loginResponse.data.user);
-          navigate('/dashboard', { replace: true });
-          return;
-        }
-        setError('Account activated but sign-in failed. Please sign in manually.');
-        navigate('/login', { replace: true });
         return;
       }
 
@@ -135,7 +114,7 @@ function ResetPasswordPage() {
 
         {!isValidating && !validationError && (
           <>
-            <p className="mt-1 text-sm text-ink-muted">{heading}</p>
+            <p className="mt-1 text-sm text-ink-muted">Choose a new password</p>
             {userEmail && (
               <p className="mt-1 text-xs text-ink-muted">{userEmail}</p>
             )}
@@ -180,11 +159,7 @@ function ResetPasswordPage() {
                 disabled={isSubmitting}
                 className="h-10 w-full rounded-lg bg-accent-warm text-sm font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-60"
               >
-                {isSubmitting
-                  ? 'Saving…'
-                  : tokenType === 'INVITE'
-                    ? 'Activate account'
-                    : 'Update password'}
+                {isSubmitting ? 'Saving…' : 'Update password'}
               </button>
             </form>
           </>

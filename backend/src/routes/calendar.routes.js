@@ -1,11 +1,11 @@
 const express = require('express');
 const { body, param, query, validationResult } = require('express-validator');
-const { verifyToken, requireRole } = require('../middleware/auth.middleware');
+const { verifyToken, requireRole, requireActiveWorkspace } = require('../middleware/auth.middleware');
 const calendarService = require('../services/calendar.service');
 
 const router = express.Router();
 
-router.use(verifyToken);
+router.use(verifyToken, requireActiveWorkspace);
 
 function handleValidation(req, res, next) {
   const errors = validationResult(req);
@@ -120,7 +120,8 @@ router.post(
         req.user.userId,
         req.user.role,
         req.body,
-        io
+        io,
+        req.user.activeWorkspaceId
       );
       return res.status(201).json({ success: true, data: { event } });
     } catch (error) {

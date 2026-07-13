@@ -9,6 +9,9 @@ import Dashboard from './pages/Dashboard';
 import EmployeeDirectory from './pages/EmployeeDirectory';
 import LoginPanel from './pages/LoginPanel';
 import LandingPage from './pages/LandingPage';
+import SignupPage from './pages/SignupPage';
+import ChooseWorkspacePage from './pages/ChooseWorkspacePage';
+import AcceptInvitePage from './pages/AcceptInvitePage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import ResetPasswordPage from './pages/ResetPasswordPage';
 import ProjectsLayout from './components/projects/ProjectsLayout';
@@ -31,6 +34,7 @@ function App() {
   const checkAuth = useAuthStore((state) => state.checkAuth);
   const refreshAuth = useAuthStore((state) => state.refreshAuth);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const hasActiveWorkspace = useAuthStore((state) => state.hasActiveWorkspace);
   const user = useAuthStore((state) => state.user);
   const initGlobalSocket = useMessagesStore((state) => state.initGlobalSocket);
   const retryGlobalSocket = useMessagesStore((state) => state.retryGlobalSocket);
@@ -47,6 +51,7 @@ function App() {
     const syncSession = () => {
       if (document.visibilityState !== 'visible') return;
       refreshAuth();
+      if (!useAuthStore.getState().hasActiveWorkspace) return;
       useCallsStore.getState().reconcileStaleCallState();
       if (useSocketStore.getState().status !== 'connected') {
         retryGlobalSocket();
@@ -63,7 +68,11 @@ function App() {
   }, [refreshAuth, rejoinActiveChannel, retryGlobalSocket]);
 
   useEffect(() => {
-    if (!isAuthenticated || !user?.id) {
+    // hasActiveWorkspace gates this: a just-logged-in session with 2+
+    // memberships sits on /choose-workspace with no activeWorkspaceId yet,
+    // and every one of these calls is workspace-scoped — firing them early
+    // hits the backend with an undefined workspace id.
+    if (!isAuthenticated || !user?.id || !hasActiveWorkspace) {
       prevUserIdRef.current = null;
       return;
     }
@@ -82,12 +91,15 @@ function App() {
     }
     useNotificationsStore.getState().fetchNotifications();
     useWorkspaceStore.getState().fetchWorkspace();
-  }, [isAuthenticated, user?.id, initGlobalSocket, fetchChannels, resetSession]);
+  }, [isAuthenticated, hasActiveWorkspace, user?.id, initGlobalSocket, fetchChannels, resetSession]);
 
   return (
     <BrowserRouter>
       <Routes>
         <Route path="/login" element={<LoginPanel />} />
+        <Route path="/signup" element={<SignupPage />} />
+        <Route path="/choose-workspace" element={<ChooseWorkspacePage />} />
+        <Route path="/accept-invite" element={<AcceptInvitePage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/" element={<LandingPage />} />

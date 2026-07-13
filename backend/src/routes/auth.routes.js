@@ -27,6 +27,10 @@ function getCookieOptions() {
   };
 }
 
+function toWorkspaceSummary(m) {
+  return { id: m.workspaceId, name: m.workspace.name, role: m.role };
+}
+
 router.post(
   '/login',
   [
@@ -41,10 +45,33 @@ router.post(
 
     try {
       const { email, password } = req.body;
-      const user = await authService.loginUser(email, password);
-      const token = authService.generateToken(user.id, user.role);
+      const { profile, memberships } = await authService.loginUser(email, password);
+      const workspaces = memberships.map(toWorkspaceSummary);
+
+      if (memberships.length === 1) {
+        const m = memberships[0];
+        const token = authService.generateToken(profile.id, m.workspaceId, m.role);
+        res.cookie('token', token, getCookieOptions());
+        return res.json({
+          success: true,
+          data: {
+            user: { ...profile, role: m.role, department: m.department },
+            workspaces,
+            hasActiveWorkspace: true,
+            activeWorkspaceId: m.workspaceId,
+          },
+        });
+      }
+
+      // 0 memberships (defensive — shouldn't happen once signup/accept-invite
+      // always create one) or 2+ memberships both get a partial session; the
+      // frontend routes to /choose-workspace (or a "no workspace yet" state).
+      const token = authService.generateToken(profile.id, null, null);
       res.cookie('token', token, getCookieOptions());
-      res.json({ success: true, data: { user } });
+      return res.json({
+        success: true,
+        data: { user: profile, workspaces, hasActiveWorkspace: false },
+      });
     } catch (err) {
       if (err.statusCode === 401) {
         return res.status(401).json({ success: false, error: err.message });
@@ -54,6 +81,90 @@ router.post(
     }
   }
 );
+
+router.post(
+  '/signup',
+  [
+    body('name').trim().notEmpty().withMessage('Name is required'),
+    body('email').isEmail().withMessage('Valid email is required'),
+    body('password').isLength({ min: 8 }).withMessage('Password must be at least 8 characters'),
+    body('workspaceName').trim().notEmpty().withMessage('Workspace name is required'),
+  ],
+  async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      return res.status(400).json({ success: false, error: errors.array()[0].msg });
+    }
+
+    try {
+      const { name, email, password, workspaceName } = req.body;
+      const { user, workspace } = await authService.registerUser({
+        name,
+        email,
+        password,
+        workspaceName,
+      });
+
+      const token = authService.generateToken(user.id, workspace.id, user.role);
+      res.cookie('token', token, getCookieOptions());
+
+      return res.status(201).json({
+        success: true,
+        data: {
+          user,
+          workspaces: [{ id: workspace.id, name: workspace.name, role: user.role }],
+          hasActiveWorkspace: true,
+          activeWorkspaceId: workspace.id,
+        },
+      });
+    } catch (err) {
+      if (err.statusCode === 409) {
+        return res.status(409).json({ success: false, error: err.message });
+      }
+      if (err.statusCode === 400) {
+        return res.status(400).json({ success: false, error: err.message });
+      }
+      console.error('Signup error:', err);
+      return res.status(500).json({ success: false, error: 'Signup failed' });
+    }
+  }
+);
+
+router.post(
+  '/switch-workspace',
+  verifyToken,
+  [body('workspaceId').isInt({ min: 1 }).withMessage('workspaceId is required')],
+  async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      return res.status(400).json({ success: false, error: errors.array()[0].msg });
+    }
+
+    try {
+      const workspaceId = Number(req.body.workspaceId);
+      const user = await authService.switchWorkspace(req.user.userId, workspaceId);
+      const token = authService.generateToken(req.user.userId, workspaceId, user.role);
+      res.cookie('token', token, getCookieOptions());
+      return res.json({ success: true, data: { user, activeWorkspaceId: workspaceId } });
+    } catch (err) {
+      if (err.statusCode === 403) {
+        return res.status(403).json({ success: false, error: err.message });
+      }
+      console.error('Switch workspace error:', err);
+      return res.status(500).json({ success: false, error: 'Failed to switch workspace' });
+    }
+  }
+);
+
+router.get('/my-workspaces', verifyToken, async (req, res) => {
+  try {
+    const workspaces = await authService.getMyWorkspaces(req.user.userId);
+    return res.json({ success: true, data: { workspaces } });
+  } catch (err) {
+    console.error('My workspaces error:', err);
+    return res.status(500).json({ success: false, error: 'Failed to load workspaces' });
+  }
+});
 
 router.post('/logout', optionalVerifyToken, async (req, res) => {
   try {
@@ -76,8 +187,19 @@ router.get('/me', optionalVerifyToken, async (req, res) => {
   }
 
   try {
-    const user = await authService.getUserById(req.user.userId);
-    res.json({ success: true, data: { user } });
+    const [user, workspaces] = await Promise.all([
+      authService.getUserById(req.user.userId, req.user.activeWorkspaceId),
+      authService.getMyWorkspaces(req.user.userId),
+    ]);
+    res.json({
+      success: true,
+      data: {
+        user,
+        workspaces,
+        hasActiveWorkspace: req.user.activeWorkspaceId != null,
+        activeWorkspaceId: req.user.activeWorkspaceId ?? null,
+      },
+    });
   } catch (err) {
     if (err.statusCode === 404) {
       return res.status(404).json({ success: false, error: err.message });
@@ -88,8 +210,16 @@ router.get('/me', optionalVerifyToken, async (req, res) => {
 });
 
 router.get('/socket-token', verifyToken, (req, res) => {
+  if (!req.user.activeWorkspaceId) {
+    return res.status(400).json({ success: false, error: 'No active workspace' });
+  }
+
   try {
-    const token = authService.generateSocketToken(req.user.userId, req.user.role);
+    const token = authService.generateSocketToken(
+      req.user.userId,
+      req.user.activeWorkspaceId,
+      req.user.role
+    );
     return res.json({ success: true, data: { token } });
   } catch (err) {
     console.error('Socket token error:', err);

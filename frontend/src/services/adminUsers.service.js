@@ -12,7 +12,9 @@ export async function getAdminUsers({ search, includeInactive } = {}) {
 
 export async function inviteUser(payload) {
   const { data } = await api.post('/api/admin/users', payload);
-  return data.data.user;
+  // Backend now returns a WorkspaceInvite (no User row created at invite
+  // time — see users.service.js's inviteUser), not a user object.
+  return data.data.invite;
 }
 
 export async function adminUpdateUser(userId, payload) {

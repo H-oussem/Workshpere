@@ -1,6 +1,6 @@
 const express = require('express');
 const { body, param, query, validationResult } = require('express-validator');
-const { verifyToken } = require('../middleware/auth.middleware');
+const { verifyToken, requireActiveWorkspace } = require('../middleware/auth.middleware');
 const { requireChannelMember } = require('../middleware/channelMember.middleware');
 const channelsService = require('../services/channels.service');
 const presenceService = require('../services/presence.service');
@@ -11,7 +11,7 @@ const { MAX_ATTACHMENTS } = require('../utils/attachmentValidation');
 
 const router = express.Router();
 
-router.use(verifyToken);
+router.use(verifyToken, requireActiveWorkspace);
 
 function handleValidation(req, res, next) {
   const errors = validationResult(req);
@@ -42,7 +42,8 @@ router.post(
       const targetUserId = parseInt(req.body.userId, 10);
       const { channel, wasCreated } = await channelsService.findOrCreateDm(
         req.user.userId,
-        targetUserId
+        targetUserId,
+        req.user.activeWorkspaceId
       );
 
       if (wasCreated) {
@@ -71,7 +72,8 @@ router.post(
     try {
       const { channel, memberIds } = await channelsService.createGroupChannel(
         req.user.userId,
-        req.body
+        req.body,
+        req.user.activeWorkspaceId
       );
       const io = req.app.get('io');
 

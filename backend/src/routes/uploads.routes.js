@@ -1,12 +1,12 @@
 const express = require('express');
-const { verifyToken } = require('../middleware/auth.middleware');
+const { verifyToken, requireActiveWorkspace } = require('../middleware/auth.middleware');
 const { uploadAttachment, handleMulterError } = require('../middleware/upload.middleware');
 const { canUpload, isConfigured, isLocalDevUploadsEnabled } = require('../config/cloudinary');
 const { uploadAttachmentFromPath } = require('../services/upload.service');
 
 const router = express.Router();
 
-router.use(verifyToken);
+router.use(verifyToken, requireActiveWorkspace);
 
 router.get('/status', (req, res) => {
   return res.status(200).json({

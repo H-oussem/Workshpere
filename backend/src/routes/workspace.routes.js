@@ -1,11 +1,11 @@
 const express = require('express');
 const { body, validationResult } = require('express-validator');
-const { verifyToken, requireRole } = require('../middleware/auth.middleware');
+const { verifyToken, requireRole, requireActiveWorkspace } = require('../middleware/auth.middleware');
 const workspaceService = require('../services/workspace.service');
 
 const router = express.Router();
 
-router.use(verifyToken);
+router.use(verifyToken, requireActiveWorkspace);
 
 function handleValidation(req, res, next) {
   const errors = validationResult(req);
@@ -17,7 +17,7 @@ function handleValidation(req, res, next) {
 
 router.get('/', async (req, res) => {
   try {
-    const workspace = await workspaceService.getWorkspace();
+    const workspace = await workspaceService.getWorkspace(req.user.activeWorkspaceId);
     return res.status(200).json({ success: true, data: { workspace } });
   } catch (error) {
     return res.status(error.status || 500).json({ success: false, error: error.message });
@@ -27,7 +27,7 @@ router.get('/', async (req, res) => {
 router.get('/departments/:name/count', async (req, res) => {
     try {
       const name = decodeURIComponent(req.params.name || '');
-      const count = await workspaceService.countUsersInDepartment(name);
+      const count = await workspaceService.countUsersInDepartment(req.user.activeWorkspaceId, name);
       return res.status(200).json({ success: true, data: { count } });
     } catch (error) {
       return res.status(error.status || 500).json({ success: false, error: error.message });
@@ -44,7 +44,7 @@ router.patch(
   handleValidation,
   async (req, res) => {
     try {
-      const workspace = await workspaceService.updateWorkspace({
+      const workspace = await workspaceService.updateWorkspace(req.user.activeWorkspaceId, {
         name: req.body.name,
         departments: req.body.departments,
       });

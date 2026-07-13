@@ -1,12 +1,12 @@
 const express = require('express');
 const { body, param, validationResult } = require('express-validator');
-const { verifyToken, requireRole } = require('../middleware/auth.middleware');
+const { verifyToken, requireRole, requireActiveWorkspace } = require('../middleware/auth.middleware');
 const { requireProjectMember } = require('../middleware/projectMember.middleware');
 const projectsService = require('../services/projects.service');
 
 const router = express.Router();
 
-router.use(verifyToken);
+router.use(verifyToken, requireActiveWorkspace);
 
 function handleValidation(req, res, next) {
   const errors = validationResult(req);
@@ -34,7 +34,12 @@ router.post(
   handleValidation,
   async (req, res) => {
     try {
-      const project = await projectsService.createProject(req.user.userId, req.user.role, req.body);
+      const project = await projectsService.createProject(
+        req.user.userId,
+        req.user.role,
+        req.body,
+        req.user.activeWorkspaceId
+      );
       return res.status(201).json({ success: true, data: { project } });
     } catch (error) {
       return res.status(error.status || 500).json({ success: false, error: error.message });

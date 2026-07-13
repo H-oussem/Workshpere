@@ -32,7 +32,10 @@ function initSocket(server) {
     },
   });
 
-  io.use((socket, next) => {
+  // Live WorkspaceMember lookup (status + role) rather than trusting the
+  // JWT's role claim — sockets are long-lived, so this is where suspension/
+  // role changes actually take effect instead of waiting out a stale token.
+  io.use(async (socket, next) => {
     try {
       const authToken = socket.handshake.auth?.token;
       const parsedCookies = cookie.parse(socket.handshake.headers.cookie || '');
@@ -43,7 +46,26 @@ function initSocket(server) {
       }
 
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
-      socket.user = { userId: decoded.userId, role: decoded.role };
+
+      if (!decoded.activeWorkspaceId) {
+        return next(new Error('Authentication failure: No active workspace'));
+      }
+
+      const membership = await prisma.workspaceMember.findUnique({
+        where: {
+          workspaceId_userId: { workspaceId: decoded.activeWorkspaceId, userId: decoded.userId },
+        },
+      });
+
+      if (!membership || membership.status !== 'ACTIVE') {
+        return next(new Error('Authentication failure: Not an active member of this workspace'));
+      }
+
+      socket.user = {
+        userId: decoded.userId,
+        activeWorkspaceId: decoded.activeWorkspaceId,
+        role: membership.role,
+      };
       next();
     } catch {
       return next(new Error('Authentication failure: JWT verification signature exception'));

@@ -17,7 +17,17 @@ async function syncTaskDeadline(client, task, actorUserId) {
     }
 
     const deadline = new Date(task.deadline);
+
+    // Task doesn't carry workspaceId directly — derive it from its project
+    // (Project.workspaceId), which is always set now that workspaces exist.
+    const project = await client.project.findUnique({
+      where: { id: task.projectId },
+      select: { workspaceId: true },
+    });
+    if (!project) return;
+
     const eventData = {
+      workspaceId: project.workspaceId,
       title: task.title,
       type: 'DEADLINE',
       startTime: deadline,

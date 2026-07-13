@@ -50,7 +50,7 @@ async function getProjectById(projectId) {
   };
 }
 
-async function createProject(userId, role, { name, description, memberIds = [] }) {
+async function createProject(userId, role, { name, description, memberIds = [] }, workspaceId) {
   assertCanManageProject(role);
 
   const uniqueMemberIds = [
@@ -74,6 +74,7 @@ async function createProject(userId, role, { name, description, memberIds = [] }
   return prisma.$transaction(async (tx) => {
     const project = await tx.project.create({
       data: {
+        workspaceId,
         name: name.trim(),
         description: description?.trim() || null,
         createdBy: userId,

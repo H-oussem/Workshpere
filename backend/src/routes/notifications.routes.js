@@ -1,11 +1,11 @@
 const express = require('express');
 const { param, query, validationResult } = require('express-validator');
-const { verifyToken } = require('../middleware/auth.middleware');
+const { verifyToken, requireActiveWorkspace } = require('../middleware/auth.middleware');
 const notificationsInboxService = require('../services/notificationsInbox.service');
 
 const router = express.Router();
 
-router.use(verifyToken);
+router.use(verifyToken, requireActiveWorkspace);
 
 function handleValidation(req, res, next) {
   const errors = validationResult(req);
