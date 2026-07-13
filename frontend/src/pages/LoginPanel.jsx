@@ -1,8 +1,56 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import * as authService from '../services/auth.service';
+import NavIcon from '../components/layout/NavIcon';
 import useAuthStore from '../store/authStore';
 import useMessagesStore from '../store/messagesStore';
+
+const FEATURES = [
+  { icon: 'messages', title: 'Messaging' },
+  { icon: 'projects', title: 'Projects' },
+  { icon: 'calendar', title: 'Calendar' },
+  { icon: 'calls', title: 'Calls' },
+  { icon: 'directory', title: 'Directory' },
+];
+
+const AVATAR_VARIANTS = [
+  'bg-accent-warm/10 text-accent-warm',
+  'bg-stone-200 text-ink-primary',
+  'bg-stone-300 text-ink-muted',
+  'bg-warm-surface text-ink-primary border border-stone-300',
+];
+
+// Illustrative only — not real seeded users or a live presence pull.
+const TEAM_PRESENCE = [
+  { initials: 'HS', status: 'available' },
+  { initials: 'KL', status: 'available' },
+  { initials: 'AM', status: 'available' },
+  { initials: 'JR', status: 'offline' },
+];
+
+function MailIcon(props) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} {...props}>
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M3 7l9 6 9-6M5 5h14a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2z"
+      />
+    </svg>
+  );
+}
+
+function LockIcon(props) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} {...props}>
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zM8 11V7a4 4 0 118 0v4"
+      />
+    </svg>
+  );
+}
 
 function LoginPanel() {
   const navigate = useNavigate();
@@ -37,71 +85,142 @@ function LoginPanel() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-warm-canvas px-4">
-      <div className="w-full max-w-md rounded-xl bg-card-base p-8 shadow-premium-md">
-        <h1 className="font-display text-2xl text-ink-primary">
-          WorkSphere<span className="text-accent-warm">.</span>
-        </h1>
-        <p className="mt-1 text-sm text-ink-muted">Sign in to your workspace</p>
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-warm-canvas px-4 py-12">
+      {/* Mirrors the glow treatment in LandingPage.jsx — update both if this changes. */}
+      <div className="pointer-events-none absolute inset-0">
+        <div className="absolute -top-48 left-1/2 h-[36rem] w-[36rem] -translate-x-1/2 rounded-full bg-accent-warm/10 blur-3xl" />
+        <div className="absolute top-1/3 -right-32 h-80 w-80 rounded-full bg-accent-warm/10 blur-3xl" />
+        <div className="absolute bottom-0 -left-32 h-72 w-72 rounded-full bg-accent-warm/5 blur-3xl" />
+      </div>
 
-        {successMessage && (
-          <p className="mt-4 rounded-lg bg-warm-surface px-3 py-2 text-sm text-ink-primary">
-            {successMessage}
+      <div className="motion-safe:animate-slide-up relative flex w-full max-w-md overflow-hidden rounded-2xl bg-card-base shadow-premium-md md:max-w-3xl lg:max-w-4xl">
+        {/* Brand panel — hidden on mobile so login stays fast and simple there. */}
+        <div className="hidden w-1/2 flex-col justify-center gap-6 border-r border-stone-200/60 bg-warm-surface p-10 md:flex">
+          <div className="flex items-center gap-2">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-warm text-white">
+              <NavIcon name="dashboard" className="h-5 w-5" />
+            </span>
+            <span className="font-display text-lg text-ink-primary">WorkSphere</span>
+          </div>
+
+          <p className="font-display text-xl leading-snug text-ink-primary">
+            The workspace where your team actually gets things done.
           </p>
-        )}
 
-        <form onSubmit={handleSubmit} className="mt-8 space-y-4">
-          <div>
-            <label htmlFor="email" className="sr-only">
-              Email
-            </label>
-            <input
-              id="email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="Email"
-              required
-              autoComplete="email"
-              className="h-10 w-full rounded-lg border border-stone-200/60 bg-warm-surface px-3 text-sm text-ink-primary placeholder:text-ink-muted focus:outline-none focus:ring-2 focus:ring-accent-warm"
-            />
+          <div className="grid grid-cols-2 gap-4">
+            {FEATURES.map((feature) => (
+              <div key={feature.icon} className="flex items-center gap-2">
+                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-warm/10 text-accent-warm">
+                  <NavIcon name={feature.icon} className="h-4 w-4" />
+                </span>
+                <span className="text-sm font-medium text-ink-primary">{feature.title}</span>
+              </div>
+            ))}
           </div>
 
-          <div>
-            <label htmlFor="password" className="sr-only">
-              Password
-            </label>
-            <input
-              id="password"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Password"
-              required
-              autoComplete="current-password"
-              className="h-10 w-full rounded-lg border border-stone-200/60 bg-warm-surface px-3 text-sm text-ink-primary placeholder:text-ink-muted focus:outline-none focus:ring-2 focus:ring-accent-warm"
-            />
-          </div>
-
-          <div className="flex justify-end">
-            <Link
-              to="/forgot-password"
-              className="text-xs text-accent-warm hover:underline"
-            >
-              Forgot password?
-            </Link>
-          </div>
-
-          {error && <p className="text-sm text-semantic-error">{error}</p>}
-
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className="h-10 w-full rounded-lg bg-accent-warm text-sm font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-60"
+          {/* Mirrors the presence-dot cluster in LandingPage.jsx — update both if this changes. */}
+          <div
+            className="flex"
+            role="img"
+            aria-label="Illustration of team members with real-time online status indicators"
           >
-            {isSubmitting ? 'Signing in…' : 'Sign in'}
-          </button>
-        </form>
+            <div className="flex -space-x-2">
+              {TEAM_PRESENCE.map((member, index) => (
+                <div key={member.initials} className="relative" aria-hidden="true">
+                  <div
+                    className={`flex h-8 w-8 items-center justify-center rounded-full text-xs font-semibold ring-2 ring-warm-surface ${AVATAR_VARIANTS[index % AVATAR_VARIANTS.length]}`}
+                  >
+                    {member.initials}
+                  </div>
+                  <span
+                    className={`absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-warm-surface ${
+                      member.status === 'available' ? 'bg-status-available' : 'bg-status-offline'
+                    }`}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Form panel */}
+        <div className="w-full p-8 md:w-1/2">
+          <div className="mx-auto max-w-sm">
+            <div className="flex items-center gap-2">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-warm text-white">
+                <NavIcon name="dashboard" className="h-5 w-5" />
+              </span>
+              <span className="font-display text-lg text-ink-primary">WorkSphere</span>
+            </div>
+            <h1 className="mt-6 font-display text-2xl text-ink-primary">
+              Sign in to your workspace
+            </h1>
+
+            {successMessage && (
+              <p className="mt-4 rounded-lg bg-warm-surface px-3 py-2 text-sm text-ink-primary">
+                {successMessage}
+              </p>
+            )}
+
+            <form onSubmit={handleSubmit} className="mt-8 space-y-4">
+              <div className="relative">
+                <label htmlFor="email" className="sr-only">
+                  Email
+                </label>
+                <MailIcon
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
+                />
+                <input
+                  id="email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="Email"
+                  required
+                  autoComplete="email"
+                  className="h-10 w-full rounded-lg border border-stone-200/60 bg-warm-surface pl-10 pr-3 text-sm text-ink-primary placeholder:text-ink-muted focus:outline-none focus:ring-2 focus:ring-accent-warm"
+                />
+              </div>
+
+              <div className="relative">
+                <label htmlFor="password" className="sr-only">
+                  Password
+                </label>
+                <LockIcon
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
+                />
+                <input
+                  id="password"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Password"
+                  required
+                  autoComplete="current-password"
+                  className="h-10 w-full rounded-lg border border-stone-200/60 bg-warm-surface pl-10 pr-3 text-sm text-ink-primary placeholder:text-ink-muted focus:outline-none focus:ring-2 focus:ring-accent-warm"
+                />
+              </div>
+
+              <div className="flex justify-end">
+                <Link to="/forgot-password" className="text-xs text-accent-warm hover:underline">
+                  Forgot password?
+                </Link>
+              </div>
+
+              {error && <p className="text-sm text-semantic-error">{error}</p>}
+
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                className="h-10 w-full rounded-lg bg-accent-warm text-sm font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-60"
+              >
+                {isSubmitting ? 'Signing in…' : 'Sign in'}
+              </button>
+            </form>
+          </div>
+        </div>
       </div>
     </div>
   );
