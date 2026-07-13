@@ -74,6 +74,7 @@ function initSocket(server) {
 
   io.on('connection', (socket) => {
     socket.join(`user:${socket.user.userId}`);
+    socket.join(`workspace:${socket.user.activeWorkspaceId}`);
 
     const { isFirstConnection } = presenceService.registerSocket(
       socket.user.userId,
@@ -81,21 +82,22 @@ function initSocket(server) {
     );
 
     if (isFirstConnection) {
-      presenceService.handleUserConnected(io, socket.user.userId).catch((err) => {
-        console.error('[presence] handleUserConnected error:', err.message);
-      });
+      presenceService
+        .handleUserConnected(io, socket.user.userId, socket.user.activeWorkspaceId)
+        .catch((err) => {
+          console.error('[presence] handleUserConnected error:', err.message);
+        });
     }
 
     async function verifyChannelMembership(channelId) {
       const cId = parseInt(channelId, 10);
       if (Number.isNaN(cId)) return false;
 
-      const member = await prisma.channelMember.findUnique({
+      const member = await prisma.channelMember.findFirst({
         where: {
-          channelId_userId: {
-            channelId: cId,
-            userId: socket.user.userId,
-          },
+          channelId: cId,
+          userId: socket.user.userId,
+          channel: { workspaceId: socket.user.activeWorkspaceId },
         },
       });
       return !!member;
@@ -203,7 +205,12 @@ function initSocket(server) {
       const disconnectedUserId = socket.user?.userId;
       if (!disconnectedUserId) return;
 
-      presenceService.trackDisconnection(io, disconnectedUserId, socket.id);
+      presenceService.trackDisconnection(
+        io,
+        disconnectedUserId,
+        socket.id,
+        socket.user.activeWorkspaceId
+      );
       scheduleCallDisconnectGrace(io, disconnectedUserId);
     });
   });

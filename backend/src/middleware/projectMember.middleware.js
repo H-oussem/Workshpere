@@ -10,7 +10,7 @@ async function requireProjectMember(req, res, next) {
     }
 
     const project = await prisma.project.findFirst({
-      where: { id: projectId, deletedAt: null },
+      where: { id: projectId, deletedAt: null, workspaceId: req.user.activeWorkspaceId },
     });
 
     if (!project) {

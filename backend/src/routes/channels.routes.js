@@ -231,7 +231,8 @@ router.post(
         channelId,
         req.user.userId,
         req.user.role,
-        targetUserId
+        targetUserId,
+        req.user.activeWorkspaceId
       );
 
       const io = req.app.get('io');
@@ -274,7 +275,8 @@ router.delete(
         channelId,
         req.user.userId,
         req.user.role,
-        targetUserId
+        targetUserId,
+        req.user.activeWorkspaceId
       );
 
       const io = req.app.get('io');

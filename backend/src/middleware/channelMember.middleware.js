@@ -10,7 +10,7 @@ async function requireChannelMember(req, res, next) {
     }
 
     const channel = await prisma.channel.findFirst({
-      where: { id: channelId, deletedAt: null },
+      where: { id: channelId, deletedAt: null, workspaceId: req.user.activeWorkspaceId },
     });
 
     if (!channel) {

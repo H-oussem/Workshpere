@@ -2,6 +2,25 @@ const prisma = require('../utils/prisma');
 const { PROJECT_LIST_SELECT, PROJECT_DETAIL_SELECT } = require('../utils/projectSelect');
 const { assertCanManageProject } = require('../utils/projectPermissions');
 
+// Being an active User isn't enough to be added to a project — being an
+// active *member of this workspace* is the actual authorization boundary.
+async function assertActiveWorkspaceMembers(workspaceId, userIds) {
+  const ids = Array.from(new Set(userIds.map(Number)));
+  const count = await prisma.workspaceMember.count({
+    where: {
+      workspaceId: Number(workspaceId),
+      userId: { in: ids },
+      status: 'ACTIVE',
+      user: { isActive: true, deletedAt: null },
+    },
+  });
+  if (count !== ids.length) {
+    const error = new Error('One or more users are not members of this workspace');
+    error.status = 404;
+    throw error;
+  }
+}
+
 async function getTaskProgress(projectId) {
   const [completed, total] = await Promise.all([
     prisma.task.count({
@@ -59,17 +78,7 @@ async function createProject(userId, role, { name, description, memberIds = [] }
     ),
   ];
 
-  const activeUsers = await prisma.user.findMany({
-    where: { id: { in: uniqueMemberIds }, isActive: true, deletedAt: null },
-    select: { id: true },
-  });
-
-  const activeIds = activeUsers.map((u) => u.id);
-  if (!activeIds.includes(userId)) {
-    const error = new Error('Creator must be an active user');
-    error.status = 400;
-    throw error;
-  }
+  await assertActiveWorkspaceMembers(workspaceId, uniqueMemberIds);
 
   return prisma.$transaction(async (tx) => {
     const project = await tx.project.create({
@@ -79,7 +88,7 @@ async function createProject(userId, role, { name, description, memberIds = [] }
         description: description?.trim() || null,
         createdBy: userId,
         members: {
-          create: activeIds.map((uid) => ({ userId: uid })),
+          create: uniqueMemberIds.map((uid) => ({ userId: uid })),
         },
       },
       select: PROJECT_DETAIL_SELECT,
@@ -166,19 +175,11 @@ async function softDeleteProject(projectId, role) {
   return { id: projectId, deleted: true };
 }
 
-async function addProjectMember(projectId, role, targetUserId) {
+async function addProjectMember(projectId, role, targetUserId, workspaceId) {
   assertCanManageProject(role);
 
   const targetId = Number(targetUserId);
-  const user = await prisma.user.findFirst({
-    where: { id: targetId, isActive: true, deletedAt: null },
-  });
-
-  if (!user) {
-    const error = new Error('Target user not found or inactive');
-    error.status = 404;
-    throw error;
-  }
+  await assertActiveWorkspaceMembers(workspaceId, [targetId]);
 
   const member = await prisma.projectMember.upsert({
     where: { projectId_userId: { projectId, userId: targetId } },

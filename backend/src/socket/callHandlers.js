@@ -19,10 +19,10 @@ function relayToPeer(io, session, fromUserId, event, payload) {
   }
 }
 
-async function postCallEventIfPresent(io, callLog) {
+async function postCallEventIfPresent(io, callLog, workspaceId) {
   if (!callLog) return;
   try {
-    await channelsService.postCallEventToDm(io, callLog);
+    await channelsService.postCallEventToDm(io, callLog, workspaceId);
   } catch (err) {
     console.error('[calls] postCallEventToDm error:', err.message);
   }
@@ -53,7 +53,7 @@ async function handleRingTimeout(io, callSessionId) {
     callLogId: callLog?.id,
   });
 
-  await postCallEventIfPresent(io, callLog);
+  await postCallEventIfPresent(io, callLog, session.workspaceId);
 }
 
 async function releaseOrphanSessionsForUsers(io, ...userIds) {
@@ -78,7 +78,7 @@ async function releaseOrphanSessionsForUsers(io, ...userIds) {
       status,
     });
 
-    await postCallEventIfPresent(io, callLog);
+    await postCallEventIfPresent(io, callLog, session.workspaceId);
   }
 }
 
@@ -125,8 +125,12 @@ function registerCallHandlers(io, socket) {
         return socket.emit('call_busy', { receiverId: receiver });
       }
 
-      const { caller, callee } = await callsService.assertCanCall(userId, receiver);
-      const session = callsService.createSession(userId, receiver);
+      const { caller, callee } = await callsService.assertCanCall(
+        userId,
+        receiver,
+        socket.user.activeWorkspaceId
+      );
+      const session = callsService.createSession(userId, receiver, socket.user.activeWorkspaceId);
 
       emitToUser(io, session.receiverId, 'call_incoming', {
         callSessionId: session.callSessionId,
@@ -217,7 +221,7 @@ function registerCallHandlers(io, socket) {
     }
 
     const callLog = await callsService.finalizeCall({ session, status: 'DECLINED', endedAt: new Date() });
-    await postCallEventIfPresent(io, callLog);
+    await postCallEventIfPresent(io, callLog, session.workspaceId);
     await notifyCallDeclined(io, {
       callerId: session.initiatorId,
       calleeId: session.receiverId,
@@ -256,7 +260,7 @@ function registerCallHandlers(io, socket) {
       callLogId: callLog?.id,
     });
 
-    await postCallEventIfPresent(io, callLog);
+    await postCallEventIfPresent(io, callLog, session.workspaceId);
   });
 
   socket.on('call_end', async ({ callSessionId }, ack) => {
@@ -286,7 +290,7 @@ function registerCallHandlers(io, socket) {
         endedAt: new Date(),
       });
 
-      await postCallEventIfPresent(io, callLog);
+      await postCallEventIfPresent(io, callLog, session.workspaceId);
 
       relayToPeer(io, session, userId, 'call_end', { callSessionId, status });
       finish({ success: true });
@@ -334,7 +338,7 @@ async function handleUserDisconnect(io, userId) {
     });
   }
 
-  await postCallEventIfPresent(io, callLog);
+  await postCallEventIfPresent(io, callLog, session.workspaceId);
 }
 
 module.exports = { registerCallHandlers, handleUserDisconnect, scheduleCallDisconnectGrace };

@@ -14,6 +14,7 @@ const DISPATCH_CHANNEL_SELECT = {
   id: true,
   name: true,
   type: true,
+  workspaceId: true,
   members: {
     select: {
       userId: true,
@@ -66,7 +67,7 @@ async function dispatchNewMessage(io, { channelId, message, sender }) {
   broadcastMessageNew(io, channelId, message, memberIds);
 
   if (channel.type === 'ANNOUNCEMENT') {
-    const recipients = await fetchAnnouncementRecipients(sender.userId);
+    const recipients = await fetchAnnouncementRecipients(sender.userId, channel.workspaceId);
     await notifyAnnouncement(io, {
       channelId,
       message,

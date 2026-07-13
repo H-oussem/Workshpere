@@ -7,7 +7,6 @@ const {
   getChannelMemberUserIds,
   broadcastMessageDeleted,
 } = require('../services/channels.service');
-const prisma = require('../utils/prisma');
 
 const router = express.Router();
 
@@ -84,7 +83,8 @@ router.patch(
         parseInt(req.params.messageId, 10),
         req.user.userId,
         req.user.role,
-        req.body.pinned
+        req.body.pinned,
+        req.user.activeWorkspaceId
       );
 
       const io = req.app.get('io');
@@ -96,12 +96,8 @@ router.patch(
 
       io.to(`channel:${result.channelId}`).emit('message_pinned', payload);
 
-      const activeUsers = await prisma.user.findMany({
-        where: { isActive: true, deletedAt: null },
-        select: { id: true },
-      });
-
-      for (const { id: userId } of activeUsers) {
+      const memberIds = await getChannelMemberUserIds(result.channelId);
+      for (const userId of memberIds) {
         io.to(`user:${userId}`).emit('message_pinned', payload);
       }
 

@@ -197,7 +197,8 @@ router.patch(
       const user = await presenceService.setUserStatus(
         io,
         req.user.userId,
-        req.body.status
+        req.body.status,
+        { workspaceId: req.user.activeWorkspaceId }
       );
       res.json({ success: true, data: { user } });
     } catch (err) {

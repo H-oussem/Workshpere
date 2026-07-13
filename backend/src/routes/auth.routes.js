@@ -170,7 +170,7 @@ router.post('/logout', optionalVerifyToken, async (req, res) => {
   try {
     if (req.user?.userId) {
       const io = req.app.get('io');
-      await presenceService.markUserLoggedOut(io, req.user.userId);
+      await presenceService.markUserLoggedOut(io, req.user.userId, req.user.activeWorkspaceId);
     }
 
     res.clearCookie('token', getCookieOptions());

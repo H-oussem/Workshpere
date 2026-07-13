@@ -5,43 +5,32 @@ const messagesService = require('./messages.service');
 
 const ANNOUNCEMENT_CHANNEL_NAME = 'Announcements';
 
-async function ensureAnnouncementChannel() {
-  // Find existing announcement channel
-  let channel = await prisma.channel.findFirst({
-    where: { type: 'ANNOUNCEMENT', deletedAt: null },
+// Being an active User isn't enough to be added to a channel — being an
+// active *member of this workspace* is the actual authorization boundary.
+// Without this, any workspace admin could DM or group-add a user who has
+// never joined their workspace at all.
+async function assertActiveWorkspaceMembers(workspaceId, userIds) {
+  const ids = Array.from(new Set(userIds.map(Number)));
+  const count = await prisma.workspaceMember.count({
+    where: {
+      workspaceId: Number(workspaceId),
+      userId: { in: ids },
+      status: 'ACTIVE',
+      user: { isActive: true, deletedAt: null },
+    },
   });
-
-  if (!channel) {
-    // Find first active admin to be creator, fallback to lowest-id active user
-    const creator = await prisma.user.findFirst({
-      where: { isActive: true, deletedAt: null, role: 'ADMIN' },
-      orderBy: { id: 'asc' },
-    }) || await prisma.user.findFirst({
-      where: { isActive: true, deletedAt: null },
-      orderBy: { id: 'asc' },
-    });
-
-    if (!creator) return null; // No users yet — skip silently
-
-    channel = await prisma.channel.create({
-      data: {
-        name: ANNOUNCEMENT_CHANNEL_NAME,
-        type: 'ANNOUNCEMENT',
-        createdBy: creator.id,
-      },
-    });
+  if (count !== ids.length) {
+    const error = new Error('One or more users are not members of this workspace');
+    error.status = 404;
+    throw error;
   }
-
-  await syncAnnouncementMembers(channel.id);
-  return channel;
 }
 
 // Creates a brand-new workspace's announcement channel with just its
 // founding admin as the sole member. Safe by construction (a workspace has
-// exactly one member at creation time) — unlike syncAnnouncementMembers
-// below, which is workspace-unaware and still scheduled for its Phase 3 fix.
-// Accepts an optional transaction client so callers (e.g. auth.service.js's
-// registerUser) can keep user+workspace+membership+channel atomic.
+// exactly one member at creation time). Accepts an optional transaction
+// client so callers (e.g. auth.service.js's registerUser) can keep
+// user+workspace+membership+channel atomic.
 async function createWorkspaceAnnouncementChannel(client, workspaceId, creatorUserId) {
   const db = client || prisma;
   const channel = await db.channel.create({
@@ -56,28 +45,6 @@ async function createWorkspaceAnnouncementChannel(client, workspaceId, creatorUs
     data: { channelId: channel.id, userId: creatorUserId },
   });
   return channel;
-}
-
-async function syncAnnouncementMembers(channelId) {
-  const allActiveUsers = await prisma.user.findMany({
-    where: { isActive: true, deletedAt: null },
-    select: { id: true },
-  });
-
-  const existingMembers = await prisma.channelMember.findMany({
-    where: { channelId },
-    select: { userId: true },
-  });
-
-  const existingIds = new Set(existingMembers.map((m) => m.userId));
-  const missing = allActiveUsers.filter((u) => !existingIds.has(u.id));
-
-  if (missing.length > 0) {
-    await prisma.channelMember.createMany({
-      data: missing.map((u) => ({ channelId, userId: u.id })),
-      skipDuplicates: true,
-    });
-  }
 }
 
 async function assertCanPostToChannel(channelId, userId, role) {
@@ -131,12 +98,12 @@ function dedupeDmChannels(channels, userId) {
   });
 }
 
-async function findDmChannelIdsForPair(tx, userIdA, userIdB) {
+async function findDmChannelIdsForPair(tx, userIdA, userIdB, workspaceId) {
   const rows = await tx.$queryRaw`
     SELECT c.id
     FROM "Channel" c
     JOIN "ChannelMember" cm ON cm."channelId" = c.id
-    WHERE c.type = 'DM' AND c."deletedAt" IS NULL
+    WHERE c.type = 'DM' AND c."deletedAt" IS NULL AND c."workspaceId" = ${Number(workspaceId)}
     GROUP BY c.id
     HAVING COUNT(*) = 2
       AND COUNT(*) FILTER (WHERE cm."userId" = ${userIdA}) = 1
@@ -261,22 +228,14 @@ async function findOrCreateDm(currentUserId, targetUserId, workspaceId) {
     throw error;
   }
 
-  const targetUser = await prisma.user.findFirst({
-    where: { id: targetId, isActive: true, deletedAt: null },
-  });
-
-  if (!targetUser) {
-    const error = new Error('The requested target conversation user context is inactive or missing');
-    error.status = 404;
-    throw error;
-  }
+  await assertActiveWorkspaceMembers(workspaceId, [currentId, targetId]);
 
   const lockKey = Math.min(currentId, targetId) * 1_000_000 + Math.max(currentId, targetId);
 
   return prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${lockKey})`;
 
-    const existingIds = await findDmChannelIdsForPair(tx, currentId, targetId);
+    const existingIds = await findDmChannelIdsForPair(tx, currentId, targetId, workspaceId);
 
     if (existingIds.length > 0) {
       const canonicalId = await consolidateDuplicateDmChannels(tx, existingIds);
@@ -309,6 +268,8 @@ async function createGroupChannel(creatorId, { name, memberIds }, workspaceId) {
   const uniqueMembers = Array.from(
     new Set([creatorId, ...memberIds.map((id) => parseInt(id, 10))])
   );
+
+  await assertActiveWorkspaceMembers(workspaceId, uniqueMembers);
 
   const createdChannel = await prisma.$transaction(async (tx) => {
     const channel = await tx.channel.create({
@@ -401,13 +362,13 @@ const GROUP_MEMBER_SELECT = {
   user: { select: USER_SELECT },
 };
 
-async function addGroupMember(channelId, actorUserId, actorRole, targetUserId) {
+async function addGroupMember(channelId, actorUserId, actorRole, targetUserId, workspaceId) {
   const cId = Number(channelId);
   const targetId = Number(targetUserId);
 
   const channel = await prisma.channel.findFirst({
-    where: { id: cId, deletedAt: null },
-    select: { id: true, type: true, createdBy: true },
+    where: { id: cId, deletedAt: null, workspaceId: Number(workspaceId) },
+    select: { id: true, type: true, createdBy: true, workspaceId: true },
   });
 
   if (!channel) {
@@ -424,15 +385,7 @@ async function addGroupMember(channelId, actorUserId, actorRole, targetUserId) {
 
   assertCanManageGroupMembers(channel, actorUserId, actorRole);
 
-  const targetUser = await prisma.user.findFirst({
-    where: { id: targetId, isActive: true, deletedAt: null },
-  });
-
-  if (!targetUser) {
-    const error = new Error('The requested user is inactive or missing');
-    error.status = 404;
-    throw error;
-  }
+  await assertActiveWorkspaceMembers(channel.workspaceId, [targetId]);
 
   const existingMember = await prisma.channelMember.findUnique({
     where: { channelId_userId: { channelId: cId, userId: targetId } },
@@ -457,14 +410,14 @@ async function addGroupMember(channelId, actorUserId, actorRole, targetUserId) {
   return { member, wasAlreadyMember: Boolean(existingMember) };
 }
 
-async function removeGroupMember(channelId, actorUserId, actorRole, targetUserId) {
+async function removeGroupMember(channelId, actorUserId, actorRole, targetUserId, workspaceId) {
   const cId = Number(channelId);
   const actorId = Number(actorUserId);
   const targetId = Number(targetUserId);
   const isSelfRemove = targetId === actorId;
 
   const channel = await prisma.channel.findFirst({
-    where: { id: cId, deletedAt: null },
+    where: { id: cId, deletedAt: null, workspaceId: Number(workspaceId) },
     select: { id: true, type: true, createdBy: true },
   });
 
@@ -560,20 +513,21 @@ function broadcastMessageDeleted(io, channelId, payload, memberIds) {
   });
 }
 
-async function getDmChannelIdForPair(userIdA, userIdB) {
+async function getDmChannelIdForPair(userIdA, userIdB, workspaceId) {
   const ids = await prisma.$transaction(async (tx) => {
-    return findDmChannelIdsForPair(tx, Number(userIdA), Number(userIdB));
+    return findDmChannelIdsForPair(tx, Number(userIdA), Number(userIdB), workspaceId);
   });
   if (ids.length === 0) return null;
   return ids[0];
 }
 
-async function postCallEventToDm(io, callLog) {
+async function postCallEventToDm(io, callLog, workspaceId) {
   if (!callLog?.id) return null;
 
   const { channel, wasCreated } = await findOrCreateDm(
     callLog.initiatorId,
-    callLog.receiverId
+    callLog.receiverId,
+    workspaceId
   );
 
   if (wasCreated && io) {
@@ -595,9 +549,7 @@ async function postCallEventToDm(io, callLog) {
 }
 
 module.exports = {
-  ensureAnnouncementChannel,
   createWorkspaceAnnouncementChannel,
-  syncAnnouncementMembers,
   assertCanPostToChannel,
   listChannelsForUser,
   findOrCreateDm,

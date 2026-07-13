@@ -34,7 +34,7 @@ async function getUserStatus(userId) {
   return user?.status ?? 'OFFLINE';
 }
 
-async function setUserStatus(io, userId, status, { broadcast = true } = {}) {
+async function setUserStatus(io, userId, status, { broadcast = true, workspaceId } = {}) {
   const uid = Number(userId);
   const user = await prisma.user.update({
     where: { id: uid },
@@ -44,8 +44,12 @@ async function setUserStatus(io, userId, status, { broadcast = true } = {}) {
 
   cancelOfflineTimer(uid);
 
-  if (broadcast && io) {
-    io.emit('user_status_update', { userId: uid, status });
+  // Scoped to the workspace room, not a global io.emit() — presence updates
+  // must never cross tenant boundaries. No workspaceId means the caller has
+  // no workspace context (e.g. a logout racing an already-expired session),
+  // so there's nothing safe to broadcast to.
+  if (broadcast && io && workspaceId) {
+    io.to(`workspace:${workspaceId}`).emit('user_status_update', { userId: uid, status });
   }
 
   return user;
@@ -66,21 +70,21 @@ function getSocketIdsForUser(userId) {
   return [...set];
 }
 
-async function handleUserConnected(io, userId) {
+async function handleUserConnected(io, userId, workspaceId) {
   try {
     const uid = Number(userId);
     cancelOfflineTimer(uid);
 
     const current = await getUserStatus(uid);
     if (current === 'OFFLINE') {
-      await setUserStatus(io, uid, 'AVAILABLE');
+      await setUserStatus(io, uid, 'AVAILABLE', { workspaceId });
     }
   } catch (err) {
     console.error('[presence] handleUserConnected failed:', err.message);
   }
 }
 
-async function handleUserDisconnected(io, userId) {
+async function handleUserDisconnected(io, userId, workspaceId) {
   try {
     const uid = Number(userId);
     const set = connectionsByUser.get(uid);
@@ -90,25 +94,25 @@ async function handleUserDisconnected(io, userId) {
 
     const current = await getUserStatus(uid);
     if (current !== 'OFFLINE') {
-      await setUserStatus(io, uid, 'OFFLINE');
+      await setUserStatus(io, uid, 'OFFLINE', { workspaceId });
     }
   } catch (err) {
     console.error('[presence] handleUserDisconnected failed:', err.message);
   }
 }
 
-async function markUserLoggedOut(io, userId) {
+async function markUserLoggedOut(io, userId, workspaceId) {
   try {
     const uid = Number(userId);
     cancelOfflineTimer(uid);
     connectionsByUser.delete(uid);
-    await setUserStatus(io, uid, 'OFFLINE');
+    await setUserStatus(io, uid, 'OFFLINE', { workspaceId });
   } catch (err) {
     console.error('[presence] markUserLoggedOut failed:', err.message);
   }
 }
 
-function trackDisconnection(io, userId, socketId) {
+function trackDisconnection(io, userId, socketId, workspaceId) {
   try {
     const uid = Number(userId);
     const set = getConnectionSet(uid);
@@ -138,7 +142,7 @@ function trackDisconnection(io, userId, socketId) {
         }
 
         connectionsByUser.delete(uid);
-        await handleUserDisconnected(io, uid);
+        await handleUserDisconnected(io, uid, workspaceId);
       } catch (err) {
         console.error('[presence] grace offline check failed:', err.message);
       }

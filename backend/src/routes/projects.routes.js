@@ -112,7 +112,8 @@ router.post(
       const member = await projectsService.addProjectMember(
         projectId,
         req.user.role,
-        req.body.userId
+        req.body.userId,
+        req.user.activeWorkspaceId
       );
       return res.status(201).json({ success: true, data: { member } });
     } catch (error) {

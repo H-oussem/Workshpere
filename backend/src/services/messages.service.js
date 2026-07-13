@@ -160,15 +160,19 @@ async function deleteMessage(messageId, userId, role) {
   };
 }
 
-async function setMessagePinned(messageId, userId, role, pinned) {
+async function setMessagePinned(messageId, userId, role, pinned, workspaceId) {
   const message = await prisma.message.findFirst({
     where: { id: messageId, deletedAt: null },
     include: {
-      channel: { select: { type: true, deletedAt: true, createdBy: true } },
+      channel: { select: { type: true, deletedAt: true, createdBy: true, workspaceId: true } },
     },
   });
 
-  if (!message || message.channel.deletedAt) {
+  if (
+    !message ||
+    message.channel.deletedAt ||
+    Number(message.channel.workspaceId) !== Number(workspaceId)
+  ) {
     const error = new Error('The target message entity does not exist or has been modified');
     error.status = 404;
     throw error;

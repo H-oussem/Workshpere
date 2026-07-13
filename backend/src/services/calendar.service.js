@@ -67,7 +67,7 @@ function canViewEvent(event, userId, role) {
   return false;
 }
 
-async function listEventsInRange(userId, role, start, end, { matchStart = false } = {}) {
+async function listEventsInRange(userId, role, start, end, workspaceId, { matchStart = false } = {}) {
   const startDate = new Date(start);
   const endDate = new Date(end);
 
@@ -84,6 +84,7 @@ async function listEventsInRange(userId, role, start, end, { matchStart = false 
   return prisma.calendarEvent.findMany({
     where: {
       deletedAt: null,
+      workspaceId: Number(workspaceId),
       AND: [rangeFilter, buildVisibilityFilter(userId, role)],
     },
     select: EVENT_SELECT,
@@ -91,9 +92,9 @@ async function listEventsInRange(userId, role, start, end, { matchStart = false 
   });
 }
 
-async function getEventById(eventId, userId, role) {
+async function getEventById(eventId, userId, role, workspaceId) {
   const event = await prisma.calendarEvent.findFirst({
-    where: { id: eventId, deletedAt: null },
+    where: { id: eventId, deletedAt: null, workspaceId: Number(workspaceId) },
     select: EVENT_SELECT,
   });
 
@@ -112,16 +113,21 @@ async function getEventById(eventId, userId, role) {
   return event;
 }
 
-async function assertParticipantsExist(participantIds) {
+async function assertParticipantsExist(participantIds, workspaceId) {
   if (!participantIds?.length) return;
 
   const ids = [...new Set(participantIds.map((id) => Number(id)).filter((id) => id > 0))];
-  const users = await prisma.user.findMany({
-    where: { id: { in: ids }, isActive: true, deletedAt: null },
-    select: { id: true },
+  const members = await prisma.workspaceMember.findMany({
+    where: {
+      workspaceId: Number(workspaceId),
+      userId: { in: ids },
+      status: 'ACTIVE',
+      user: { isActive: true, deletedAt: null },
+    },
+    select: { userId: true },
   });
 
-  if (users.length !== ids.length) {
+  if (members.length !== ids.length) {
     const error = new Error('One or more participants are invalid');
     error.status = 400;
     throw error;
@@ -150,7 +156,7 @@ async function createEvent(userId, role, { title, type, startTime, endTime, part
   const uniqueParticipantIds = [
     ...new Set(participantIds.map((id) => Number(id)).filter((id) => id > 0)),
   ];
-  await assertParticipantsExist(uniqueParticipantIds);
+  await assertParticipantsExist(uniqueParticipantIds, workspaceId);
 
   const actor = await prisma.user.findFirst({
     where: { id: userId, isActive: true, deletedAt: null },
@@ -192,9 +198,9 @@ async function createEvent(userId, role, { title, type, startTime, endTime, part
   return event;
 }
 
-async function updateEvent(eventId, userId, role, body, io) {
+async function updateEvent(eventId, userId, role, body, io, workspaceId) {
   const existing = await prisma.calendarEvent.findFirst({
-    where: { id: eventId, deletedAt: null },
+    where: { id: eventId, deletedAt: null, workspaceId: Number(workspaceId) },
     include: { participants: { select: { userId: true } } },
   });
 
@@ -231,7 +237,7 @@ async function updateEvent(eventId, userId, role, body, io) {
     const uniqueParticipantIds = [
       ...new Set((participantIds || []).map((id) => Number(id)).filter((id) => id > 0)),
     ];
-    await assertParticipantsExist(uniqueParticipantIds);
+    await assertParticipantsExist(uniqueParticipantIds, workspaceId);
     newParticipantIds = uniqueParticipantIds;
   }
 
@@ -274,9 +280,9 @@ async function updateEvent(eventId, userId, role, body, io) {
   return event;
 }
 
-async function deleteEvent(eventId, userId, role) {
+async function deleteEvent(eventId, userId, role, workspaceId) {
   const existing = await prisma.calendarEvent.findFirst({
-    where: { id: eventId, deletedAt: null },
+    where: { id: eventId, deletedAt: null, workspaceId: Number(workspaceId) },
     select: { id: true, createdBy: true, taskId: true },
   });
 
@@ -307,8 +313,8 @@ async function deleteEvent(eventId, userId, role) {
   return { deleted: true };
 }
 
-async function exportEventsToIcs(userId, role, start, end) {
-  const events = await listEventsInRange(userId, role, start, end);
+async function exportEventsToIcs(userId, role, start, end, workspaceId) {
+  const events = await listEventsInRange(userId, role, start, end, workspaceId);
   return buildIcsCalendar(events, { calendarName: 'WorkSphere' });
 }
 

@@ -17,9 +17,10 @@ function getPeerUserId(session, userId) {
   return null;
 }
 
-async function assertCanCall(initiatorId, receiverId) {
+async function assertCanCall(initiatorId, receiverId, workspaceId) {
   const initiator = Number(initiatorId);
   const receiver = Number(receiverId);
+  const wsId = Number(workspaceId);
 
   if (!initiator || !receiver) {
     const error = new Error('Invalid user id');
@@ -30,6 +31,30 @@ async function assertCanCall(initiatorId, receiverId) {
   if (initiator === receiver) {
     const error = new Error('Cannot call yourself');
     error.status = 400;
+    throw error;
+  }
+
+  if (!wsId) {
+    const error = new Error('No active workspace');
+    error.status = 400;
+    throw error;
+  }
+
+  // Calls are workspace-scoped like every other resource — both parties
+  // must be active members of the caller's active workspace, otherwise this
+  // is a cross-tenant call attempt.
+  const members = await prisma.workspaceMember.findMany({
+    where: {
+      workspaceId: wsId,
+      userId: { in: [initiator, receiver] },
+      status: 'ACTIVE',
+    },
+    select: { userId: true },
+  });
+
+  if (members.length !== 2) {
+    const error = new Error('Both users must belong to the same workspace to call each other');
+    error.status = 403;
     throw error;
   }
 
@@ -93,12 +118,13 @@ function clearRingTimer(callSessionId) {
   }
 }
 
-function createSession(initiatorId, receiverId) {
+function createSession(initiatorId, receiverId, workspaceId) {
   const callSessionId = crypto.randomUUID();
   const session = {
     callSessionId,
     initiatorId: Number(initiatorId),
     receiverId: Number(receiverId),
+    workspaceId: Number(workspaceId),
     acceptedAt: null,
     startedAt: null,
     createdAt: new Date(),

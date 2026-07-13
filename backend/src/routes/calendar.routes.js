@@ -42,7 +42,8 @@ router.get(
         req.user.userId,
         req.user.role,
         req.query.start,
-        req.query.end
+        req.query.end,
+        req.user.activeWorkspaceId
       );
       const exportDate = new Date().toISOString().slice(0, 10);
       res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
@@ -70,6 +71,7 @@ router.get(
         req.user.role,
         req.query.start,
         req.query.end,
+        req.user.activeWorkspaceId,
         { matchStart: req.query.matchStart === true }
       );
       return res.status(200).json({ success: true, data: { events } });
@@ -86,7 +88,12 @@ router.get(
   async (req, res) => {
     try {
       const eventId = parseInt(req.params.eventId, 10);
-      const event = await calendarService.getEventById(eventId, req.user.userId, req.user.role);
+      const event = await calendarService.getEventById(
+        eventId,
+        req.user.userId,
+        req.user.role,
+        req.user.activeWorkspaceId
+      );
       return res.status(200).json({ success: true, data: { event } });
     } catch (error) {
       return res.status(error.status || 500).json({ success: false, error: error.message });
@@ -156,7 +163,8 @@ router.patch(
         req.user.userId,
         req.user.role,
         patch,
-        io
+        io,
+        req.user.activeWorkspaceId
       );
       return res.status(200).json({ success: true, data: { event } });
     } catch (error) {
@@ -172,7 +180,12 @@ router.delete(
   async (req, res) => {
     try {
       const eventId = parseInt(req.params.eventId, 10);
-      const result = await calendarService.deleteEvent(eventId, req.user.userId, req.user.role);
+      const result = await calendarService.deleteEvent(
+        eventId,
+        req.user.userId,
+        req.user.role,
+        req.user.activeWorkspaceId
+      );
       return res.status(200).json({ success: true, data: result });
     } catch (error) {
       return res.status(error.status || 500).json({ success: false, error: error.message });

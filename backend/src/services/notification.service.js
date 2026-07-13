@@ -188,21 +188,19 @@ async function notifyAnnouncement(io, { channelId, message, actor, recipients })
   }
 }
 
-async function fetchAnnouncementRecipients(senderId) {
-  return prisma.user.findMany({
+async function fetchAnnouncementRecipients(senderId, workspaceId) {
+  const memberships = await prisma.workspaceMember.findMany({
     where: {
-      isActive: true,
-      deletedAt: null,
-      prefAnnouncement: true,
-      id: { not: Number(senderId) },
+      workspaceId: Number(workspaceId),
+      status: 'ACTIVE',
+      userId: { not: Number(senderId) },
+      user: { isActive: true, deletedAt: null, prefAnnouncement: true },
     },
     select: {
-      id: true,
-      name: true,
-      email: true,
-      prefAnnouncement: true,
+      user: { select: { id: true, name: true, email: true, prefAnnouncement: true } },
     },
   });
+  return memberships.map((m) => m.user);
 }
 
 async function notifyChatMention(io, {
