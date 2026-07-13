@@ -1,5 +1,12 @@
 import { useEffect, useState } from 'react';
 import useWorkspaceStore, { selectWorkspaceDepartments } from '../../store/workspaceStore';
+import SelectMenu from '../shared/SelectMenu';
+
+const ROLE_OPTIONS = [
+  { value: 'EMPLOYEE', label: 'Employee' },
+  { value: 'MANAGER', label: 'Manager' },
+  { value: 'ADMIN', label: 'Admin' },
+];
 
 const INPUT_CLASS =
   'w-full rounded-lg border border-stone-200/60 bg-warm-surface px-3 py-2 text-sm focus:border-accent-warm focus:outline-none focus:ring-2 focus:ring-accent-warm/30';
@@ -113,37 +120,25 @@ function InviteMemberModal({ isOpen, onClose, onInvite }) {
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label htmlFor="invite-role" className="mb-1 block text-sm text-ink-muted">
-                Role
-              </label>
-              <select
-                id="invite-role"
+              <p className="mb-1 block text-sm text-ink-muted">Role</p>
+              <SelectMenu
+                ariaLabel="Role"
                 value={role}
-                onChange={(e) => setRole(e.target.value)}
-                className={INPUT_CLASS}
-              >
-                <option value="EMPLOYEE">Employee</option>
-                <option value="MANAGER">Manager</option>
-                <option value="ADMIN">Admin</option>
-              </select>
+                onChange={setRole}
+                options={ROLE_OPTIONS}
+              />
             </div>
             <div>
-              <label htmlFor="invite-department" className="mb-1 block text-sm text-ink-muted">
-                Department
-              </label>
-              <select
-                id="invite-department"
+              <p className="mb-1 block text-sm text-ink-muted">Department</p>
+              <SelectMenu
+                ariaLabel="Department"
                 value={department}
-                onChange={(e) => setDepartment(e.target.value)}
-                className={INPUT_CLASS}
-              >
-                <option value="">None</option>
-                {departments.map((dept) => (
-                  <option key={dept} value={dept}>
-                    {dept}
-                  </option>
-                ))}
-              </select>
+                onChange={setDepartment}
+                options={[
+                  { value: '', label: 'None' },
+                  ...departments.map((dept) => ({ value: dept, label: dept })),
+                ]}
+              />
             </div>
           </div>
 
