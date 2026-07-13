@@ -8,6 +8,7 @@ import CompanyCalendar from './pages/CompanyCalendar';
 import Dashboard from './pages/Dashboard';
 import EmployeeDirectory from './pages/EmployeeDirectory';
 import LoginPanel from './pages/LoginPanel';
+import LandingPage from './pages/LandingPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import ResetPasswordPage from './pages/ResetPasswordPage';
 import ProjectsLayout from './components/projects/ProjectsLayout';
@@ -89,7 +90,7 @@ function App() {
         <Route path="/login" element={<LoginPanel />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
-        <Route path="/" element={<Navigate to="/dashboard" replace />} />
+        <Route path="/" element={<LandingPage />} />
         <Route element={<ProtectedRoute />}>
           <Route element={<WorkspaceLayout />}>
             <Route path="/dashboard" element={<Dashboard />} />
