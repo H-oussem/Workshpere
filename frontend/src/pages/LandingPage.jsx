@@ -2,9 +2,6 @@ import { Link, Navigate } from 'react-router-dom';
 import NavIcon from '../components/layout/NavIcon';
 import useAuthStore from '../store/authStore';
 
-// TODO: replace with a real demo video/walkthrough link before this goes live.
-const DEMO_VIDEO_URL = 'https://www.youtube.com';
-
 const FEATURES = [
   { icon: 'messages', title: 'Messaging', description: 'DMs & channels' },
   { icon: 'projects', title: 'Projects', description: 'Kanban boards' },
@@ -12,9 +9,6 @@ const FEATURES = [
   { icon: 'calls', title: 'Calls', description: 'Voice calls' },
   { icon: 'directory', title: 'Directory', description: 'Live presence' },
 ];
-
-const signInButtonClass =
-  'inline-flex h-11 min-h-[44px] items-center justify-center rounded-lg border border-stone-200/60 bg-card-base px-5 text-sm font-medium text-ink-primary transition-colors hover:bg-warm-surface';
 
 function LandingPage() {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
@@ -41,7 +35,10 @@ function LandingPage() {
           </span>
           <span className="font-display text-lg text-ink-primary">WorkSphere</span>
         </div>
-        <Link to="/login" className={signInButtonClass}>
+        <Link
+          to="/login"
+          className="inline-flex h-11 min-h-[44px] items-center justify-center rounded-lg border border-stone-200/60 bg-card-base px-5 text-sm font-medium text-ink-primary transition-colors hover:bg-warm-surface"
+        >
           Sign in
         </Link>
       </header>
@@ -55,30 +52,27 @@ function LandingPage() {
           visible in real time.
         </p>
 
-        <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
-          <Link to="/login" className={signInButtonClass}>
-            Sign in
-          </Link>
-          <a
-            href={DEMO_VIDEO_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex h-11 min-h-[44px] items-center justify-center rounded-lg bg-accent-warm px-5 text-sm font-medium text-white transition-colors hover:bg-accent-hover"
+        <div className="mt-8 flex justify-center">
+          {/* Not wired up yet — disabled until a real demo video/walkthrough link exists. */}
+          <button
+            type="button"
+            disabled
+            className="inline-flex h-11 min-h-[44px] cursor-not-allowed items-center justify-center rounded-lg bg-accent-warm px-5 text-sm font-medium text-white opacity-60"
           >
             View live demo
-          </a>
+          </button>
         </div>
 
-        <div className="mt-16 grid grid-cols-2 gap-8 sm:grid-cols-3 md:grid-cols-5">
+        <div className="mt-16 grid grid-cols-2 gap-10 sm:grid-cols-3 md:grid-cols-5">
           {FEATURES.map((feature) => (
-            <div key={feature.icon} className="flex flex-col items-center gap-2">
-              <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-accent-warm/10 text-accent-warm">
-                <NavIcon name={feature.icon} className="h-6 w-6" />
+            <div key={feature.icon} className="flex flex-col items-center gap-3">
+              <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-accent-warm/10 text-accent-warm">
+                <NavIcon name={feature.icon} className="h-8 w-8" />
               </span>
-              <span className="font-display text-sm font-semibold text-ink-primary">
+              <span className="font-display text-base font-semibold text-ink-primary sm:text-lg">
                 {feature.title}
               </span>
-              <span className="text-xs text-ink-muted">{feature.description}</span>
+              <span className="text-sm text-ink-muted">{feature.description}</span>
             </div>
           ))}
         </div>
