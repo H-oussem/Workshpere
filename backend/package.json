@@ -14,6 +14,7 @@
     "verify:session26": "node scripts/verify-session26-ship-readiness.js",
     "verify:session27": "node scripts/verify-session27-production-realtime.js",
     "verify:session27-p4": "node scripts/verify-session27-p4-regression.js",
+    "verify:session31": "node scripts/verify-session31-multi-tenant-shipready.js",
     "verify:all": "npm run verify:session23 && npm run verify:session24 && npm run verify:session25 && npm run verify:session26 && npm run verify:session27 && npm run verify:session27-p4",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
