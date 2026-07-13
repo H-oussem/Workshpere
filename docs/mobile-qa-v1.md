@@ -14,7 +14,7 @@ Fill **PASS** or **FAIL** for each row. Test on Chrome Android + Safari iOS wher
 | 6 | Bottom nav | Tab bar visible, all 5 routes work | | |
 | 7 | Incoming call | Modal fits viewport, accept/decline tappable | | |
 | 8 | Directory | Grid collapses to 1 column | | |
-| 9 | Safari login | Stay logged in after login (cookie on `workshpere.vercel.app`) | N/A | |
+| 9 | Safari login | Stay logged in after login (cookie on `centraspace.app`) | N/A | |
 | 10 | Socket dot | Header dot green after login (PC + phone) | | |
 | 11 | Mobile header | Title + icons fit; `+` opens create modal | | |
 | 12 | New Project modal | Fits viewport on phone, scrollable | | |
@@ -26,7 +26,7 @@ Fill **PASS** or **FAIL** for each row. Test on Chrome Android + Safari iOS wher
 |---|------|---------------|-----------|----------------|
 | 1 | Health | `GET /health` → 200 JSON | | Yes |
 | 2 | Login | Dashboard loads, no instant logout | | Yes |
-| 3 | Cookie | DevTools → Application → Cookies → `workshpere.vercel.app` → `token` (`Secure`, `SameSite=Lax`) | | Yes |
+| 3 | Cookie | DevTools → Application → Cookies → `centraspace.app` → `token` (`Secure`, `SameSite=Lax`) | | Yes |
 | 4 | WebSocket | DevTools → `socket.io` to **azurewebsites.net** stays open; header dot green | | Yes |
 | 5 | SPA refresh | `/messages` hard refresh → no 404 | | Yes |
 | 6 | Persistence | Create message → hard refresh → still there | | Yes |

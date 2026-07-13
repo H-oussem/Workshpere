@@ -41,7 +41,8 @@ WorkSphere is a centralized internal workspace for small companies (5–50 emplo
 
 - REST: Vercel `/api/*` proxy → Azure (first-party cookie on Vercel, `SameSite=Lax`).
 - Socket.io: **direct** to Azure `*.azurewebsites.net` — never re-add Vercel `/socket.io` rewrite.
-- Socket auth: `GET /api/auth/socket-token` → `handshake.auth.token` (cookie cannot cross `vercel.app` → `azurewebsites.net`).
+- Socket auth: `GET /api/auth/socket-token` → `handshake.auth.token` (cookie cannot cross `centraspace.app` → `azurewebsites.net`).
+- Production domain: frontend is served at `centraspace.app` (custom domain on Vercel); backend stays on the `*.azurewebsites.net` Azure host.
 - Socket rooms: `user:{userId}`.
 
 ## Do NOT

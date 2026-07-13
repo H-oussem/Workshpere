@@ -12,8 +12,8 @@ $env:API_BASE_AZURE="https://worksphere-api-houssem-hbg4hvhbhvekh0eg.francecentr
 $env:API_BASE=$env:API_BASE_AZURE
 npm run verify:session23
 
-# Full regression — Vercel auth + Azure socket
-$env:API_BASE="https://workshpere.vercel.app"
+# Full regression — production frontend domain (centraspace.app) + Azure socket
+$env:API_BASE="https://centraspace.app"
 $env:SOCKET_BASE="https://worksphere-api-houssem-hbg4hvhbhvekh0eg.francecentral-01.azurewebsites.net"
 npm run verify:session27-p4
 ```
@@ -27,7 +27,7 @@ Also run `npm run verify:session27` (realtime architecture smoke).
 | # | Test | Pass criteria | PASS/FAIL |
 |---|------|---------------|-----------|
 | 1 | Login | Dashboard loads, no instant logout | pass|
-| 2 | Cookie | DevTools → `workshpere.vercel.app` → `token` (`Secure`, `SameSite=Lax`) | pass|
+| 2 | Cookie | DevTools → `centraspace.app` → `token` (`Secure`, `SameSite=Lax`) | pass|
 | 3 | Logout | Returns to login, cookie cleared | pass|
 | 4 | SPA refresh | Hard refresh `/messages`, `/projects/1` → no 404 | pass|
 | 5 | Second user | Incognito login as Khalil simultaneously | pass|
@@ -84,9 +84,13 @@ Also run `npm run verify:session27` (realtime architecture smoke).
 | 7 | Missed | Timeout/cancel → callee bell: missed call |pass |
 | 8 | Mic while earpiece | Phone on earpiece → peer still hears your mic | |
 | 9 | Speaker routing (Android) | Speaker on vs off → audible difference when listening to peer | |
-| 10 | Phone + phone | Both directions hear each other on cellular (requires TURN) | |
+| 10 | Phone + phone | Both directions hear each other on cellular (requires TURN) | pass* |
 | 11 | Desktop call UI | No speaker button on PC — Mute + End only | |
 | 12 | DM call event | System line in thread after call ends | pass|
+
+\* Row 10 (2026-07-13): two phones on cellular data, both logged into `centraspace.app`, call connected both directions — no `?forceRelay=1` used, so this confirms calls work over cellular but doesn't conclusively prove TURN relay was the path taken (vs. a lucky direct/STUN connection). Re-run with `?forceRelay=1` on both phones for conclusive TURN proof.
+
+Row 9 (Android speaker routing): code fix shipped (commit `8271ddd`) but unverified — no Android device available for a hands-on test yet.
 
 ---
 

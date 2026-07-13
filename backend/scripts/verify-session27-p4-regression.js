@@ -2,7 +2,7 @@
  * Session 27 P4 — Production regression (static + live realtime/calls)
  *
  * Usage (production):
- *   API_BASE=https://workshpere.vercel.app  (intentional Vercel project spelling)
+ *   API_BASE=https://centraspace.app  (custom domain on Vercel)
  *   SOCKET_BASE=https://<your-app>.azurewebsites.net
  *   npm run verify:session27-p4
  */

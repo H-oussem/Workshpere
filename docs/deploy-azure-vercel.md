@@ -132,14 +132,15 @@ Check **Log stream** if 503/timeout.
 3. Env: `VITE_API_URL` = your Azure regional API URL (**before** first build)
 4. Deploy → copy URL
 5. Update Azure `FRONTEND_URL` to Vercel URL → Save
+6. **Custom domain:** production frontend is served at **https://centraspace.app** (custom domain attached to this Vercel project) — the default `*.vercel.app` URL Vercel assigns still exists underneath it. If `FRONTEND_URL` on Azure or CORS config ever needs updating, use `centraspace.app`, not the old `workshpere.vercel.app` references elsewhere in this doc.
 
 ### Production architecture (frozen — Session 27)
 
 | Traffic | Route | Notes |
 |---------|-------|-------|
-| REST API | Vercel `/api/*` → Azure proxy | First-party httpOnly cookie on Vercel domain (`SameSite=Lax`) |
+| REST API | Vercel `/api/*` → Azure proxy | First-party httpOnly cookie on Vercel domain (`SameSite=Lax`) — domain is now `centraspace.app` |
 | Socket.io | **Direct** to `*.azurewebsites.net` | **Do not** add `/socket.io` rewrite on Vercel — WebSockets cannot be proxied reliably |
-| Socket auth | `GET /api/auth/socket-token` (proxied) → short-lived JWT → `handshake.auth.token` | Session cookie on `vercel.app` is not sent to `azurewebsites.net` |
+| Socket auth | `GET /api/auth/socket-token` (proxied) → short-lived JWT → `handshake.auth.token` | Session cookie on `centraspace.app` is not sent to `azurewebsites.net` |
 
 UI: green dot in header = realtime connected (`SocketStatusDot`).
 
@@ -151,7 +152,7 @@ UI: green dot in header = realtime connected (`SocketStatusDot`).
 |------|---------------|----------------|
 | Health | `/health` → 200 | Yes |
 | Login | Dashboard loads, no instant logout | Yes |
-| Cookie | DevTools → `workshpere.vercel.app` → `token` (`Secure`, `SameSite=Lax`) | Yes |
+| Cookie | DevTools → `centraspace.app` → `token` (`Secure`, `SameSite=Lax`) | Yes |
 | WebSocket | DevTools → filter `socket.io` → connection to **`azurewebsites.net`** stays open; header dot **green** | Yes |
 | SPA refresh | `/messages` hard refresh → no 404 | Yes |
 | Persistence | Create message → refresh → still there | Yes |
@@ -175,8 +176,8 @@ $env:API_BASE_AZURE="https://worksphere-api-houssem-hbg4hvhbhvekh0eg.francecentr
 $env:API_BASE=$env:API_BASE_AZURE
 npm run verify:session23
 
-# Full regression — Vercel + Azure socket
-$env:API_BASE="https://workshpere.vercel.app"
+# Full regression — production frontend domain + Azure socket
+$env:API_BASE="https://centraspace.app"
 $env:SOCKET_BASE="https://worksphere-api-houssem-hbg4hvhbhvekh0eg.francecentral-01.azurewebsites.net"
 npm run verify:session27-p4
 ```

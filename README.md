@@ -7,6 +7,7 @@ Internal workspace platform for small companies (5–50 employees): messaging, p
 - **Remote:** https://github.com/H-oussem/Workshpere.git
 - **Default branch:** `main`
 - **Development branch:** `develop`
+- **Production:** https://centraspace.app (frontend, custom domain on Vercel) — backend stays on the `*.azurewebsites.net` Azure host
 
 ## Monorepo structure
 
