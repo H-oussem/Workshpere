@@ -1,6 +1,24 @@
 import useCalendarStore from '../../store/calendarStore';
 import { formatMonthTitle, formatWeekTitle } from '../../utils/eventDisplay';
 
+function ChevronIcon({ direction = 'left', className }) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d={direction === 'left' ? 'm15 18-6-6 6-6' : 'm9 18 6-6-6-6'} />
+    </svg>
+  );
+}
+
 function CalendarHeader() {
   const viewMode = useCalendarStore((s) => s.viewMode);
   const visibleYear = useCalendarStore((s) => s.visibleYear);
@@ -42,10 +60,10 @@ function CalendarHeader() {
           <button
             type="button"
             onClick={handlePrev}
-            className="rounded-lg border border-stone-200/60 px-3 py-1.5 text-sm text-ink-muted transition-colors hover:bg-warm-surface hover:text-ink-primary"
+            className="flex items-center justify-center rounded-lg border border-stone-200/60 p-2 text-ink-muted transition-colors hover:bg-warm-surface hover:text-ink-primary"
             aria-label="Previous"
           >
-            ←
+            <ChevronIcon direction="left" className="h-4 w-4" />
           </button>
           <h2 className="min-w-[180px] text-center font-display text-lg font-semibold text-ink-primary">
             {title}
@@ -53,10 +71,10 @@ function CalendarHeader() {
           <button
             type="button"
             onClick={handleNext}
-            className="rounded-lg border border-stone-200/60 px-3 py-1.5 text-sm text-ink-muted transition-colors hover:bg-warm-surface hover:text-ink-primary"
+            className="flex items-center justify-center rounded-lg border border-stone-200/60 p-2 text-ink-muted transition-colors hover:bg-warm-surface hover:text-ink-primary"
             aria-label="Next"
           >
-            →
+            <ChevronIcon direction="right" className="h-4 w-4" />
           </button>
         </div>
 

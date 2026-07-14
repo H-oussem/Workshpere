@@ -8,11 +8,27 @@ import {
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
 const WEEKDAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
+const SHIMMER_CLASS =
+  'animate-shimmer rounded bg-gradient-to-r from-stone-100 via-stone-200/60 to-stone-100 bg-[length:200%_100%]';
+
 function CalendarWeekGrid({ days, events, onSelectEvent, isLoading }) {
   if (isLoading) {
     return (
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden p-4">
-        <div className="h-full animate-pulse rounded-xl bg-stone-100" />
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <div className="grid grid-cols-[64px_repeat(7,1fr)] border-b border-stone-200/60 bg-warm-surface/50">
+          <div className="border-r border-stone-200/60" />
+          {WEEKDAY_LABELS.map((label) => (
+            <div key={label} className="border-r border-stone-200/60 px-2 py-2 text-center last:border-r-0">
+              <p className="text-xs font-semibold uppercase text-ink-muted">{label}</p>
+            </div>
+          ))}
+        </div>
+        <div className="grid flex-1 grid-cols-[64px_repeat(7,1fr)] gap-px p-3">
+          <div />
+          {WEEKDAY_LABELS.map((label) => (
+            <div key={label} className={`h-full min-h-[400px] ${SHIMMER_CLASS}`} />
+          ))}
+        </div>
       </div>
     );
   }

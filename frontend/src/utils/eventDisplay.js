@@ -2,16 +2,19 @@ export const EVENT_TYPE_META = {
   MEETING: {
     label: 'Meeting',
     chipClass: 'bg-accent-warm/10 border-l-2 border-accent-warm text-ink-primary',
+    dotClass: 'bg-accent-warm',
     showTaskBadge: false,
   },
   DEADLINE: {
     label: 'Deadline',
     chipClass: 'bg-semantic-warning/10 border-l-2 border-semantic-warning text-ink-primary',
+    dotClass: 'bg-semantic-warning',
     showTaskBadge: true,
   },
   COMPANY_EVENT: {
     label: 'Company Event',
     chipClass: 'bg-stone-100 border-l-2 border-stone-600 text-ink-primary',
+    dotClass: 'bg-stone-600',
     showTaskBadge: false,
   },
 };
