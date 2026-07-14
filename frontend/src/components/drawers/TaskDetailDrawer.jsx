@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import MessageStream from '../shared/MessageStream';
+import ConfirmDialog from '../shared/ConfirmDialog';
 import SelectMenu from '../shared/SelectMenu';
 import TaskPriorityBadge from '../projects/TaskPriorityBadge';
 import { formatDeadline } from '../../utils/taskDisplay';
@@ -59,6 +60,8 @@ function TaskDetailDrawer({ projectId, projectStatus }) {
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [pendingDelete, setPendingDelete] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   useEffect(() => {
     if (activeTaskId && projectId) {
@@ -88,10 +91,20 @@ function TaskDetailDrawer({ projectId, projectStatus }) {
     await updateTask(projectId, task.id, { [field]: value });
   }
 
-  async function handleDelete() {
-    if (!canManage || !window.confirm('Delete this task?')) return;
-    await deleteTask(projectId, task.id);
-    closeTaskDrawer();
+  function handleDeleteClick() {
+    if (!canManage) return;
+    setPendingDelete(true);
+  }
+
+  async function handleConfirmDelete() {
+    setIsDeleting(true);
+    try {
+      await deleteTask(projectId, task.id);
+      closeTaskDrawer();
+    } finally {
+      setIsDeleting(false);
+      setPendingDelete(false);
+    }
   }
 
   async function handleSendComment(content) {
@@ -224,7 +237,7 @@ function TaskDetailDrawer({ projectId, projectStatus }) {
             {canManage && (
               <button
                 type="button"
-                onClick={handleDelete}
+                onClick={handleDeleteClick}
                 disabled={locked}
                 className="text-sm text-semantic-error hover:underline disabled:opacity-60"
               >
@@ -251,6 +264,18 @@ function TaskDetailDrawer({ projectId, projectStatus }) {
           </div>
         </div>
       </aside>
+
+      <ConfirmDialog
+        isOpen={pendingDelete}
+        title="Delete task?"
+        message="This task will be permanently removed. This action cannot be undone."
+        confirmLabel="Delete task"
+        cancelLabel="Cancel"
+        isDestructive
+        isLoading={isDeleting}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => !isDeleting && setPendingDelete(false)}
+      />
     </div>
   );
 }

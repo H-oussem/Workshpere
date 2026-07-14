@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import InviteMemberModal from '../../components/settings/InviteMemberModal';
 import MembersTable from '../../components/settings/MembersTable';
 import PendingInvitesList from '../../components/settings/PendingInvitesList';
+import ConfirmDialog from '../../components/shared/ConfirmDialog';
 import {
   adminUpdateUser,
   getAdminUsers,
@@ -27,6 +28,8 @@ function SettingsMembers() {
   const [successMessage, setSuccessMessage] = useState('');
   const [updatingId, setUpdatingId] = useState(null);
   const [revokingId, setRevokingId] = useState(null);
+  const [pendingSuspend, setPendingSuspend] = useState(null);
+  const [pendingRevoke, setPendingRevoke] = useState(null);
 
   const loadUsers = useCallback(async () => {
     setIsLoading(true);
@@ -76,16 +79,8 @@ function SettingsMembers() {
     }
   }
 
-  async function handleToggleActive(user) {
+  async function performToggleActive(user) {
     const isSuspended = user.membershipStatus === 'SUSPENDED';
-
-    if (!isSuspended) {
-      const confirmed = window.confirm(
-        `Suspend ${user.name}? They will lose access to this workspace but their history will be preserved.`
-      );
-      if (!confirmed) return;
-    }
-
     setUpdatingId(user.id);
     try {
       const updated = await adminUpdateUser(user.id, {
@@ -105,6 +100,21 @@ function SettingsMembers() {
     }
   }
 
+  function handleToggleActive(user) {
+    const isSuspended = user.membershipStatus === 'SUSPENDED';
+    if (!isSuspended) {
+      setPendingSuspend(user);
+      return;
+    }
+    performToggleActive(user);
+  }
+
+  async function handleConfirmSuspend() {
+    if (!pendingSuspend) return;
+    await performToggleActive(pendingSuspend);
+    setPendingSuspend(null);
+  }
+
   async function handleInvite(payload) {
     const invite = await inviteUser(payload);
     setInvites((prev) => [invite, ...prev.filter((i) => i.email !== invite.email)]);
@@ -113,18 +123,21 @@ function SettingsMembers() {
     return invite;
   }
 
-  async function handleRevoke(invite) {
-    const confirmed = window.confirm(`Revoke the invite sent to ${invite.email}?`);
-    if (!confirmed) return;
+  function handleRevoke(invite) {
+    setPendingRevoke(invite);
+  }
 
-    setRevokingId(invite.id);
+  async function handleConfirmRevoke() {
+    if (!pendingRevoke) return;
+    setRevokingId(pendingRevoke.id);
     try {
-      await revokeInvite(invite.id);
-      setInvites((prev) => prev.filter((i) => i.id !== invite.id));
+      await revokeInvite(pendingRevoke.id);
+      setInvites((prev) => prev.filter((i) => i.id !== pendingRevoke.id));
     } catch (err) {
       setError(err.response?.data?.error || err.message || 'Failed to revoke invite');
     } finally {
       setRevokingId(null);
+      setPendingRevoke(null);
     }
   }
 
@@ -198,6 +211,36 @@ function SettingsMembers() {
         isOpen={isInviteOpen}
         onClose={() => setIsInviteOpen(false)}
         onInvite={handleInvite}
+      />
+
+      <ConfirmDialog
+        isOpen={Boolean(pendingSuspend)}
+        title="Suspend member?"
+        message={
+          pendingSuspend
+            ? `Suspend ${pendingSuspend.name}? They will lose access to this workspace but their history will be preserved.`
+            : ''
+        }
+        confirmLabel="Suspend"
+        cancelLabel="Cancel"
+        isDestructive
+        isLoading={updatingId === pendingSuspend?.id}
+        loadingLabel="Suspending…"
+        onConfirm={handleConfirmSuspend}
+        onCancel={() => updatingId !== pendingSuspend?.id && setPendingSuspend(null)}
+      />
+
+      <ConfirmDialog
+        isOpen={Boolean(pendingRevoke)}
+        title="Revoke invite?"
+        message={pendingRevoke ? `Revoke the invite sent to ${pendingRevoke.email}?` : ''}
+        confirmLabel="Revoke"
+        cancelLabel="Cancel"
+        isDestructive
+        isLoading={revokingId === pendingRevoke?.id}
+        loadingLabel="Revoking…"
+        onConfirm={handleConfirmRevoke}
+        onCancel={() => revokingId !== pendingRevoke?.id && setPendingRevoke(null)}
       />
     </div>
   );

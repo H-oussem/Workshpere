@@ -8,6 +8,7 @@ function ConfirmDialog({
   cancelLabel = 'Cancel',
   isDestructive = false,
   isLoading = false,
+  loadingLabel = 'Deleting…',
   onConfirm,
   onCancel,
 }) {
@@ -65,7 +66,7 @@ function ConfirmDialog({
                 : 'bg-accent-warm hover:bg-accent-hover'
             }`}
           >
-            {isLoading ? 'Deleting…' : confirmLabel}
+            {isLoading ? loadingLabel : confirmLabel}
           </button>
         </div>
       </div>

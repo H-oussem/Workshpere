@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getDepartmentMemberCount } from '../../services/workspace.service';
 import useWorkspaceStore from '../../store/workspaceStore';
+import ConfirmDialog from '../../components/shared/ConfirmDialog';
 
 const INPUT_CLASS =
   'w-full rounded-lg border border-stone-200/60 bg-warm-surface px-3 py-2 text-sm focus:border-accent-warm focus:outline-none focus:ring-2 focus:ring-accent-warm/30';
@@ -21,6 +22,7 @@ function SettingsWorkspace() {
   const [successMessage, setSuccessMessage] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
   const [removeWarning, setRemoveWarning] = useState('');
+  const [pendingRemoval, setPendingRemoval] = useState(null);
 
   useEffect(() => {
     if (!workspace) {
@@ -40,15 +42,19 @@ function SettingsWorkspace() {
     try {
       const count = await getDepartmentMemberCount(dept);
       if (count > 0) {
-        const proceed = window.confirm(
-          `${count} member${count === 1 ? '' : 's'} still ha${count === 1 ? 's' : 've'} "${dept}" as their department. Remove anyway?`
-        );
-        if (!proceed) return;
+        setPendingRemoval({ dept, count });
+        return;
       }
       setDepartments((prev) => prev.filter((d) => d !== dept));
     } catch {
       setRemoveWarning(`Could not verify member count for "${dept}".`);
     }
+  }
+
+  function handleConfirmRemoveDepartment() {
+    if (!pendingRemoval) return;
+    setDepartments((prev) => prev.filter((d) => d !== pendingRemoval.dept));
+    setPendingRemoval(null);
   }
 
   function handleAddDepartment() {
@@ -184,6 +190,23 @@ function SettingsWorkspace() {
           </div>
         </div>
       </form>
+
+      <ConfirmDialog
+        isOpen={Boolean(pendingRemoval)}
+        title="Remove department?"
+        message={
+          pendingRemoval
+            ? `${pendingRemoval.count} member${pendingRemoval.count === 1 ? '' : 's'} still ha${
+                pendingRemoval.count === 1 ? 's' : 've'
+              } "${pendingRemoval.dept}" as their department. Remove anyway?`
+            : ''
+        }
+        confirmLabel="Remove"
+        cancelLabel="Cancel"
+        isDestructive
+        onConfirm={handleConfirmRemoveDepartment}
+        onCancel={() => setPendingRemoval(null)}
+      />
     </div>
   );
 }

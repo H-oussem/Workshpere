@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { formatRoleLabel, ROLE_BADGE_CLASS } from '../../utils/memberDisplay';
+import ConfirmDialog from '../shared/ConfirmDialog';
 
 const ROLE_OPTIONS = [
   {
@@ -22,6 +23,7 @@ const ROLE_OPTIONS = [
 function MemberRoleSelect({ user, currentUserId, onRoleChange, disabled }) {
   const [isOpen, setIsOpen] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
+  const [pendingRole, setPendingRole] = useState(null);
   const containerRef = useRef(null);
 
   const isSelf = Number(currentUserId) === Number(user.id);
@@ -49,17 +51,7 @@ function MemberRoleSelect({ user, currentUserId, onRoleChange, disabled }) {
     };
   }, [isOpen]);
 
-  async function handleSelect(nextRole) {
-    setIsOpen(false);
-    if (nextRole === user.role || isDisabled) return;
-
-    if (nextRole === 'ADMIN') {
-      const confirmed = window.confirm(
-        `Grant admin access to ${user.name}? They will be able to manage members and workspace settings.`
-      );
-      if (!confirmed) return;
-    }
-
+  async function applyRoleChange(nextRole) {
     setIsUpdating(true);
     try {
       await onRoleChange(user.id, nextRole);
@@ -68,6 +60,24 @@ function MemberRoleSelect({ user, currentUserId, onRoleChange, disabled }) {
     } finally {
       setIsUpdating(false);
     }
+  }
+
+  function handleSelect(nextRole) {
+    setIsOpen(false);
+    if (nextRole === user.role || isDisabled) return;
+
+    if (nextRole === 'ADMIN') {
+      setPendingRole(nextRole);
+      return;
+    }
+
+    applyRoleChange(nextRole);
+  }
+
+  async function handleConfirmRoleChange() {
+    if (!pendingRole) return;
+    await applyRoleChange(pendingRole);
+    setPendingRole(null);
   }
 
   if (isDisabled && !isSelf) {
@@ -165,6 +175,18 @@ function MemberRoleSelect({ user, currentUserId, onRoleChange, disabled }) {
           Updating role…
         </span>
       )}
+
+      <ConfirmDialog
+        isOpen={Boolean(pendingRole)}
+        title="Grant admin access?"
+        message={`Grant admin access to ${user.name}? They will be able to manage members and workspace settings.`}
+        confirmLabel="Grant admin"
+        cancelLabel="Cancel"
+        isLoading={isUpdating}
+        loadingLabel="Updating…"
+        onConfirm={handleConfirmRoleChange}
+        onCancel={() => !isUpdating && setPendingRole(null)}
+      />
     </div>
   );
 }
