@@ -59,10 +59,16 @@ function TopUtilityBar({ title }) {
   const projectId = projectIdMatch?.[1];
   const logout = useAuthStore((state) => state.logout);
   const user = useAuthStore((state) => state.user);
+  const workspaces = useAuthStore((state) => state.workspaces);
+  const activeWorkspaceId = useAuthStore((state) => state.activeWorkspaceId);
+  const switchWorkspace = useAuthStore((state) => state.switchWorkspace);
+  const refreshWorkspaces = useAuthStore((state) => state.refreshWorkspaces);
   const unreadCount = useNotificationsStore((state) => state.unreadCount);
   const [menuOpen, setMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [switchingId, setSwitchingId] = useState(null);
+  const [switchError, setSwitchError] = useState('');
   const menuRef = useRef(null);
   const notifRef = useRef(null);
 
@@ -136,9 +142,28 @@ function TopUtilityBar({ title }) {
     return () => document.removeEventListener('keydown', handleSearchShortcut);
   }, []);
 
+  useEffect(() => {
+    if (menuOpen) refreshWorkspaces();
+  }, [menuOpen, refreshWorkspaces]);
+
   async function handleLogout() {
     setMenuOpen(false);
     await logout();
+  }
+
+  async function handleSwitchWorkspace(workspaceId) {
+    if (workspaceId === activeWorkspaceId) {
+      setMenuOpen(false);
+      return;
+    }
+    setSwitchingId(workspaceId);
+    setSwitchError('');
+    try {
+      await switchWorkspace(workspaceId);
+    } catch (err) {
+      setSwitchError(err.message || 'Failed to switch workspace');
+      setSwitchingId(null);
+    }
   }
 
   return (
@@ -195,7 +220,45 @@ function TopUtilityBar({ title }) {
           </button>
 
           {menuOpen && (
-            <div className="absolute right-0 top-full z-50 mt-2 w-44 animate-fade-in rounded-lg border border-stone-200/60 bg-card-base py-1 shadow-dropdown">
+            <div className="absolute right-0 top-full z-50 mt-2 w-60 animate-fade-in rounded-lg border border-stone-200/60 bg-card-base py-1 shadow-dropdown">
+              {workspaces.length > 0 && (
+                <>
+                  <p className="px-4 pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-ink-muted">
+                    Workspaces
+                  </p>
+                  {workspaces.map((ws) => {
+                    const isCurrent = ws.id === activeWorkspaceId;
+                    const isSwitching = switchingId === ws.id;
+                    return (
+                      <button
+                        key={ws.id}
+                        type="button"
+                        disabled={switchingId !== null}
+                        onClick={() => handleSwitchWorkspace(ws.id)}
+                        className={`flex w-full items-center justify-between gap-2 px-4 py-2 text-left text-sm transition-colors hover:bg-warm-surface disabled:cursor-not-allowed ${
+                          isCurrent ? 'bg-accent-warm/5' : ''
+                        }`}
+                      >
+                        <span className="min-w-0 truncate text-ink-primary">{ws.name}</span>
+                        <span className="shrink-0 text-xs text-ink-muted">
+                          {isSwitching ? 'Switching…' : isCurrent ? 'Current' : ws.role}
+                        </span>
+                      </button>
+                    );
+                  })}
+                  <Link
+                    to="/choose-workspace"
+                    onClick={() => setMenuOpen(false)}
+                    className="flex w-full px-4 py-2 text-left text-sm font-medium text-accent-warm transition-colors hover:bg-warm-surface"
+                  >
+                    + Create workspace
+                  </Link>
+                  {switchError && (
+                    <p className="px-4 pb-1 text-xs text-semantic-error">{switchError}</p>
+                  )}
+                  <div className="my-1 border-t border-stone-200/60" />
+                </>
+              )}
               <button
                 type="button"
                 onClick={() => {
