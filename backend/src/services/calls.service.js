@@ -174,6 +174,7 @@ async function finalizeCall({ session, status, startedAt, endedAt }) {
     data: {
       initiatorId: session.initiatorId,
       receiverId: session.receiverId,
+      workspaceId: session.workspaceId,
       startedAt: status === 'COMPLETED' ? started : null,
       endedAt: ended,
       duration: status === 'COMPLETED' ? durationSeconds : null,
@@ -194,12 +195,13 @@ function scheduleRingTimeout(callSessionId, onTimeout) {
   ringTimers.set(callSessionId, timer);
 }
 
-async function listRecentCalls(userId, limit = 10) {
+async function listRecentCalls(userId, workspaceId, limit = 10) {
   const uid = Number(userId);
   const take = Math.min(Math.max(Number(limit) || 10, 1), 50);
 
   const logs = await prisma.callLog.findMany({
     where: {
+      workspaceId: Number(workspaceId),
       OR: [{ initiatorId: uid }, { receiverId: uid }],
     },
     orderBy: { createdAt: 'desc' },

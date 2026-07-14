@@ -99,6 +99,7 @@ model Workspace {
   projects      Project[]
   events        CalendarEvent[]
   notifications Notification[]
+  callLogs      CallLog[]
 }
 
 model WorkspaceMember {
@@ -353,6 +354,7 @@ model CallLog {
   id          Int        @id @default(autoincrement())
   initiatorId Int
   receiverId  Int
+  workspaceId Int
   startedAt   DateTime?
   endedAt     DateTime?
   duration    Int?       /// Duration in seconds
@@ -361,7 +363,10 @@ model CallLog {
 
   initiator User      @relation("InitiatedCalls", fields: [initiatorId], references: [id])
   receiver  User      @relation("ReceivedCalls", fields: [receiverId], references: [id])
+  workspace Workspace @relation(fields: [workspaceId], references: [id])
   messages  Message[]
+
+  @@index([workspaceId])
 }
 
 model Notification {

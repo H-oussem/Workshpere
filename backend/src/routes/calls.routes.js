@@ -31,7 +31,7 @@ router.get(
   async (req, res) => {
     try {
       const limit = req.query.limit ? parseInt(req.query.limit, 10) : 10;
-      const calls = await callsService.listRecentCalls(req.user.userId, limit);
+      const calls = await callsService.listRecentCalls(req.user.userId, req.user.activeWorkspaceId, limit);
       return res.status(200).json({ success: true, data: { calls } });
     } catch (error) {
       return res.status(error.status || 500).json({ success: false, error: error.message });
