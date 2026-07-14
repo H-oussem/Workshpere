@@ -5,13 +5,17 @@ let transporter = null;
 function getTransporter() {
   if (transporter) return transporter;
 
-  const { EMAIL_HOST, EMAIL_USER, EMAIL_PASS } = process.env;
+  const { EMAIL_HOST, EMAIL_USER, EMAIL_PASS, EMAIL_PORT } = process.env;
   if (!EMAIL_HOST || !EMAIL_USER || !EMAIL_PASS) {
     return null;
   }
 
+  const port = Number(EMAIL_PORT) || 587;
+
   transporter = nodemailer.createTransport({
     host: EMAIL_HOST,
+    port,
+    secure: port === 465,
     auth: {
       user: EMAIL_USER,
       pass: EMAIL_PASS,
@@ -19,6 +23,10 @@ function getTransporter() {
   });
 
   return transporter;
+}
+
+function getFromAddress() {
+  return process.env.EMAIL_FROM || process.env.EMAIL_USER;
 }
 
 function getFrontendUrl() {
@@ -56,7 +64,7 @@ async function sendAuthLinkEmail({ to, subject, text, html, url, devLabel }) {
 
   try {
     await transport.sendMail({
-      from: process.env.EMAIL_USER,
+      from: getFromAddress(),
       to,
       subject,
       text,
@@ -102,7 +110,7 @@ async function sendTaskAssignedEmail({ to, assigneeName, taskTitle, projectName,
 
   try {
     await transport.sendMail({
-      from: process.env.EMAIL_USER,
+      from: getFromAddress(),
       to,
       subject: `Task assigned: ${taskTitle}`,
       text: `Hi ${assigneeName},\n\n${actorName} assigned you the task "${taskTitle}" in project "${projectName}".\n\n— WorkSphere`,
@@ -132,7 +140,7 @@ async function sendMeetingInviteEmail({
 
   try {
     await transport.sendMail({
-      from: process.env.EMAIL_USER,
+      from: getFromAddress(),
       to,
       subject: `Meeting invite: ${eventTitle}`,
       text: `Hi ${participantName},\n\n${actorName} invited you to "${eventTitle}" (${start} – ${end}).\n\n— WorkSphere`,
@@ -152,7 +160,7 @@ async function sendMissedCallEmail({ to, calleeName, callerName }) {
 
   try {
     await transport.sendMail({
-      from: process.env.EMAIL_USER,
+      from: getFromAddress(),
       to,
       subject: `Missed call from ${callerName}`,
       text: `Hi ${calleeName},\n\nYou missed a voice call from ${callerName}.\n\n— WorkSphere`,
@@ -182,7 +190,7 @@ async function sendBatchedAnnouncementEmail({ to, name, events }) {
 
   try {
     await transport.sendMail({
-      from: process.env.EMAIL_USER,
+      from: getFromAddress(),
       to,
       subject,
       text: `Hi ${name},\n\nYou have ${count} new company announcement(s):\n\n${lines.join('\n')}\n\n— WorkSphere`,
@@ -213,7 +221,7 @@ async function sendBatchedChatMentionEmail({ to, name, events }) {
 
   try {
     await transport.sendMail({
-      from: process.env.EMAIL_USER,
+      from: getFromAddress(),
       to,
       subject,
       text: `Hi ${name},\n\nYou were mentioned in chat:\n\n${lines.join('\n')}\n\n— WorkSphere`,
