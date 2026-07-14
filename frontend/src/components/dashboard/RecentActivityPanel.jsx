@@ -19,6 +19,7 @@ function RecentActivityPanel() {
   const channels = useMessagesStore((s) => s.channels);
   const fetchChannels = useMessagesStore((s) => s.fetchChannels);
   const isLoadingChannels = useMessagesStore((s) => s.isLoadingChannels);
+  const hasFetchedChannels = useMessagesStore((s) => s.hasFetchedChannels);
   const setActiveChannel = useMessagesStore((s) => s.setActiveChannel);
 
   const projects = useProjectsStore((s) => s.projects);
@@ -26,11 +27,13 @@ function RecentActivityPanel() {
   const fetchProjects = useProjectsStore((s) => s.fetchProjects);
   const refreshAllProjectTasks = useProjectsStore((s) => s.refreshAllProjectTasks);
   const isLoadingProjects = useProjectsStore((s) => s.isLoadingProjects);
+  const hasFetchedProjects = useProjectsStore((s) => s.hasFetchedProjects);
   const openTaskDrawer = useProjectsStore((s) => s.openTaskDrawer);
 
   const upcomingEvents = useDashboardStore((s) => s.upcomingEvents);
   const fetchUpcomingEvents = useDashboardStore((s) => s.fetchUpcomingEvents);
   const isLoadingUpcoming = useDashboardStore((s) => s.isLoadingUpcoming);
+  const hasFetchedUpcoming = useDashboardStore((s) => s.hasFetchedUpcoming);
   const pinnedAnnouncements = useDashboardStore((s) => s.pinnedAnnouncements);
   const announcementChannelId = useDashboardStore((s) => s.announcementChannelId);
 
@@ -77,9 +80,9 @@ function RecentActivityPanel() {
   );
 
   const isLoading =
-    (isLoadingChannels && !channels.length) ||
-    (isLoadingProjects && !projects.length) ||
-    (isLoadingUpcoming && !upcomingEvents.length);
+    ((isLoadingChannels || !hasFetchedChannels) && !channels.length) ||
+    ((isLoadingProjects || !hasFetchedProjects) && !projects.length) ||
+    ((isLoadingUpcoming || !hasFetchedUpcoming) && !upcomingEvents.length);
 
   async function handleRowClick(item) {
     if (item.type === 'MESSAGE' && item.channelId) {

@@ -23,6 +23,8 @@ const useProjectsStore = create((set, get) => ({
   isLoadingProjects: false,
   isLoadingTasks: false,
   isLoadingComments: false,
+  hasFetchedProjects: false,
+  hasFetchedTasks: false,
   isSendingComment: false,
   isSavingTask: false,
   error: null,
@@ -44,14 +46,16 @@ const useProjectsStore = create((set, get) => ({
   closeMembersModal: () => set({ isMembersModalOpen: false }),
 
   fetchProjects: async () => {
-    set({ isLoadingProjects: true, error: null });
+    if (!get().hasFetchedProjects) set({ isLoadingProjects: true });
+    set({ error: null });
     try {
       const projects = await projectsService.getProjects();
-      set({ projects, isLoadingProjects: false });
+      set({ projects, isLoadingProjects: false, hasFetchedProjects: true });
     } catch (err) {
       set({
         error: err.response?.data?.error || 'Failed to load projects',
         isLoadingProjects: false,
+        hasFetchedProjects: true,
       });
     }
   },
@@ -136,12 +140,14 @@ const useProjectsStore = create((set, get) => ({
 
   fetchTasks: async (projectId) => {
     const id = Number(projectId);
-    set({ isLoadingTasks: true, error: null });
+    if (!get().hasFetchedTasks) set({ isLoadingTasks: true });
+    set({ error: null });
     try {
       const tasks = await tasksService.getTasks(id);
       set((state) => ({
         tasksByProjectId: { ...state.tasksByProjectId, [id]: tasks },
         isLoadingTasks: false,
+        hasFetchedTasks: true,
         projects: updateProjectProgress(state.projects, id, tasks),
         activeProject:
           state.activeProject && Number(state.activeProject.id) === id
@@ -158,6 +164,7 @@ const useProjectsStore = create((set, get) => ({
       set({
         error: err.response?.data?.error || 'Failed to load tasks',
         isLoadingTasks: false,
+        hasFetchedTasks: true,
       });
     }
   },

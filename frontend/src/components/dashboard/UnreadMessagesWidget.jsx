@@ -13,10 +13,12 @@ function UnreadMessagesWidget() {
   const navigate = useNavigate();
   const userId = useAuthStore((s) => s.user?.id);
   const channels = useMessagesStore((s) => s.channels);
-  const isLoading = useMessagesStore((s) => s.isLoadingChannels);
+  const isLoadingChannels = useMessagesStore((s) => s.isLoadingChannels);
+  const hasFetchedChannels = useMessagesStore((s) => s.hasFetchedChannels);
   const setActiveChannel = useMessagesStore((s) => s.setActiveChannel);
   const openNewMessageModal = useMessagesStore((s) => s.openNewMessageModal);
   const unread = getUnreadChannels(channels, { limit: 5 });
+  const isLoading = (isLoadingChannels || !hasFetchedChannels) && channels.length === 0;
 
   async function handleRowClick(channelId) {
     await setActiveChannel(channelId);

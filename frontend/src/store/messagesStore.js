@@ -127,6 +127,7 @@ const useMessagesStore = create((set, get) => ({
   hasMoreByChannelId: {},
   isLoadingChannels: false,
   isLoadingMessages: false,
+  hasFetchedChannels: false,
   isSending: false,
   error: null,
   isSocketInitialized: false,
@@ -319,14 +320,19 @@ const useMessagesStore = create((set, get) => ({
   },
 
   fetchChannels: async () => {
-    set({ isLoadingChannels: true, error: null });
+    if (!get().hasFetchedChannels) set({ isLoadingChannels: true });
+    set({ error: null });
     try {
       const channels = await messagesService.getChannels();
       const userId = useAuthStore.getState().user?.id;
       const deduped = userId != null ? dedupeDmChannels(channels, userId) : channels;
-      set({ channels: sortChannelsByUpdatedAt(deduped), isLoadingChannels: false });
+      set({
+        channels: sortChannelsByUpdatedAt(deduped),
+        isLoadingChannels: false,
+        hasFetchedChannels: true,
+      });
     } catch {
-      set({ isLoadingChannels: false, error: 'Failed to load conversations' });
+      set({ isLoadingChannels: false, hasFetchedChannels: true, error: 'Failed to load conversations' });
     }
   },
 

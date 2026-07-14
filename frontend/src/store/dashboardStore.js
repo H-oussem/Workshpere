@@ -19,13 +19,16 @@ const useDashboardStore = create((set, get) => ({
   announcementChannelId: null,
   isLoadingUpcoming: false,
   isLoadingAnnouncements: false,
+  hasFetchedUpcoming: false,
+  hasFetchedAnnouncements: false,
   error: null,
 
   clearError: () => set({ error: null }),
 
   fetchUpcomingEvents: async () => {
     const { start, end } = getTodayEventsRange();
-    set({ isLoadingUpcoming: true, error: null });
+    if (!get().hasFetchedUpcoming) set({ isLoadingUpcoming: true });
+    set({ error: null });
     try {
       const events = await calendarService.getEvents(
         start.toISOString(),
@@ -35,17 +38,20 @@ const useDashboardStore = create((set, get) => ({
       set({
         upcomingEvents: filterTodayEvents(events, { limit: 8 }),
         isLoadingUpcoming: false,
+        hasFetchedUpcoming: true,
       });
     } catch (err) {
       set({
         error: err.response?.data?.error || 'Failed to load upcoming events',
         isLoadingUpcoming: false,
+        hasFetchedUpcoming: true,
       });
     }
   },
 
   fetchPinnedAnnouncements: async () => {
-    set({ isLoadingAnnouncements: true, error: null });
+    if (!get().hasFetchedAnnouncements) set({ isLoadingAnnouncements: true });
+    set({ error: null });
     try {
       const userId = useAuthStore.getState().user?.id;
       const rawChannels = await messagesService.getChannels();
@@ -59,6 +65,7 @@ const useDashboardStore = create((set, get) => ({
           pinnedAnnouncements: [],
           announcementChannelId: null,
           isLoadingAnnouncements: false,
+          hasFetchedAnnouncements: true,
         });
         return;
       }
@@ -73,11 +80,13 @@ const useDashboardStore = create((set, get) => ({
         pinnedAnnouncements: pinned,
         announcementChannelId: channel.id,
         isLoadingAnnouncements: false,
+        hasFetchedAnnouncements: true,
       });
     } catch (err) {
       set({
         error: err.response?.data?.error || 'Failed to load announcements',
         isLoadingAnnouncements: false,
+        hasFetchedAnnouncements: true,
       });
     }
   },

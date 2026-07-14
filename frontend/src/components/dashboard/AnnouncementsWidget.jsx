@@ -20,7 +20,9 @@ function AnnouncementsWidget() {
   const navigate = useNavigate();
   const pinnedAnnouncements = useDashboardStore((s) => s.pinnedAnnouncements);
   const announcementChannelId = useDashboardStore((s) => s.announcementChannelId);
-  const isLoading = useDashboardStore((s) => s.isLoadingAnnouncements);
+  const isLoadingAnnouncements = useDashboardStore((s) => s.isLoadingAnnouncements);
+  const hasFetchedAnnouncements = useDashboardStore((s) => s.hasFetchedAnnouncements);
+  const isLoading = isLoadingAnnouncements || !hasFetchedAnnouncements;
   const setActiveChannel = useMessagesStore((s) => s.setActiveChannel);
 
   async function handleRowClick() {

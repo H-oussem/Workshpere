@@ -9,11 +9,17 @@ function MyTasksWidget() {
   const tasksByProjectId = useProjectsStore((s) => s.tasksByProjectId);
   const isLoadingProjects = useProjectsStore((s) => s.isLoadingProjects);
   const isLoadingTasks = useProjectsStore((s) => s.isLoadingTasks);
+  const hasFetchedProjects = useProjectsStore((s) => s.hasFetchedProjects);
+  const hasFetchedTasks = useProjectsStore((s) => s.hasFetchedTasks);
   const openTaskDrawer = useProjectsStore((s) => s.openTaskDrawer);
   const projects = useProjectsStore((s) => s.projects);
 
   const myTasks = getMyAssignedTasks(tasksByProjectId, userId, { limit: 5 });
-  const isLoading = isLoadingProjects || (isLoadingTasks && projects.length > 0);
+  const isLoading =
+    isLoadingProjects ||
+    !hasFetchedProjects ||
+    (isLoadingTasks && projects.length > 0) ||
+    (!hasFetchedTasks && projects.length > 0);
 
   function getProjectName(projectId) {
     return projects.find((p) => Number(p.id) === Number(projectId))?.name || 'Project';

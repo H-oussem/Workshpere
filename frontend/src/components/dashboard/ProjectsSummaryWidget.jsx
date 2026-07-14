@@ -8,7 +8,9 @@ import DashboardWidget from './DashboardWidget';
 function ProjectsSummaryWidget() {
   const user = useAuthStore((s) => s.user);
   const projects = useProjectsStore((s) => s.projects);
-  const isLoading = useProjectsStore((s) => s.isLoadingProjects);
+  const isLoadingProjects = useProjectsStore((s) => s.isLoadingProjects);
+  const hasFetchedProjects = useProjectsStore((s) => s.hasFetchedProjects);
+  const isLoading = isLoadingProjects || !hasFetchedProjects;
   const openNewProjectModal = useProjectsStore((s) => s.openNewProjectModal);
   const topProjects = projects.slice(0, 2);
   const canCreate = canManageProjects(user?.role);

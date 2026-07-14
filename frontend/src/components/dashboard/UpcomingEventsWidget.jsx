@@ -9,7 +9,9 @@ import UpcomingEventRow from './UpcomingEventRow';
 function UpcomingEventsWidget() {
   const user = useAuthStore((s) => s.user);
   const upcomingEvents = useDashboardStore((s) => s.upcomingEvents);
-  const isLoading = useDashboardStore((s) => s.isLoadingUpcoming);
+  const isLoadingUpcoming = useDashboardStore((s) => s.isLoadingUpcoming);
+  const hasFetchedUpcoming = useDashboardStore((s) => s.hasFetchedUpcoming);
+  const isLoading = isLoadingUpcoming || !hasFetchedUpcoming;
   const openEventDetail = useCalendarStore((s) => s.openEventDetail);
   const openNewEventModal = useCalendarStore((s) => s.openNewEventModal);
   const canCreate = canManageCalendarEvents(user?.role);
