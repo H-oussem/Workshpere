@@ -2,7 +2,9 @@
 
 Fill **PASS** or **FAIL** for each row. Test on Chrome Android + Safari iOS where noted.
 
-**2026-07-14 note:** the multi-tenant pivot (signup, workspace switcher, invite accept, choose-workspace) shipped this session without dedicated mobile device testing — only a desktop-browser viewport resize (375px) was done for the signup page, confirming layout correctness but not real touch/device behavior. Rows 14–17 below are net-new and currently unverified on real devices. **Known gap, found while adding these rows, not yet fixed:** `MobileTabBar` (the bottom nav shown below the `lg` breakpoint) has no Settings entry and no workspace-switcher entry — `GlobalSidebar`, which holds both, is hidden entirely on mobile (`hidden lg:contents` in `WorkspaceLayout.jsx`). The Settings gap predates the pivot; the workspace-switcher gap is new and more pressing now that switching workspaces is a core flow — **on mobile there is currently no way to switch workspaces or reach Settings at all.**
+**2026-07-14 note:** the multi-tenant pivot (signup, workspace switcher, invite accept, choose-workspace) shipped this session without dedicated mobile device testing — only a desktop-browser viewport resize (375px) was done for the signup page, confirming layout correctness but not real touch/device behavior. Rows 14–17 below are net-new and currently unverified on real devices.
+
+**Update, same day:** the workspace-switcher gap is fixed. Settings was actually already reachable on mobile via the always-visible `TopUtilityBar` user-avatar menu (that menu is not gated by the `lg` breakpoint — only `GlobalSidebar`, a separate element, is). Only the workspace switcher itself was missing, since `WorkspaceSwitcher` lives inside `GlobalSidebar`. Fixed by adding a "Workspaces" section to the existing `TopUtilityBar` user menu (list workspaces, current marked, switch on click, "+ Create workspace" link) — verified in-browser at a 375px viewport (dropdown fits, no overflow) but not yet on a real device. Row 16 below updated accordingly.
 
 ## Mobile (local or production)
 
@@ -23,7 +25,7 @@ Fill **PASS** or **FAIL** for each row. Test on Chrome Android + Safari iOS wher
 | 13 | New Event modal | Fits viewport on phone, scrollable | | |
 | 14 | Signup page | Brand panel hidden, form-only, no horizontal scroll | | |
 | 15 | Choose-workspace page | Workspace list + create-workspace form usable on phone | | |
-| 16 | Workspace switcher / Settings on mobile | **Currently unreachable — no bottom-nav entry point exists for either.** Not a test to run yet; needs a mobile entry point built first (e.g. add to `MobileTabBar` or a mobile-specific header menu) | N/A (blocked) | N/A (blocked) |
+| 16 | Workspace switcher / Settings on mobile | Both reachable via the `TopUtilityBar` user-avatar menu (top right, always visible). Switch workspace from the list, confirm dashboard reloads scoped to the new workspace | | |
 | 17 | Accept-invite page | Token-based accept flow usable on phone (new-account and existing-account branches) | | |
 
 ## Production smoke (after Azure + Vercel deploy)
