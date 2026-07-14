@@ -2,6 +2,8 @@
 
 Step-by-step guide for first-time cloud deployment. Stack: **Vercel** (frontend) + **Azure App Service** (backend) + **Azure PostgreSQL** (database). Region: **West Europe**.
 
+**Historical note (2026-07-14):** the `develop`-first branch strategy described below is what happened for the *original* deploy — that migration to `main`-only is long complete (see "After v1.0.0" at the bottom). All work happens directly on `main` now; treat the `develop`-branch steps here as a record of what was done, not instructions to repeat. The realtime topology (Part 3, frozen since Session 27) is still exactly current and survived the 2026-07-13/14 multi-tenant pivot unchanged.
+
 ## Before you start
 
 1. Code on `develop` branch pushed to GitHub
@@ -166,7 +168,16 @@ $env:API_BASE="https://worksphere-api.azurewebsites.net"
 npm run verify:session26
 ```
 
-Session 27 P4 (production regression):
+Multi-tenant ship gate (current, use this one):
+
+```powershell
+cd backend
+$env:API_BASE="https://centraspace.app"
+$env:SOCKET_BASE="https://worksphere-api-houssem-hbg4hvhbhvekh0eg.francecentral-01.azurewebsites.net"
+npm run verify:session31
+```
+
+Session 27 P4 (production regression) — **predates the multi-tenant pivot, references the old single-tenant seed accounts, currently fails against the live database:**
 
 ```powershell
 cd backend
@@ -182,7 +193,7 @@ $env:SOCKET_BASE="https://worksphere-api-houssem-hbg4hvhbhvekh0eg.francecentral-
 npm run verify:session27-p4
 ```
 
-See [production-regression-v1.md](./production-regression-v1.md) for manual five-pillar checklist.
+See [production-regression-v1.md](./production-regression-v1.md) for the manual checklist, including the new multi-tenant section.
 
 ---
 

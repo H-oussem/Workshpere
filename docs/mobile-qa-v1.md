@@ -2,6 +2,8 @@
 
 Fill **PASS** or **FAIL** for each row. Test on Chrome Android + Safari iOS where noted.
 
+**2026-07-14 note:** the multi-tenant pivot (signup, workspace switcher, invite accept, choose-workspace) shipped this session without dedicated mobile device testing — only a desktop-browser viewport resize (375px) was done for the signup page, confirming layout correctness but not real touch/device behavior. Rows 14–17 below are net-new and currently unverified on real devices. **Known gap, found while adding these rows, not yet fixed:** `MobileTabBar` (the bottom nav shown below the `lg` breakpoint) has no Settings entry and no workspace-switcher entry — `GlobalSidebar`, which holds both, is hidden entirely on mobile (`hidden lg:contents` in `WorkspaceLayout.jsx`). The Settings gap predates the pivot; the workspace-switcher gap is new and more pressing now that switching workspaces is a core flow — **on mobile there is currently no way to switch workspaces or reach Settings at all.**
+
 ## Mobile (local or production)
 
 | # | Flow | What to verify | Chrome Android | Safari iOS |
@@ -19,6 +21,10 @@ Fill **PASS** or **FAIL** for each row. Test on Chrome Android + Safari iOS wher
 | 11 | Mobile header | Title + icons fit; `+` opens create modal | | |
 | 12 | New Project modal | Fits viewport on phone, scrollable | | |
 | 13 | New Event modal | Fits viewport on phone, scrollable | | |
+| 14 | Signup page | Brand panel hidden, form-only, no horizontal scroll | | |
+| 15 | Choose-workspace page | Workspace list + create-workspace form usable on phone | | |
+| 16 | Workspace switcher / Settings on mobile | **Currently unreachable — no bottom-nav entry point exists for either.** Not a test to run yet; needs a mobile entry point built first (e.g. add to `MobileTabBar` or a mobile-specific header menu) | N/A (blocked) | N/A (blocked) |
+| 17 | Accept-invite page | Token-based accept flow usable on phone (new-account and existing-account branches) | | |
 
 ## Production smoke (after Azure + Vercel deploy)
 

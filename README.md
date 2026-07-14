@@ -1,12 +1,11 @@
 # WorkSphere
 
-Internal workspace platform for small companies (5–50 employees): messaging, project management, calendar, voice calls, and employee directory.
+Multi-tenant SaaS workspace platform for small companies (5–50 employees): messaging, project management, calendar, voice calls, and employee directory. Anyone can sign up and create their own workspace, then invite teammates by email — a person can belong to multiple workspaces and switch between them.
 
 ## Repository
 
 - **Remote:** https://github.com/H-oussem/Workshpere.git
-- **Default branch:** `main`
-- **Development branch:** `develop`
+- **Default branch:** `main` — all work happens here, `develop` is stale (see Git workflow below)
 - **Production:** https://centraspace.app (frontend, custom domain on Vercel) — backend stays on the `*.azurewebsites.net` Azure host
 
 ## Monorepo structure
@@ -34,12 +33,12 @@ Set `DATABASE_URL` in `backend/.env` to your PostgreSQL 17 connection string.
 
 ```powershell
 cd backend
-npx prisma migrate dev --name init
+npx prisma migrate deploy
 npx prisma db seed
 npx prisma studio
 ```
 
-**Seeded accounts (local only):** admin `houssem@worksphere.com` + 3 employees — password `password123`.
+**Seeded accounts (local only):** two workspaces — Acme Inc (`alice@acme.test` ADMIN, `bob@acme.test` EMPLOYEE) and Globex Corp (`carol@globex.test` ADMIN), plus `dave@shared.test` who belongs to both workspaces (useful for testing cross-workspace behavior). Password `password123` for all.
 
 **Production:** never run default seed. See [deploy guide](docs/deploy-azure-vercel.md).
 
@@ -58,12 +57,14 @@ npm run dev
 - Frontend: http://localhost:5173
 - API health: http://localhost:3001/health
 
-### 4. Verify (sessions 23–26)
+### 4. Verify
 
 ```powershell
 cd backend
-npm run verify:all
+npm run verify:session31   # multi-tenant ship-gate — schema, auth, tenant isolation, workspace UI
 ```
+
+`npm run verify:all` (sessions 23–27, single-tenant era) predates the multi-tenant pivot and references the old seed accounts — it will fail against the current seed until updated.
 
 ### 5. Production deploy
 
@@ -73,5 +74,5 @@ Mobile/production QA: [docs/mobile-qa-v1.md](docs/mobile-qa-v1.md).
 
 ## Git workflow
 
-- Day-to-day work on **`develop`**
-- Merge to **`main`** when stable
+- All work happens directly on **`main`** — pushing auto-deploys backend (Azure) and frontend (Vercel)
+- `develop` still exists in the repo but is stale and not part of the actual workflow
