@@ -88,9 +88,26 @@ function PinButton({ isPinned, onToggle, className = '' }) {
   );
 }
 
+const PICKER_CLEARANCE_PX = 52; // picker (~44px) + margin; room needed to open upward
+
+function getScrollParent(el) {
+  let node = el?.parentElement;
+  while (node) {
+    const overflowY = getComputedStyle(node).overflowY;
+    if (overflowY === 'auto' || overflowY === 'scroll') return node;
+    node = node.parentElement;
+  }
+  return null;
+}
+
 function ReactionTriggerButton({ myEmoji, onSelect }) {
   const [isOpen, setIsOpen] = useState(false);
+  // Open upward by default, but flip down if the trigger is too close to the
+  // top of its scroll container (e.g. the topmost message in a scrolled-up
+  // thread) so the picker is never clipped by the container's overflow.
+  const [dropUp, setDropUp] = useState(true);
   const containerRef = useRef(null);
+  const triggerRef = useRef(null);
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -101,11 +118,24 @@ function ReactionTriggerButton({ myEmoji, onSelect }) {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [isOpen]);
 
+  function handleToggle() {
+    if (!isOpen && triggerRef.current) {
+      const triggerTop = triggerRef.current.getBoundingClientRect().top;
+      // The picker is clipped by the scrollable message container, not the
+      // viewport — so measure headroom against that container's top edge.
+      const scrollParent = getScrollParent(triggerRef.current);
+      const boundaryTop = scrollParent ? scrollParent.getBoundingClientRect().top : 0;
+      setDropUp(triggerTop - boundaryTop > PICKER_CLEARANCE_PX);
+    }
+    setIsOpen((v) => !v);
+  }
+
   return (
     <div className="relative" ref={containerRef}>
       <button
+        ref={triggerRef}
         type="button"
-        onClick={() => setIsOpen((v) => !v)}
+        onClick={handleToggle}
         title="React"
         aria-label="Add reaction"
         className="rounded-md p-1 text-ink-muted transition-colors hover:bg-warm-surface hover:text-accent-warm"
@@ -127,7 +157,11 @@ function ReactionTriggerButton({ myEmoji, onSelect }) {
         </svg>
       </button>
       {isOpen && (
-        <div className="absolute bottom-full z-50 mb-1 flex items-center gap-1 rounded-full border border-stone-200/60 bg-card-base px-2 py-1.5 shadow-premium-lg">
+        <div
+          className={`absolute z-50 flex items-center gap-1 rounded-full border border-stone-200/60 bg-card-base px-2 py-1.5 shadow-premium-lg ${
+            dropUp ? 'bottom-full mb-1' : 'top-full mt-1'
+          }`}
+        >
           {QUICK_REACTIONS.map((emoji) => (
             <button
               key={emoji}

@@ -120,52 +120,57 @@ function MessageStream({
     <>
       <div
         ref={scrollContainerRef}
-        className={`flex flex-1 flex-col ${gapClass} overflow-y-auto p-4`}
+        className="flex flex-1 flex-col overflow-y-auto p-4"
       >
-        {hasMore && onLoadMore && (
-          <div className="flex justify-center">
-            <button
-              type="button"
-              onClick={onLoadMore}
-              disabled={isLoadingMore}
-              className="rounded-full border border-stone-200/60 bg-card-base px-4 py-1.5 text-xs font-medium text-ink-muted transition-colors hover:bg-warm-surface hover:text-ink-primary disabled:opacity-60"
-            >
-              {isLoadingMore ? 'Loading...' : 'Load older messages'}
-            </button>
-          </div>
-        )}
+        {/* mt-auto bottom-anchors the conversation (WhatsApp-style) when it's
+            shorter than the viewport, and collapses to 0 once it overflows so
+            normal top-to-bottom scrolling is unaffected. */}
+        <div className={`mt-auto flex flex-col ${gapClass}`}>
+          {hasMore && onLoadMore && (
+            <div className="flex justify-center">
+              <button
+                type="button"
+                onClick={onLoadMore}
+                disabled={isLoadingMore}
+                className="rounded-full border border-stone-200/60 bg-card-base px-4 py-1.5 text-xs font-medium text-ink-muted transition-colors hover:bg-warm-surface hover:text-ink-primary disabled:opacity-60"
+              >
+                {isLoadingMore ? 'Loading...' : 'Load older messages'}
+              </button>
+            </div>
+          )}
 
-        {showEmpty && !isLoading && (
-          <EmptyState icon={emptyIcon} title={emptyMessage} />
-        )}
+          {showEmpty && !isLoading && (
+            <EmptyState icon={emptyIcon} title={emptyMessage} />
+          )}
 
-        {channelType === 'ANNOUNCEMENT' && pinnedItems.length > 0 && (
-          <PinnedAnnouncementsPanel
-            pinnedItems={pinnedItems}
+          {channelType === 'ANNOUNCEMENT' && pinnedItems.length > 0 && (
+            <PinnedAnnouncementsPanel
+              pinnedItems={pinnedItems}
+              channelMembers={channelMembers}
+              canModerate={canPin}
+              onPinToggle={onPinToggle}
+              canDelete={canDeleteMessage}
+              onDelete={onDelete}
+            />
+          )}
+
+          <MessageStreamItems
+            items={displayItems}
+            currentUserId={currentUserId}
+            layoutVariant={layoutVariant}
             channelMembers={channelMembers}
-            canModerate={canPin}
+            canPin={canPin}
             onPinToggle={onPinToggle}
-            canDelete={canDeleteMessage}
+            canDeleteMessage={canDeleteMessage}
             onDelete={onDelete}
+            peerLastReadAt={peerLastReadAt}
+            onReactionToggle={onReactionToggle}
           />
-        )}
 
-        <MessageStreamItems
-          items={displayItems}
-          currentUserId={currentUserId}
-          layoutVariant={layoutVariant}
-          channelMembers={channelMembers}
-          canPin={canPin}
-          onPinToggle={onPinToggle}
-          canDeleteMessage={canDeleteMessage}
-          onDelete={onDelete}
-          peerLastReadAt={peerLastReadAt}
-          onReactionToggle={onReactionToggle}
-        />
-
-        {showAttachments && (
-          <p className="sr-only">Attachments supported</p>
-        )}
+          {showAttachments && (
+            <p className="sr-only">Attachments supported</p>
+          )}
+        </div>
       </div>
 
       <TypingIndicator channelMembers={channelMembers} />
