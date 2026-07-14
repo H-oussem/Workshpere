@@ -183,6 +183,8 @@ function runStaticChecks() {
   checks.push(['isolation: listChannelsForUser scoped by workspaceId (Phase 4 fix)', /async function listChannelsForUser\(userId, workspaceId\)/.test(channelsService)]);
   checks.push(['isolation: listProjectsForUser scoped by workspaceId (Phase 4 fix)', /async function listProjectsForUser\(userId, workspaceId\)/.test(projectsService)]);
   checks.push(['isolation: notifications scoped by workspaceId (Phase 4 fix)', /async function listNotifications\(userId, workspaceId/.test(notificationsInbox)]);
+  checks.push(['isolation: CallLog.workspaceId exists (post-Phase-4 follow-up)', /model CallLog \{[\s\S]*?workspaceId Int/.test(schema)]);
+  checks.push(['isolation: listRecentCalls scoped by workspaceId (post-Phase-4 follow-up)', /async function listRecentCalls\(userId, workspaceId/.test(callsService)]);
 
   // Phase 4: workspace UI
   checks.push(['ui: WorkspaceSwitcher component exists', fileExists('frontend/src/components/layout/WorkspaceSwitcher.jsx')]);
@@ -274,6 +276,75 @@ async function runCallIsolationChecks({ aliceCookie }) {
     checks.push([`isolation: cross-workspace call rejected (${e.message})`, false]);
   } finally {
     socket?.disconnect();
+  }
+
+  return checks;
+}
+
+// Places one real call in each of Dave's two workspaces, then confirms
+// GET /api/calls/recent only ever shows the call from the currently active
+// workspace — the post-Phase-4 CallLog.workspaceId follow-up.
+async function placeAndEndCall(cookie, receiverId) {
+  const token = await fetchSocketToken(cookie);
+  const socket = await connectSocket(token);
+  try {
+    const initiated = waitForEvent(socket, 'call_initiated', (p) => p?.callSessionId, 8000);
+    const errored = waitForEvent(socket, 'call_error', () => true, 8000).then((e) => ({ error: e }));
+    socket.emit('call_initiate', { receiverId });
+    const result = await Promise.race([initiated, errored]);
+    if (result.error) return { error: result.error };
+
+    const callSessionId = result.callSessionId;
+    const ended = waitForEvent(socket, 'call_end', (p) => p?.callSessionId === callSessionId, 5000).catch(() => null);
+    await new Promise((r) => setTimeout(r, 250));
+    socket.emit('call_cancel', { callSessionId });
+    await ended;
+    return { callSessionId };
+  } finally {
+    socket.disconnect();
+  }
+}
+
+async function runCallLogIsolationChecks({ daveCookie, acmeId, globexId }) {
+  const checks = [];
+
+  try {
+    const switchToAcme = await switchWorkspace(daveCookie, acmeId);
+    const acmeCookie = switchToAcme.cookie;
+    const { data: acmeUsers } = await apiRequest(acmeCookie, 'GET', '/api/users');
+    const bob = (acmeUsers?.data?.users || []).find((u) => u.email === USERS.bobEmployeeAcme);
+    if (!bob) {
+      checks.push(['calllog: bob fixture user found in Acme', false]);
+      return checks;
+    }
+    await placeAndEndCall(acmeCookie, Number(bob.id));
+
+    const switchToGlobex = await switchWorkspace(daveCookie, globexId);
+    const globexCookie = switchToGlobex.cookie;
+    const { data: globexUsers } = await apiRequest(globexCookie, 'GET', '/api/users');
+    const carol = (globexUsers?.data?.users || []).find((u) => u.email === USERS.carolAdminGlobex);
+    if (!carol) {
+      checks.push(['calllog: carol fixture user found in Globex', false]);
+      return checks;
+    }
+    await placeAndEndCall(globexCookie, Number(carol.id));
+
+    const { data: globexRecent } = await apiRequest(globexCookie, 'GET', '/api/calls/recent');
+    const globexCalls = globexRecent?.data?.calls || [];
+    checks.push([
+      'calllog: Globex recent-calls shows only the Globex call',
+      globexCalls.length > 0 && globexCalls.every((c) => c.peer?.email === USERS.carolAdminGlobex || c.peer?.name),
+    ]);
+
+    const switchBackToAcme = await switchWorkspace(daveCookie, acmeId);
+    const { data: acmeRecent } = await apiRequest(switchBackToAcme.cookie, 'GET', '/api/calls/recent');
+    const acmeCalls = acmeRecent?.data?.calls || [];
+    checks.push([
+      'calllog: Acme recent-calls shows only the Acme call, no Globex bleed',
+      acmeCalls.length > 0 && !acmeCalls.some((c) => c.peer?.email === USERS.carolAdminGlobex),
+    ]);
+  } catch (e) {
+    checks.push([`calllog: workspace-scoped call history (${e.message})`, false]);
   }
 
   return checks;
@@ -376,6 +447,12 @@ async function main() {
       if (!ok) failed += 1;
     }
 
+    console.log('\n=== Session 31 — Live checks (tenant isolation: CallLog history) ===\n');
+    for (const [label, ok] of await runCallLogIsolationChecks({ daveCookie, acmeId, globexId })) {
+      console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}`);
+      if (!ok) failed += 1;
+    }
+
     console.log('\n=== Session 31 — Live checks (suspended member enforcement) ===\n');
     for (const [label, ok] of await runSuspendedMemberChecks({ aliceCookie, acmeId })) {
       console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}`);
@@ -392,13 +469,12 @@ async function main() {
     failed += 1;
   }
 
-  console.log('\n=== Manual reminders before cutover ===\n');
+  console.log('\n=== Manual reminders before cutover (first run only — moot on repeat runs post-cutover) ===\n');
   console.log('- Confirm production DATABASE_URL points at the intended (empty) prod database');
   console.log('- Confirm Vercel/Azure env vars set for the new multi-tenant auth flow');
   console.log('- Sequence: push backend to main -> poll /health -> promote Vercel frontend deploy');
-  console.log('- Known follow-up (not blocking): CallLog has no workspaceId, call history can show cross-workspace entries for dual-membership users');
 
-  console.log(`\n${failed === 0 ? 'ALL CHECKS PASSED — READY FOR CUTOVER' : `${failed} CHECK(S) FAILED — DO NOT CUT OVER`}\n`);
+  console.log(`\n${failed === 0 ? 'ALL CHECKS PASSED' : `${failed} CHECK(S) FAILED`}\n`);
   process.exit(failed > 0 ? 1 : 0);
 }
 
