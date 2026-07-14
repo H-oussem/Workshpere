@@ -279,7 +279,7 @@ function SettingsProfile() {
           Availability Status
         </h2>
         <p className="mb-4 mt-2 text-sm text-ink-muted">
-          You appear Available when using WorkSphere. Change your status here or from the dashboard
+          You appear Available when using CentraSpace. Change your status here or from the dashboard
           header when you need to signal Busy, Meeting, or Remote.
         </p>
 

@@ -79,9 +79,9 @@ async function sendPasswordResetEmail(user, rawToken) {
   const url = buildResetUrl(rawToken);
   await sendAuthLinkEmail({
     to: user.email,
-    subject: 'Reset your WorkSphere password',
-    text: `Hi ${user.name},\n\nReset your password using this link (valid 48 hours):\n${url}\n\nIf you did not request this, ignore this email.\n\n— WorkSphere`,
-    html: `<p>Hi ${user.name},</p><p><a href="${url}">Reset your password</a> (link valid 48 hours).</p><p>If you did not request this, ignore this email.</p><p>— WorkSphere</p>`,
+    subject: 'Reset your CentraSpace password',
+    text: `Hi ${user.name},\n\nReset your password using this link (valid 48 hours):\n${url}\n\nIf you did not request this, ignore this email.\n\n— CentraSpace`,
+    html: `<p>Hi ${user.name},</p><p><a href="${url}">Reset your password</a> (link valid 48 hours).</p><p>If you did not request this, ignore this email.</p><p>— CentraSpace</p>`,
     url,
     devLabel: 'Password reset',
   });
@@ -89,13 +89,13 @@ async function sendPasswordResetEmail(user, rawToken) {
 
 async function sendInviteEmail(user, rawToken, invitedByName, workspaceName) {
   const url = buildInviteUrl(rawToken);
-  const workspaceLabel = workspaceName ? ` to join **${workspaceName}**` : ' to join WorkSphere';
-  const workspaceLabelHtml = workspaceName ? ` to join <strong>${workspaceName}</strong>` : ' to join WorkSphere';
+  const workspaceLabel = workspaceName ? ` to join **${workspaceName}**` : ' to join CentraSpace';
+  const workspaceLabelHtml = workspaceName ? ` to join <strong>${workspaceName}</strong>` : ' to join CentraSpace';
   await sendAuthLinkEmail({
     to: user.email,
-    subject: workspaceName ? `You're invited to join ${workspaceName} on WorkSphere` : 'You are invited to WorkSphere',
-    text: `Hi ${user.name},\n\n${invitedByName} invited you${workspaceLabel.replace(/\*\*/g, '')}. Accept your invite using this link (valid 48 hours):\n${url}\n\n— WorkSphere`,
-    html: `<p>Hi ${user.name},</p><p><strong>${invitedByName}</strong> invited you${workspaceLabelHtml}. <a href="${url}">Accept your invite</a> (link valid 48 hours).</p><p>— WorkSphere</p>`,
+    subject: workspaceName ? `You're invited to join ${workspaceName} on CentraSpace` : 'You are invited to CentraSpace',
+    text: `Hi ${user.name},\n\n${invitedByName} invited you${workspaceLabel.replace(/\*\*/g, '')}. Accept your invite using this link (valid 48 hours):\n${url}\n\n— CentraSpace`,
+    html: `<p>Hi ${user.name},</p><p><strong>${invitedByName}</strong> invited you${workspaceLabelHtml}. <a href="${url}">Accept your invite</a> (link valid 48 hours).</p><p>— CentraSpace</p>`,
     url,
     devLabel: 'Invite',
   });
@@ -113,8 +113,8 @@ async function sendTaskAssignedEmail({ to, assigneeName, taskTitle, projectName,
       from: getFromAddress(),
       to,
       subject: `Task assigned: ${taskTitle}`,
-      text: `Hi ${assigneeName},\n\n${actorName} assigned you the task "${taskTitle}" in project "${projectName}".\n\n— WorkSphere`,
-      html: `<p>Hi ${assigneeName},</p><p><strong>${actorName}</strong> assigned you the task <strong>${taskTitle}</strong> in project <strong>${projectName}</strong>.</p><p>— WorkSphere</p>`,
+      text: `Hi ${assigneeName},\n\n${actorName} assigned you the task "${taskTitle}" in project "${projectName}".\n\n— CentraSpace`,
+      html: `<p>Hi ${assigneeName},</p><p><strong>${actorName}</strong> assigned you the task <strong>${taskTitle}</strong> in project <strong>${projectName}</strong>.</p><p>— CentraSpace</p>`,
     });
   } catch (err) {
     console.error('[email] Failed to send task assignment email', { to, err: err.message });
@@ -143,8 +143,8 @@ async function sendMeetingInviteEmail({
       from: getFromAddress(),
       to,
       subject: `Meeting invite: ${eventTitle}`,
-      text: `Hi ${participantName},\n\n${actorName} invited you to "${eventTitle}" (${start} – ${end}).\n\n— WorkSphere`,
-      html: `<p>Hi ${participantName},</p><p><strong>${actorName}</strong> invited you to <strong>${eventTitle}</strong> (${start} – ${end}).</p><p>— WorkSphere</p>`,
+      text: `Hi ${participantName},\n\n${actorName} invited you to "${eventTitle}" (${start} – ${end}).\n\n— CentraSpace`,
+      html: `<p>Hi ${participantName},</p><p><strong>${actorName}</strong> invited you to <strong>${eventTitle}</strong> (${start} – ${end}).</p><p>— CentraSpace</p>`,
     });
   } catch (err) {
     console.error('[email] Failed to send meeting invite email', { to, err: err.message });
@@ -163,8 +163,8 @@ async function sendMissedCallEmail({ to, calleeName, callerName }) {
       from: getFromAddress(),
       to,
       subject: `Missed call from ${callerName}`,
-      text: `Hi ${calleeName},\n\nYou missed a voice call from ${callerName}.\n\n— WorkSphere`,
-      html: `<p>Hi ${calleeName},</p><p>You missed a voice call from <strong>${callerName}</strong>.</p><p>— WorkSphere</p>`,
+      text: `Hi ${calleeName},\n\nYou missed a voice call from ${callerName}.\n\n— CentraSpace`,
+      html: `<p>Hi ${calleeName},</p><p>You missed a voice call from <strong>${callerName}</strong>.</p><p>— CentraSpace</p>`,
     });
   } catch (err) {
     console.error('[email] Failed to send missed call email', { to, err: err.message });
@@ -193,8 +193,8 @@ async function sendBatchedAnnouncementEmail({ to, name, events }) {
       from: getFromAddress(),
       to,
       subject,
-      text: `Hi ${name},\n\nYou have ${count} new company announcement(s):\n\n${lines.join('\n')}\n\n— WorkSphere`,
-      html: `<p>Hi ${name},</p><p>You have <strong>${count}</strong> new company announcement(s):</p><ul>${lines.map((l) => `<li>${l.replace('• ', '')}</li>`).join('')}</ul><p>— WorkSphere</p>`,
+      text: `Hi ${name},\n\nYou have ${count} new company announcement(s):\n\n${lines.join('\n')}\n\n— CentraSpace`,
+      html: `<p>Hi ${name},</p><p>You have <strong>${count}</strong> new company announcement(s):</p><ul>${lines.map((l) => `<li>${l.replace('• ', '')}</li>`).join('')}</ul><p>— CentraSpace</p>`,
     });
   } catch (err) {
     console.error('[email] Failed to send batched announcement email', { to, err: err.message });
@@ -224,8 +224,8 @@ async function sendBatchedChatMentionEmail({ to, name, events }) {
       from: getFromAddress(),
       to,
       subject,
-      text: `Hi ${name},\n\nYou were mentioned in chat:\n\n${lines.join('\n')}\n\n— WorkSphere`,
-      html: `<p>Hi ${name},</p><p>You were mentioned in chat:</p><ul>${lines.map((l) => `<li>${l.replace('• ', '')}</li>`).join('')}</ul><p>— WorkSphere</p>`,
+      text: `Hi ${name},\n\nYou were mentioned in chat:\n\n${lines.join('\n')}\n\n— CentraSpace`,
+      html: `<p>Hi ${name},</p><p>You were mentioned in chat:</p><ul>${lines.map((l) => `<li>${l.replace('• ', '')}</li>`).join('')}</ul><p>— CentraSpace</p>`,
     });
   } catch (err) {
     console.error('[email] Failed to send batched mention email', { to, err: err.message });

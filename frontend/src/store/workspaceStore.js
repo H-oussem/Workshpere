@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { getWorkspace, updateWorkspace as updateWorkspaceApi } from '../services/workspace.service';
 
 export const WORKSPACE_FALLBACK = {
-  name: 'WorkSphere',
+  name: 'CentraSpace',
   departments: ['Engineering', 'Product', 'Operations', 'Growth'],
 };
 

@@ -112,7 +112,7 @@ function LoginPanel() {
             <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-accent-warm text-white">
               <NavIcon name="dashboard" className="h-6 w-6" />
             </span>
-            <span className="font-display text-xl text-ink-primary">WorkSphere</span>
+            <span className="font-display text-xl text-ink-primary">CentraSpace</span>
           </div>
 
           <p className="font-display text-2xl leading-snug text-ink-primary">
@@ -162,7 +162,7 @@ function LoginPanel() {
               <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-accent-warm text-white">
                 <NavIcon name="dashboard" className="h-6 w-6" />
               </span>
-              <span className="font-display text-xl text-ink-primary">WorkSphere</span>
+              <span className="font-display text-xl text-ink-primary">CentraSpace</span>
             </div>
             <h1 className="mt-8 font-display text-3xl text-ink-primary">
               Sign in to your workspace

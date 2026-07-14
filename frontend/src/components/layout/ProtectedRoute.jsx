@@ -16,7 +16,7 @@ function ProtectedRoute() {
   if (isLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-warm-canvas">
-        <span className="font-display text-2xl text-accent-warm">WorkSphere.</span>
+        <span className="font-display text-2xl text-accent-warm">CentraSpace.</span>
       </div>
     );
   }

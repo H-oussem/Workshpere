@@ -49,7 +49,7 @@ router.get(
       res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
       res.setHeader(
         'Content-Disposition',
-        `attachment; filename="worksphere-calendar-${exportDate}.ics"`
+        `attachment; filename="centraspace-calendar-${exportDate}.ics"`
       );
       return res.status(200).send(ics);
     } catch (error) {

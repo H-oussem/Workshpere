@@ -18,7 +18,7 @@ function WorkspaceSwitcher({ expanded }) {
   const [error, setError] = useState('');
   const containerRef = useRef(null);
 
-  const displayName = workspaceName || 'WorkSphere';
+  const displayName = workspaceName || 'CentraSpace';
 
   useEffect(() => {
     if (!isOpen) return undefined;

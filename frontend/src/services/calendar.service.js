@@ -36,7 +36,7 @@ export async function deleteEvent(eventId) {
 
 export async function exportCalendarIcs(startIso, endIso) {
   const today = new Date().toISOString().slice(0, 10);
-  const filename = `worksphere-calendar-${today}.ics`;
+  const filename = `centraspace-calendar-${today}.ics`;
 
   try {
     const response = await api.get('/api/calendar/export.ics', {

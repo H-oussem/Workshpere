@@ -30,7 +30,7 @@ function getPageTitle(pathname) {
   if (pathname.startsWith('/projects/') && pathname !== '/projects') {
     return 'Project';
   }
-  return PAGE_TITLES[pathname] || 'WorkSphere';
+  return PAGE_TITLES[pathname] || 'CentraSpace';
 }
 
 const CREATE_BUTTON_CLASS =

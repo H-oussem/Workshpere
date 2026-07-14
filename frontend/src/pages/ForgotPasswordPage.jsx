@@ -38,7 +38,7 @@ function ForgotPasswordPage() {
     <div className="flex min-h-screen items-center justify-center bg-warm-canvas px-4">
       <div className="w-full max-w-md rounded-xl bg-card-base p-8 shadow-premium-md">
         <h1 className="font-display text-2xl text-ink-primary">
-          WorkSphere<span className="text-accent-warm">.</span>
+          CentraSpace<span className="text-accent-warm">.</span>
         </h1>
         <p className="mt-1 text-sm text-ink-muted">Reset your password</p>
 

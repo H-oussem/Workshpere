@@ -317,7 +317,7 @@ async function deleteEvent(eventId, userId, role, workspaceId) {
 
 async function exportEventsToIcs(userId, role, start, end, workspaceId) {
   const events = await listEventsInRange(userId, role, start, end, workspaceId);
-  return buildIcsCalendar(events, { calendarName: 'WorkSphere' });
+  return buildIcsCalendar(events, { calendarName: 'CentraSpace' });
 }
 
 module.exports = {

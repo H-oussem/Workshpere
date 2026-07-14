@@ -32,7 +32,7 @@ function LandingPage() {
   if (isLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-warm-canvas">
-        <span className="font-display text-2xl text-accent-warm">WorkSphere.</span>
+        <span className="font-display text-2xl text-accent-warm">CentraSpace.</span>
       </div>
     );
   }
@@ -56,7 +56,7 @@ function LandingPage() {
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-warm text-white">
               <NavIcon name="dashboard" className="h-5 w-5" />
             </span>
-            <span className="font-display text-lg text-ink-primary">WorkSphere</span>
+            <span className="font-display text-lg text-ink-primary">CentraSpace</span>
           </div>
           <div className="flex items-center gap-3">
             <Link
@@ -147,7 +147,7 @@ function LandingPage() {
         </main>
 
         <footer className="border-t border-stone-200/60 py-6 text-center text-xs text-ink-muted">
-          © {new Date().getFullYear()} WorkSphere.
+          © {new Date().getFullYear()} CentraSpace.
         </footer>
       </div>
     </div>
