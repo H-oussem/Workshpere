@@ -175,6 +175,7 @@ function NewEventModal() {
               />
             </div>
           </div>
+          <p className="-mt-2 text-xs text-ink-muted">Type the date directly, or click the calendar icon to pick one.</p>
 
           {type === 'MEETING' && (
             <div>

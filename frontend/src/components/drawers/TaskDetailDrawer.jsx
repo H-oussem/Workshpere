@@ -208,6 +208,7 @@ function TaskDetailDrawer({ projectId, projectStatus }) {
                     )
                   }
                   disabled={locked || isSavingTask}
+                  title="Type the date directly, or click the calendar icon to pick one."
                   className="rounded-lg border border-stone-200/60 bg-warm-surface px-2 py-1 text-xs focus:border-accent-warm focus:outline-none disabled:opacity-60"
                 />
               </div>

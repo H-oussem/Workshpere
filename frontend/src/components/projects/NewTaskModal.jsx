@@ -124,12 +124,19 @@ function NewTaskModal() {
             ariaLabel="Task assignee"
           />
 
-          <input
-            type="datetime-local"
-            value={deadline}
-            onChange={(e) => setDeadline(e.target.value)}
-            className="w-full rounded-lg border border-stone-200/60 bg-warm-surface px-3 py-2 text-sm focus:border-accent-warm focus:outline-none focus:ring-2 focus:ring-accent-warm/20"
-          />
+          <div>
+            <label htmlFor="new-task-deadline" className="mb-1 block text-xs font-medium text-ink-muted">
+              Deadline (optional)
+            </label>
+            <input
+              id="new-task-deadline"
+              type="datetime-local"
+              value={deadline}
+              onChange={(e) => setDeadline(e.target.value)}
+              className="w-full rounded-lg border border-stone-200/60 bg-warm-surface px-3 py-2 text-sm focus:border-accent-warm focus:outline-none focus:ring-2 focus:ring-accent-warm/20"
+            />
+            <p className="mt-1 text-xs text-ink-muted">Type the date directly, or click the calendar icon to pick one.</p>
+          </div>
 
           <div className="grid grid-cols-2 gap-2">
             <SelectMenu
