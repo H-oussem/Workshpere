@@ -1,7 +1,7 @@
 import useAuthStore from '../../store/authStore';
 import useProjectsStore from '../../store/projectsStore';
 import { canManageProjects } from '../../utils/projectPermissions';
-import DashboardEmptyState from './DashboardEmptyState';
+import EmptyState from '../shared/EmptyState';
 import DashboardProjectCard from './DashboardProjectCard';
 import DashboardWidget from './DashboardWidget';
 
@@ -24,7 +24,7 @@ function ProjectsSummaryWidget() {
           ))}
         </div>
       ) : topProjects.length === 0 ? (
-        <DashboardEmptyState
+        <EmptyState
           icon="projects"
           title="No projects yet"
           description="Join or create a project to get started."

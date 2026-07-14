@@ -1,7 +1,7 @@
 import useAuthStore from '../../store/authStore';
 import useProjectsStore from '../../store/projectsStore';
 import { formatDeadline, getMyAssignedTasks } from '../../utils/taskDisplay';
-import DashboardEmptyState from './DashboardEmptyState';
+import EmptyState from '../shared/EmptyState';
 import DashboardWidget from './DashboardWidget';
 
 function MyTasksWidget() {
@@ -34,7 +34,7 @@ function MyTasksWidget() {
           ))}
         </div>
       ) : myTasks.length === 0 ? (
-        <DashboardEmptyState
+        <EmptyState
           icon="projects"
           title="You're all caught up"
           description="No open tasks assigned to you."

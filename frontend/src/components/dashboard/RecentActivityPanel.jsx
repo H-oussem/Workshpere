@@ -6,7 +6,7 @@ import useDashboardStore from '../../store/dashboardStore';
 import useMessagesStore from '../../store/messagesStore';
 import useNotificationsStore from '../../store/notificationsStore';
 import useProjectsStore from '../../store/projectsStore';
-import DashboardEmptyState from './DashboardEmptyState';
+import EmptyState from '../shared/EmptyState';
 import {
   ACTIVITY_TYPE_META,
   buildRecentActivity,
@@ -136,7 +136,7 @@ function RecentActivityPanel() {
               ))}
             </div>
           ) : activity.length === 0 ? (
-            <DashboardEmptyState
+            <EmptyState
               icon="bell"
               title="No recent activity yet"
               description="Updates from messages, tasks, and events will appear here."

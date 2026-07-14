@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import useDashboardStore from '../../store/dashboardStore';
 import useMessagesStore from '../../store/messagesStore';
-import DashboardEmptyState from './DashboardEmptyState';
+import EmptyState from '../shared/EmptyState';
 import DashboardWidget from './DashboardWidget';
 
 function formatRelativeTime(isoString) {
@@ -41,7 +41,7 @@ function AnnouncementsWidget() {
           ))}
         </div>
       ) : pinnedAnnouncements.length === 0 ? (
-        <DashboardEmptyState
+        <EmptyState
           icon="bell"
           title="No pinned updates"
           description="Check back for company announcements."

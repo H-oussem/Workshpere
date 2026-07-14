@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import useNotificationsStore from '../../store/notificationsStore';
+import EmptyState from '../shared/EmptyState';
 
 function formatRelativeTime(isoString) {
   if (!isoString) return '';
@@ -110,7 +111,11 @@ function NotificationPanel({ isOpen, onClose }) {
 
       <div className="max-h-72 overflow-y-auto">
         {notifications.length === 0 ? (
-          <p className="px-4 py-6 text-center text-sm text-ink-muted">No notifications yet</p>
+          <EmptyState
+            icon="bell"
+            title="No notifications yet"
+            description="Updates about mentions, tasks, and meetings will show up here."
+          />
         ) : (
           <ul className="py-1">
             {notifications.map((notification) => (

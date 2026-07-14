@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import useProjectsStore from '../../store/projectsStore';
 import ProjectListItem from './ProjectListItem';
+import EmptyState from '../shared/EmptyState';
 
 const SKELETON_COUNT = 6;
 
@@ -30,7 +31,7 @@ function ProjectsSubSidebar({ activeProjectId = null }) {
             ))}
           </div>
         ) : projects.length === 0 ? (
-          <p className="px-3 py-4 text-xs text-ink-muted">No projects yet.</p>
+          <EmptyState icon="projects" title="No projects yet" />
         ) : (
           projects.map((project) => (
             <ProjectListItem

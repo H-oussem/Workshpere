@@ -6,7 +6,7 @@ import {
   getChannelTitle,
   getUnreadChannels,
 } from '../../utils/channelDisplay';
-import DashboardEmptyState from './DashboardEmptyState';
+import EmptyState from '../shared/EmptyState';
 import DashboardWidget from './DashboardWidget';
 
 function UnreadMessagesWidget() {
@@ -34,7 +34,7 @@ function UnreadMessagesWidget() {
           ))}
         </div>
       ) : unread.length === 0 ? (
-        <DashboardEmptyState
+        <EmptyState
           icon="messages"
           title="Inbox zero"
           description="No unread conversations."

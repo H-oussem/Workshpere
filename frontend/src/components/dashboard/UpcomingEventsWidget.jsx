@@ -2,7 +2,7 @@ import useAuthStore from '../../store/authStore';
 import useCalendarStore from '../../store/calendarStore';
 import useDashboardStore from '../../store/dashboardStore';
 import { canManageCalendarEvents } from '../../utils/eventDisplay';
-import DashboardEmptyState from './DashboardEmptyState';
+import EmptyState from '../shared/EmptyState';
 import DashboardWidget from './DashboardWidget';
 import UpcomingEventRow from './UpcomingEventRow';
 
@@ -25,7 +25,7 @@ function UpcomingEventsWidget() {
           ))}
         </div>
       ) : upcomingEvents.length === 0 ? (
-        <DashboardEmptyState
+        <EmptyState
           icon="calendar"
           title="No meetings today"
           description="No meetings scheduled today"

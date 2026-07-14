@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import MessageComposer from '../messages/MessageComposer';
 import PinnedAnnouncementsPanel from '../messages/PinnedAnnouncementsPanel';
 import MessageStreamItems from './MessageStreamItems';
+import EmptyState from './EmptyState';
 
 const SKELETON_COUNT = 8;
 
@@ -16,6 +17,7 @@ function MessageStream({
   isLoading = false,
   isSending = false,
   emptyMessage = 'No messages yet.',
+  emptyIcon = 'messages',
   layoutVariant,
   channelType,
   showAttachments = false,
@@ -132,7 +134,7 @@ function MessageStream({
         )}
 
         {showEmpty && !isLoading && (
-          <p className="py-8 text-center text-sm text-ink-muted">{emptyMessage}</p>
+          <EmptyState icon={emptyIcon} title={emptyMessage} />
         )}
 
         {channelType === 'ANNOUNCEMENT' && pinnedItems.length > 0 && (
