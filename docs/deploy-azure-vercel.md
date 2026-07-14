@@ -162,12 +162,6 @@ UI: green dot in header = realtime connected (`SocketStatusDot`).
 | Email | Forgot password | No — when SMTP ready |
 | Safari iOS | Login stays logged in | Yes |
 
-```powershell
-cd backend
-$env:API_BASE="https://worksphere-api.azurewebsites.net"
-npm run verify:session26
-```
-
 Multi-tenant ship gate (current, use this one):
 
 ```powershell
@@ -177,21 +171,7 @@ $env:SOCKET_BASE="https://worksphere-api-houssem-hbg4hvhbhvekh0eg.francecentral-
 npm run verify:session31
 ```
 
-Session 27 P4 (production regression) — **predates the multi-tenant pivot, references the old single-tenant seed accounts, currently fails against the live database:**
-
-```powershell
-cd backend
-
-# TURN check — Azure direct
-$env:API_BASE_AZURE="https://worksphere-api-houssem-hbg4hvhbhvekh0eg.francecentral-01.azurewebsites.net"
-$env:API_BASE=$env:API_BASE_AZURE
-npm run verify:session23
-
-# Full regression — production frontend domain + Azure socket
-$env:API_BASE="https://centraspace.app"
-$env:SOCKET_BASE="https://worksphere-api-houssem-hbg4hvhbhvekh0eg.francecentral-01.azurewebsites.net"
-npm run verify:session27-p4
-```
+The pre-pivot session23/26/27-p4 scripts referenced here previously were deleted 2026-07-14 — they hardcoded logins to the old single-tenant seed accounts and had drifted too far from the current multi-tenant fixture to fix cheaply. Recoverable via git history if ever needed.
 
 See [production-regression-v1.md](./production-regression-v1.md) for the manual checklist, including the new multi-tenant section.
 

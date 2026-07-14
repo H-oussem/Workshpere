@@ -64,7 +64,7 @@ cd backend
 npm run verify:session31   # multi-tenant ship-gate — schema, auth, tenant isolation, workspace UI
 ```
 
-`npm run verify:all` (sessions 23–27, single-tenant era) predates the multi-tenant pivot and references the old seed accounts — it will fail against the current seed until updated.
+The pre-pivot session23–27 verify scripts (single-tenant era) hardcoded logins to the old seed accounts and were deleted 2026-07-14 — `verify:session31` is the only automated verify script now.
 
 ### 5. Production deploy
 

@@ -2,7 +2,7 @@
 
 Run after deploy to **Vercel + Azure**. Use two browsers (normal + incognito) for realtime tests.
 
-**2026-07-13/14 update:** the product was pivoted from single-tenant to multi-tenant SaaS (see section 6 below and `docs/session-plan-23-26.md`'s successor work — there is no single written plan doc committed to this repo for the pivot, it lived in a Claude Code plan file outside the repo). The commands below (`verify:session23`, `verify:session27`, `verify:session27-p4`) **predate the pivot and reference the old single-tenant seed accounts** (`houssem@worksphere.com` etc.) — they will fail against the current database until someone updates them to the multi-tenant fixture. Use `verify:session31` for anything current.
+**2026-07-13/14 update:** the product was pivoted from single-tenant to multi-tenant SaaS (see section 6 below and `docs/session-plan-23-26.md`'s successor work — there is no single written plan doc committed to this repo for the pivot, it lived in a Claude Code plan file outside the repo). `verify:session31` is the only automated verify script now — the six pre-pivot session23–27-p4 scripts hardcoded logins to the old single-tenant seed accounts and had drifted too far from the current multi-tenant fixture to fix cheaply, so they were deleted 2026-07-14 (recoverable via git history if ever needed).
 
 ## Automated
 
@@ -14,24 +14,6 @@ $env:API_BASE="https://centraspace.app"
 $env:SOCKET_BASE="https://worksphere-api-houssem-hbg4hvhbhvekh0eg.francecentral-01.azurewebsites.net"
 npm run verify:session31
 ```
-
-The following predate the multi-tenant pivot and are currently broken against the live seed (kept here for when someone updates them, not as working commands):
-
-```powershell
-cd backend
-
-# TURN / ICE config — hit Azure directly
-$env:API_BASE_AZURE="https://worksphere-api-houssem-hbg4hvhbhvekh0eg.francecentral-01.azurewebsites.net"
-$env:API_BASE=$env:API_BASE_AZURE
-npm run verify:session23
-
-# Full regression — production frontend domain (centraspace.app) + Azure socket
-$env:API_BASE="https://centraspace.app"
-$env:SOCKET_BASE="https://worksphere-api-houssem-hbg4hvhbhvekh0eg.francecentral-01.azurewebsites.net"
-npm run verify:session27-p4
-```
-
-Also `npm run verify:session27` (realtime architecture smoke) — same caveat.
 
 ---
 
