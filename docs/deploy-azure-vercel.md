@@ -99,7 +99,7 @@ npm run start:azure
 | `NODE_ENV` | `production` |
 | `FRONTEND_URL` | Vercel URL (after Part 3; no trailing slash) |
 | `CLOUDINARY_*` | from Cloudinary dashboard |
-| `EMAIL_*` | SMTP when ready (not blocking v1 tag) |
+| `EMAIL_HOST` / `EMAIL_PORT` / `EMAIL_USER` / `EMAIL_PASS` / `EMAIL_FROM` | Configured 2026-07-14 with Brevo SMTP relay (`smtp-relay.brevo.com:587`). `EMAIL_FROM` is the verified sender (`invites@centraspace.app`), separate from `EMAIL_USER` (the SMTP login). Working end-to-end but currently lands in spam — Brevo sender is only single-sender-verified, not domain-authenticated; see `docs/mobile-qa-v1.md`'s 2026-07-14 note |
 | `TURN_USERNAME` | Metered.ca dashboard username |
 | `TURN_CREDENTIAL` | Metered.ca dashboard credential |
 | `TURN_URLS` | Comma-separated: UDP + TCP + TLS URLs from Metered dashboard |

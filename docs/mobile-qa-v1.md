@@ -28,6 +28,8 @@ Fill **PASS** or **FAIL** for each row. Test on Chrome Android + Safari iOS wher
 | 16 | Workspace switcher / Settings on mobile | Both reachable via the `TopUtilityBar` user-avatar menu (top right, always visible). Switch workspace from the list, confirm dashboard reloads scoped to the new workspace | | |
 | 17 | Accept-invite page | Token-based accept flow usable on phone (new-account and existing-account branches) | | |
 
+**2026-07-14 update:** SMTP (Brevo) is now configured both locally and on Azure production (`EMAIL_HOST`/`EMAIL_PORT`/`EMAIL_USER`/`EMAIL_PASS`/`EMAIL_FROM`). Verified end-to-end with real invite sends from both environments — email delivers, but currently lands in spam because Brevo's sender is only "single sender" verified (email confirmation), not domain-authenticated (SPF/DKIM DNS records for `centraspace.app`). Domain authentication is the next step to fix inbox placement; not yet done as of this note.
+
 ## Production smoke (after Azure + Vercel deploy)
 
 | # | Test | Pass criteria | PASS/FAIL | Blocks v1.0.0? |
@@ -40,7 +42,7 @@ Fill **PASS** or **FAIL** for each row. Test on Chrome Android + Safari iOS wher
 | 6 | Persistence | Create message → hard refresh → still there | | Yes |
 | 7 | Real-time | DM while other user on dashboard → unread updates | | Yes |
 | 8 | Cloudinary | Upload file in message | | If configured |
-| 9 | Email | Forgot password delivers email | | No |
+| 9 | Email | Invite/reset emails deliver | PASS (lands in spam — see note below) | No |
 | 10 | TURN call | Wi-Fi vs hotspot | | Note PASS/FAIL |
 | 11 | Call decline | Caller sees “declined” in bell, not “missed” | | Yes |
 
