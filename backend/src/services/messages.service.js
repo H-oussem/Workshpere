@@ -2,6 +2,8 @@ const prisma = require('../utils/prisma');
 const { MESSAGE_SELECT } = require('../utils/messageSelect');
 const { validateAttachments } = require('../utils/attachmentValidation');
 
+const REACTION_EMOJI_SET = new Set(['👍', '❤️', '😂', '😮', '😢', '🙏']);
+
 async function listMessages(channelId, userId, { beforeMessageId, limit = 50 }) {
   const takeLimit = Math.min(parseInt(limit, 10) || 50, 100);
 
@@ -229,10 +231,70 @@ async function setMessagePinned(messageId, userId, role, pinned, workspaceId) {
   };
 }
 
+async function setMessageReaction(messageId, userId, emoji, workspaceId) {
+  if (!REACTION_EMOJI_SET.has(emoji)) {
+    const error = new Error('Invalid reaction emoji');
+    error.status = 400;
+    throw error;
+  }
+
+  const message = await prisma.message.findFirst({
+    where: { id: messageId, deletedAt: null },
+    select: { id: true, channelId: true, channel: { select: { deletedAt: true, workspaceId: true } } },
+  });
+
+  if (
+    !message ||
+    message.channel.deletedAt ||
+    Number(message.channel.workspaceId) !== Number(workspaceId)
+  ) {
+    const error = new Error('The target message entity does not exist or has been modified');
+    error.status = 404;
+    throw error;
+  }
+
+  const membership = await prisma.channelMember.findUnique({
+    where: {
+      channelId_userId: {
+        channelId: message.channelId,
+        userId,
+      },
+    },
+  });
+
+  if (!membership) {
+    const error = new Error('Forbidden: Active membership on message thread channel has been revoked');
+    error.status = 403;
+    throw error;
+  }
+
+  const reactions = await prisma.$transaction(async (tx) => {
+    const existing = await tx.messageReaction.findUnique({
+      where: { messageId_userId: { messageId, userId } },
+    });
+
+    if (existing && existing.emoji === emoji) {
+      await tx.messageReaction.delete({ where: { id: existing.id } });
+    } else if (existing) {
+      await tx.messageReaction.update({ where: { id: existing.id }, data: { emoji } });
+    } else {
+      await tx.messageReaction.create({ data: { messageId, userId, emoji } });
+    }
+
+    return tx.messageReaction.findMany({
+      where: { messageId },
+      select: { id: true, emoji: true, userId: true },
+    });
+  });
+
+  return { messageId, channelId: message.channelId, reactions };
+}
+
 module.exports = {
   listMessages,
   createMessage,
   createCallEventMessage,
   deleteMessage,
   setMessagePinned,
+  setMessageReaction,
 };

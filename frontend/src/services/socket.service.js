@@ -209,12 +209,20 @@ function bindStoreHandlers(sock, storeHandlers) {
     storeHandlers.onMessageDeleted?.(payload);
   });
 
+  sock.on('message_reaction_updated', (payload) => {
+    storeHandlers.onMessageReactionUpdated?.(payload);
+  });
+
   sock.on('channel_member_added', (payload) => {
     storeHandlers.onChannelMemberAdded?.(payload);
   });
 
   sock.on('channel_member_removed', (payload) => {
     storeHandlers.onChannelMemberRemoved?.(payload);
+  });
+
+  sock.on('typing_update', (payload) => {
+    storeHandlers.onTypingUpdate?.(payload);
   });
 
   sock.on('connect', () => {
@@ -421,4 +429,16 @@ export function rejoinActiveChannel(activeChannelId) {
   if (activeChannelId != null) {
     emitChannelJoin(activeChannelId);
   }
+}
+
+export function emitTypingStart(channelId) {
+  const id = Number(channelId);
+  if (Number.isNaN(id) || !socket?.connected) return;
+  socket.emit('typing_start', { channelId: id });
+}
+
+export function emitTypingStop(channelId) {
+  const id = Number(channelId);
+  if (Number.isNaN(id) || !socket?.connected) return;
+  socket.emit('typing_stop', { channelId: id });
 }

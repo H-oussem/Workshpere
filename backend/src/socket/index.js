@@ -7,6 +7,7 @@ const { assertCanPostToChannel } = require('../services/channels.service');
 const { createMessage } = require('../services/messages.service');
 const { registerCallHandlers, scheduleCallDisconnectGrace } = require('./callHandlers');
 const presenceService = require('../services/presence.service');
+const typingService = require('../services/typing.service');
 
 function resolveSocketCorsOrigin() {
   const allowed =
@@ -128,6 +129,46 @@ function initSocket(server) {
       }
     });
 
+    socket.on('typing_start', async ({ channelId }) => {
+      try {
+        const hasAccess = await verifyChannelMembership(channelId);
+        if (!hasAccess) return;
+
+        const cId = parseInt(channelId, 10);
+        if (Number.isNaN(cId)) return;
+
+        typingService.startTyping(cId, socket.user.userId, (expiredChannelId, expiredUserId) => {
+          io.to(`channel:${expiredChannelId}`).emit('typing_update', {
+            channelId: expiredChannelId,
+            userId: expiredUserId,
+            isTyping: false,
+          });
+        });
+
+        io.to(`channel:${cId}`).emit('typing_update', {
+          channelId: cId,
+          userId: socket.user.userId,
+          isTyping: true,
+        });
+      } catch {
+        // Typing is best-effort/ephemeral — no session_error needed on failure.
+      }
+    });
+
+    socket.on('typing_stop', ({ channelId }) => {
+      const cId = parseInt(channelId, 10);
+      if (Number.isNaN(cId)) return;
+
+      const wasTyping = typingService.stopTyping(cId, socket.user.userId);
+      if (wasTyping) {
+        io.to(`channel:${cId}`).emit('typing_update', {
+          channelId: cId,
+          userId: socket.user.userId,
+          isTyping: false,
+        });
+      }
+    });
+
     socket.on('message_send', async ({ channelId, content, attachments }) => {
       try {
         try {
@@ -204,6 +245,10 @@ function initSocket(server) {
     socket.on('disconnect', () => {
       const disconnectedUserId = socket.user?.userId;
       if (!disconnectedUserId) return;
+
+      typingService.stopAllTypingForUser(disconnectedUserId, (channelId, userId) => {
+        io.to(`channel:${channelId}`).emit('typing_update', { channelId, userId, isTyping: false });
+      });
 
       presenceService.trackDisconnection(
         io,

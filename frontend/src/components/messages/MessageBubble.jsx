@@ -1,5 +1,17 @@
+import { useEffect, useRef, useState } from 'react';
 import MessageAttachments from './MessageAttachments';
 import MentionText from './MentionText';
+
+const QUICK_REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+
+function groupReactions(reactions) {
+  const byEmoji = new Map();
+  for (const r of reactions) {
+    if (!byEmoji.has(r.emoji)) byEmoji.set(r.emoji, []);
+    byEmoji.get(r.emoji).push(r.userId);
+  }
+  return [...byEmoji.entries()].map(([emoji, userIds]) => ({ emoji, userIds, count: userIds.length }));
+}
 
 function formatMessageTime(isoString) {
   if (!isoString) return '';
@@ -76,9 +88,72 @@ function PinButton({ isPinned, onToggle, className = '' }) {
   );
 }
 
+function ReactionTriggerButton({ myEmoji, onSelect }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const containerRef = useRef(null);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    function handleClickOutside(e) {
+      if (containerRef.current && !containerRef.current.contains(e.target)) setIsOpen(false);
+    }
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [isOpen]);
+
+  return (
+    <div className="relative" ref={containerRef}>
+      <button
+        type="button"
+        onClick={() => setIsOpen((v) => !v)}
+        title="React"
+        aria-label="Add reaction"
+        className="rounded-md p-1 text-ink-muted transition-colors hover:bg-warm-surface hover:text-accent-warm"
+      >
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="h-3.5 w-3.5"
+          aria-hidden="true"
+        >
+          <circle cx="12" cy="12" r="9" />
+          <path d="M8 14s1.5 2 4 2 4-2 4-2" />
+          <path d="M9 9h.01M15 9h.01" />
+        </svg>
+      </button>
+      {isOpen && (
+        <div className="absolute bottom-full z-50 mb-1 flex items-center gap-1 rounded-full border border-stone-200/60 bg-card-base px-2 py-1.5 shadow-premium-lg">
+          {QUICK_REACTIONS.map((emoji) => (
+            <button
+              key={emoji}
+              type="button"
+              onClick={() => {
+                onSelect(emoji);
+                setIsOpen(false);
+              }}
+              aria-label={`React with ${emoji}`}
+              className={`flex h-7 w-7 items-center justify-center rounded-full text-base transition-transform hover:scale-125 ${
+                myEmoji === emoji ? 'bg-accent-warm/10' : ''
+              }`}
+            >
+              {emoji}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function MessageBubble({
   message,
   isOwn,
+  currentUserId,
   channelMembers = [],
   canDelete = false,
   onDelete,
@@ -87,6 +162,7 @@ function MessageBubble({
   onPinToggle,
   peerLastReadAt = null,
   showReadReceipt = false,
+  onReactionToggle,
 }) {
   const hasText = Boolean(message.content?.trim());
   const hasAttachments = message.attachments?.length > 0;
@@ -95,6 +171,7 @@ function MessageBubble({
     isOwn &&
     peerLastReadAt &&
     new Date(peerLastReadAt) >= new Date(message.createdAt);
+  const myReaction = message.reactions?.find((r) => Number(r.userId) === Number(currentUserId));
 
   return (
     <div className={`group flex ${isOwn ? 'justify-end' : 'justify-start'}`}>
@@ -103,12 +180,18 @@ function MessageBubble({
           <p className="mb-1 px-0.5 text-xs font-medium text-ink-muted">{message.sender.name}</p>
         )}
 
-        {(canPin || (canDelete && onDelete)) && (
+        {(canPin || (canDelete && onDelete) || onReactionToggle) && (
           <div
-            className={`absolute -top-1 flex gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 ${
-              isOwn ? '-left-14' : '-right-14'
+            className={`absolute -top-1 flex items-center gap-0.5 rounded-lg border border-stone-200/60 bg-card-base p-0.5 opacity-0 shadow-dropdown transition-opacity group-hover:opacity-100 ${
+              isOwn ? '-left-24' : '-right-24'
             }`}
           >
+            {onReactionToggle && (
+              <ReactionTriggerButton
+                myEmoji={myReaction?.emoji}
+                onSelect={(emoji) => onReactionToggle(message.id, emoji)}
+              />
+            )}
             {canPin && onPinToggle && (
               <PinButton
                 isPinned={isPinned}
@@ -170,6 +253,35 @@ function MessageBubble({
               attachments={message.attachments}
               variant="natural"
             />
+          </div>
+        )}
+
+        {message.reactions?.length > 0 && (
+          <div className={`mt-1 flex flex-wrap gap-1 ${isOwn ? 'justify-end' : 'justify-start'}`}>
+            {groupReactions(message.reactions).map(({ emoji, userIds, count }) => {
+              const isMine = userIds.some((uid) => Number(uid) === Number(currentUserId));
+              const names = userIds
+                .map((uid) => channelMembers.find((m) => Number(m.id) === Number(uid))?.name)
+                .filter(Boolean);
+              const tooltip =
+                names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} others` : names.join(', ');
+              return (
+                <button
+                  key={emoji}
+                  type="button"
+                  onClick={() => onReactionToggle?.(message.id, emoji)}
+                  title={tooltip}
+                  className={`flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-xs transition-colors ${
+                    isMine
+                      ? 'border-accent-warm/40 bg-accent-warm/10 text-accent-warm'
+                      : 'border-stone-200/60 bg-warm-surface text-ink-muted hover:bg-stone-100'
+                  }`}
+                >
+                  <span>{emoji}</span>
+                  <span className="font-medium">{count}</span>
+                </button>
+              );
+            })}
           </div>
         )}
 

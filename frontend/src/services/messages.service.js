@@ -57,6 +57,11 @@ export async function setMessagePinned(messageId, pinned) {
   return data.data.message;
 }
 
+export async function setMessageReaction(messageId, emoji) {
+  const { data } = await api.post(`/api/messages/${messageId}/reactions`, { emoji });
+  return data.data; // { messageId, channelId, reactions }
+}
+
 export async function deleteMessage(messageId) {
   const { data } = await api.delete(`/api/messages/${messageId}`);
   return data.data;

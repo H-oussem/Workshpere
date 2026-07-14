@@ -1,6 +1,7 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { uploadFile } from '../../services/uploads.service';
 import { ATTACHMENT_MAX_BYTES, formatFileSize, formatMaxAttachmentSize, isImageAttachment } from '../../utils/fileDisplay';
+import useMessagesStore from '../../store/messagesStore';
 
 const MAX_LENGTH = 5000;
 const MAX_FILES = 5;
@@ -42,6 +43,22 @@ function MessageComposer({
   const [sendError, setSendError] = useState('');
   const [mentionPicker, setMentionPicker] = useState(null);
   const [mentionHighlight, setMentionHighlight] = useState(0);
+
+  const sendTypingStart = useMessagesStore((state) => state.sendTypingStart);
+  const sendTypingStop = useMessagesStore((state) => state.sendTypingStop);
+  const activeChannelId = useMessagesStore((state) => state.activeChannelId);
+  const typingStopTimerRef = useRef(null);
+  const isTypingRef = useRef(false);
+
+  useEffect(() => {
+    return () => {
+      if (typingStopTimerRef.current) {
+        clearTimeout(typingStopTimerRef.current);
+        typingStopTimerRef.current = null;
+      }
+      isTypingRef.current = false;
+    };
+  }, [activeChannelId]);
 
   const mentionCandidates = useMemo(() => {
     if (!mentionPicker) return [];
@@ -111,6 +128,15 @@ function MessageComposer({
       setDraftText('');
       setPendingFiles([]);
 
+      if (typingStopTimerRef.current) {
+        clearTimeout(typingStopTimerRef.current);
+        typingStopTimerRef.current = null;
+      }
+      if (isTypingRef.current) {
+        isTypingRef.current = false;
+        sendTypingStop();
+      }
+
       await onSend({ content, attachments });
       requestAnimationFrame(() => {
         textareaRef.current?.focus();
@@ -118,7 +144,7 @@ function MessageComposer({
     } catch (err) {
       setSendError(err.response?.data?.error || err.message || 'Failed to send message');
     }
-  }, [onSend, isReadOnly, isSending, isUploading, draftText, pendingFiles, uploadSingleFile]);
+  }, [onSend, isReadOnly, isSending, isUploading, draftText, pendingFiles, uploadSingleFile, sendTypingStop]);
 
   const insertMention = useCallback(
     (member) => {
@@ -185,6 +211,22 @@ function MessageComposer({
       setMentionHighlight(0);
     } else {
       setMentionPicker(null);
+    }
+
+    if (el.value.trim()) {
+      if (!isTypingRef.current) {
+        isTypingRef.current = true;
+        sendTypingStart();
+      }
+      if (typingStopTimerRef.current) clearTimeout(typingStopTimerRef.current);
+      typingStopTimerRef.current = setTimeout(() => {
+        isTypingRef.current = false;
+        sendTypingStop();
+      }, 2750);
+    } else if (isTypingRef.current) {
+      if (typingStopTimerRef.current) clearTimeout(typingStopTimerRef.current);
+      isTypingRef.current = false;
+      sendTypingStop();
     }
   };
 

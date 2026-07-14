@@ -5,6 +5,8 @@ import {
   disconnectSocket,
   emitChannelJoin,
   emitChannelLeave,
+  emitTypingStart,
+  emitTypingStop,
   rejoinActiveChannel as socketRejoinActiveChannel,
   waitForSocketConnected,
 } from '../services/socket.service';
@@ -17,6 +19,7 @@ import useDashboardStore from './dashboardStore';
 import useSocketStore from './socketStore';
 
 const MESSAGE_LIMIT = 50;
+const CLIENT_TYPING_EXPIRY_MS = 5000; // slightly under the server's 6s safety-net timeout
 
 function getLastMessagePreview(message) {
   if (message?.type === 'CALL_EVENT' || message?.callLogId != null) {
@@ -134,6 +137,7 @@ const useMessagesStore = create((set, get) => ({
   isNewMessageModalOpen: false,
   isGroupMembersModalOpen: false,
   groupMembersModalChannelId: null,
+  typingByChannelId: {},
 
   clearError: () => set({ error: null }),
 
@@ -309,6 +313,7 @@ const useMessagesStore = create((set, get) => ({
       isSending: false,
       error: null,
       isSocketInitialized: false,
+      typingByChannelId: {},
     });
   },
 
@@ -316,6 +321,7 @@ const useMessagesStore = create((set, get) => ({
     const { activeChannelId } = get();
     if (!activeChannelId) return;
     emitChannelLeave(activeChannelId);
+    emitTypingStop(activeChannelId);
     set({ activeChannelId: null });
   },
 
@@ -359,6 +365,7 @@ const useMessagesStore = create((set, get) => ({
 
     if (activeChannelId) {
       emitChannelLeave(activeChannelId);
+      emitTypingStop(activeChannelId);
     }
 
     set((state) => ({
@@ -558,6 +565,60 @@ const useMessagesStore = create((set, get) => ({
     }
   },
 
+  toggleReaction: async (messageId, emoji) => {
+    const id = Number(messageId);
+    const { activeChannelId, messagesByChannelId } = get();
+    if (!activeChannelId) return null;
+
+    const channelId = Number(activeChannelId);
+    const existing = messagesByChannelId[channelId] || [];
+    const previous = existing.find((m) => Number(m.id) === id);
+    if (!previous) return null;
+
+    const authUserId = useAuthStore.getState().user?.id;
+    const prevReactions = previous.reactions || [];
+    const mine = prevReactions.find((r) => Number(r.userId) === Number(authUserId));
+
+    let optimisticReactions;
+    if (mine && mine.emoji === emoji) {
+      optimisticReactions = prevReactions.filter((r) => Number(r.userId) !== Number(authUserId));
+    } else if (mine) {
+      optimisticReactions = prevReactions.map((r) =>
+        Number(r.userId) === Number(authUserId) ? { ...r, emoji } : r
+      );
+    } else {
+      optimisticReactions = [
+        ...prevReactions,
+        { id: `temp-${id}-${authUserId}`, emoji, userId: authUserId },
+      ];
+    }
+
+    const optimistic = existing.map((m) =>
+      Number(m.id) === id ? { ...m, reactions: optimisticReactions } : m
+    );
+    set((state) => ({
+      messagesByChannelId: { ...state.messagesByChannelId, [channelId]: optimistic },
+    }));
+
+    try {
+      const result = await messagesService.setMessageReaction(id, emoji);
+      set((state) => {
+        const current = state.messagesByChannelId[channelId] || [];
+        const merged = current.map((m) =>
+          Number(m.id) === id ? { ...m, reactions: result.reactions } : m
+        );
+        return { messagesByChannelId: { ...state.messagesByChannelId, [channelId]: merged } };
+      });
+      return result;
+    } catch (err) {
+      set((state) => ({
+        messagesByChannelId: { ...state.messagesByChannelId, [channelId]: existing },
+        error: err.response?.data?.error || 'Failed to update reaction',
+      }));
+      throw err;
+    }
+  },
+
   deleteMessage: async (messageId) => {
     const id = Number(messageId);
     const { activeChannelId, messagesByChannelId } = get();
@@ -591,6 +652,16 @@ const useMessagesStore = create((set, get) => ({
       }));
       throw err;
     }
+  },
+
+  sendTypingStart: () => {
+    const { activeChannelId } = get();
+    if (activeChannelId != null) emitTypingStart(activeChannelId);
+  },
+
+  sendTypingStop: () => {
+    const { activeChannelId } = get();
+    if (activeChannelId != null) emitTypingStop(activeChannelId);
   },
 
   initGlobalSocket: () => {
@@ -776,6 +847,40 @@ const useMessagesStore = create((set, get) => ({
         }
       },
 
+      onTypingUpdate: ({ channelId, userId, isTyping }) => {
+        const cId = Number(channelId);
+        const uid = Number(userId);
+        if (Number.isNaN(cId) || Number.isNaN(uid)) return;
+
+        set((state) => {
+          const channelTyping = { ...(state.typingByChannelId[cId] || {}) };
+          if (isTyping) {
+            channelTyping[uid] = Date.now() + CLIENT_TYPING_EXPIRY_MS;
+          } else {
+            delete channelTyping[uid];
+          }
+          return { typingByChannelId: { ...state.typingByChannelId, [cId]: channelTyping } };
+        });
+      },
+
+      onMessageReactionUpdated: ({ messageId, channelId, reactions }) => {
+        const cId = Number(channelId);
+        const mId = Number(messageId);
+        if (Number.isNaN(cId) || Number.isNaN(mId)) return;
+
+        set((state) => {
+          const cached = state.messagesByChannelId[cId];
+          if (!cached) return state;
+
+          return {
+            messagesByChannelId: {
+              ...state.messagesByChannelId,
+              [cId]: cached.map((m) => (Number(m.id) === mId ? { ...m, reactions } : m)),
+            },
+          };
+        });
+      },
+
       onMessageDeleted: ({ id, channelId }) => {
         const cId = Number(channelId);
         const messageId = Number(id);
@@ -802,5 +907,14 @@ const useMessagesStore = create((set, get) => ({
     await get().connectGlobalSocket();
   },
 }));
+
+export function selectTypingUserIds(state, channelId, currentUserId) {
+  const cId = Number(channelId);
+  const channelTyping = state.typingByChannelId[cId] || {};
+  const now = Date.now();
+  return Object.entries(channelTyping)
+    .filter(([uid, expiresAt]) => expiresAt > now && Number(uid) !== Number(currentUserId))
+    .map(([uid]) => Number(uid));
+}
 
 export default useMessagesStore;

@@ -35,6 +35,7 @@ function normalizeItem(item) {
     createdAt: item.createdAt,
     isPinned: item.isPinned,
     attachments: item.attachments,
+    reactions: item.reactions,
     type: item.type,
     callLogId: item.callLogId,
     callLog: item.callLog,
@@ -115,6 +116,7 @@ function DmItem({
   canDelete,
   onDelete,
   peerLastReadAt,
+  onReactionToggle,
 }) {
   const message = {
     ...item,
@@ -125,6 +127,7 @@ function DmItem({
     <MessageBubble
       message={message}
       isOwn={isOwnMessage(message, currentUserId)}
+      currentUserId={currentUserId}
       channelMembers={channelMembers}
       canPin={canPin}
       isPinned={Boolean(item.isPinned)}
@@ -133,6 +136,7 @@ function DmItem({
       onDelete={onDelete}
       peerLastReadAt={peerLastReadAt}
       showReadReceipt
+      onReactionToggle={onReactionToggle}
     />
   );
 }
@@ -258,6 +262,7 @@ function MessageStreamItems({
   canDeleteMessage,
   onDelete,
   peerLastReadAt = null,
+  onReactionToggle,
 }) {
   return (
     <>
@@ -279,6 +284,7 @@ function MessageStreamItems({
               canDelete={canDelete}
               onDelete={onDelete}
               peerLastReadAt={peerLastReadAt}
+              onReactionToggle={onReactionToggle}
             />
           );
         }

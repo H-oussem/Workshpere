@@ -108,4 +108,39 @@ router.patch(
   }
 );
 
+router.post(
+  '/:messageId/reactions',
+  param('messageId').isInt(),
+  body('emoji').isString().isLength({ min: 1, max: 8 }).notEmpty(),
+  handleValidation,
+  async (req, res) => {
+    try {
+      const result = await messagesService.setMessageReaction(
+        parseInt(req.params.messageId, 10),
+        req.user.userId,
+        req.body.emoji,
+        req.user.activeWorkspaceId
+      );
+
+      const io = req.app.get('io');
+      const payload = {
+        messageId: result.messageId,
+        channelId: result.channelId,
+        reactions: result.reactions,
+      };
+
+      io.to(`channel:${result.channelId}`).emit('message_reaction_updated', payload);
+
+      const memberIds = await getChannelMemberUserIds(result.channelId);
+      for (const userId of memberIds) {
+        io.to(`user:${userId}`).emit('message_reaction_updated', payload);
+      }
+
+      return res.status(200).json({ success: true, data: payload });
+    } catch (error) {
+      return res.status(error.status || 500).json({ success: false, error: error.message });
+    }
+  }
+);
+
 module.exports = router;

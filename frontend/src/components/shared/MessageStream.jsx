@@ -3,6 +3,7 @@ import MessageComposer from '../messages/MessageComposer';
 import PinnedAnnouncementsPanel from '../messages/PinnedAnnouncementsPanel';
 import MessageStreamItems from './MessageStreamItems';
 import EmptyState from './EmptyState';
+import TypingIndicator from './TypingIndicator';
 
 const SKELETON_COUNT = 8;
 
@@ -31,6 +32,7 @@ function MessageStream({
   canDeleteMessage,
   onDelete,
   peerLastReadAt = null,
+  onReactionToggle,
 }) {
   const scrollContainerRef = useRef(null);
   const isFirstLoadRef = useRef(true);
@@ -158,12 +160,15 @@ function MessageStream({
           canDeleteMessage={canDeleteMessage}
           onDelete={onDelete}
           peerLastReadAt={peerLastReadAt}
+          onReactionToggle={onReactionToggle}
         />
 
         {showAttachments && (
           <p className="sr-only">Attachments supported</p>
         )}
       </div>
+
+      <TypingIndicator channelMembers={channelMembers} />
 
       <MessageComposer
         onSend={onSend}

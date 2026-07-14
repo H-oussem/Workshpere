@@ -60,6 +60,7 @@ function MessageThread({ channelId, showMobileBack = false }) {
     .filter(Boolean);
   const pinMessage = useMessagesStore((state) => state.pinMessage);
   const deleteMessage = useMessagesStore((state) => state.deleteMessage);
+  const toggleReaction = useMessagesStore((state) => state.toggleReaction);
   const openGroupMembersModal = useMessagesStore((state) => state.openGroupMembersModal);
   const removeGroupMember = useMessagesStore((state) => state.removeGroupMember);
   const deactivateChannel = useMessagesStore((state) => state.deactivateChannel);
@@ -88,6 +89,10 @@ function MessageThread({ channelId, showMobileBack = false }) {
 
   const handleDeleteRequest = (messageId) => {
     setPendingDeleteId(messageId);
+  };
+
+  const handleReactionToggle = (messageId, emoji) => {
+    toggleReaction(messageId, emoji);
   };
 
   const handleCancelDelete = () => {
@@ -211,6 +216,7 @@ function MessageThread({ channelId, showMobileBack = false }) {
         onPinToggle={handlePinToggle}
         canDeleteMessage={canDeleteMessage}
         onDelete={handleDeleteRequest}
+        onReactionToggle={handleReactionToggle}
       />
 
       <ConfirmDialog

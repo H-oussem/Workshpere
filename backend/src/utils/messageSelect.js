@@ -25,6 +25,9 @@ const MESSAGE_SELECT = {
     select: CALL_LOG_SELECT,
   },
   attachments: true,
+  reactions: {
+    select: { id: true, emoji: true, userId: true },
+  },
 };
 
 module.exports = {

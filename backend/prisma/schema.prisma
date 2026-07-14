@@ -169,6 +169,7 @@ model User {
   channels             ChannelMember[]
   sentMessages         Message[]
   messageReads         MessageRead[]
+  messageReactions     MessageReaction[]
   assignedTasks        Task[]             @relation("AssignedTasks")
   projectMemberships   ProjectMember[]
   eventParticipants    EventParticipant[]
@@ -230,6 +231,7 @@ model Message {
   callLog     CallLog?      @relation(fields: [callLogId], references: [id])
   attachments Attachment[]
   reads       MessageRead[]
+  reactions   MessageReaction[]
 }
 
 model MessageRead {
@@ -237,6 +239,19 @@ model MessageRead {
   messageId Int
   userId    Int
   readAt    DateTime @default(now())
+
+  message Message @relation(fields: [messageId], references: [id])
+  user    User    @relation(fields: [userId], references: [id])
+
+  @@unique([messageId, userId])
+}
+
+model MessageReaction {
+  id        Int      @id @default(autoincrement())
+  messageId Int
+  userId    Int
+  emoji     String
+  createdAt DateTime @default(now())
 
   message Message @relation(fields: [messageId], references: [id])
   user    User    @relation(fields: [userId], references: [id])
