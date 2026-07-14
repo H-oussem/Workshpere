@@ -110,6 +110,7 @@ function SettingsMembers() {
     setInvites((prev) => [invite, ...prev.filter((i) => i.email !== invite.email)]);
     setSuccessMessage(`Invite email sent to ${invite.email}.`);
     setTimeout(() => setSuccessMessage(''), 6000);
+    return invite;
   }
 
   async function handleRevoke(invite) {

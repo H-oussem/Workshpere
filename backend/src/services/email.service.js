@@ -233,6 +233,7 @@ async function sendBatchedChatMentionEmail({ to, name, events }) {
 }
 
 module.exports = {
+  buildInviteUrl,
   sendPasswordResetEmail,
   sendInviteEmail,
   sendTaskAssignedEmail,

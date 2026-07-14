@@ -3,7 +3,7 @@ const prisma = require('../utils/prisma');
 const { PROFILE_SELECT, composeUserWithMembership } = require('../utils/userSelect');
 const { provisionUser, joinAnnouncementChannel } = require('../utils/userProvisioning');
 const emailTokenService = require('./emailToken.service');
-const { sendInviteEmail } = require('./email.service');
+const { sendInviteEmail, buildInviteUrl } = require('./email.service');
 
 const INVITE_TTL_MS = 48 * 60 * 60 * 1000;
 
@@ -190,6 +190,10 @@ async function inviteUser(actorId, workspaceId, { name, email, role, department 
     role: invite.role,
     department: invite.department,
     expiresAt: invite.expiresAt,
+    // Only ever available at creation time — tokenHash is one-way, so this
+    // can't be reconstructed later. Lets the admin manually share the link
+    // as a fallback if the invite email doesn't arrive.
+    inviteUrl: buildInviteUrl(rawToken),
   };
 }
 

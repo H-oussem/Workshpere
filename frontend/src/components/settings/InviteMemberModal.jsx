@@ -20,6 +20,8 @@ function InviteMemberModal({ isOpen, onClose, onInvite }) {
   const [department, setDepartment] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [sentInvite, setSentInvite] = useState(null);
+  const [linkCopied, setLinkCopied] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -38,6 +40,8 @@ function InviteMemberModal({ isOpen, onClose, onInvite }) {
       setDepartment('');
       setError('');
       setIsSubmitting(false);
+      setSentInvite(null);
+      setLinkCopied(false);
     }
   }, [isOpen]);
 
@@ -50,17 +54,28 @@ function InviteMemberModal({ isOpen, onClose, onInvite }) {
     setIsSubmitting(true);
     setError('');
     try {
-      await onInvite({
+      const invite = await onInvite({
         name: name.trim(),
         email: email.trim(),
         role,
         department: department || undefined,
       });
-      onClose();
+      setSentInvite(invite);
     } catch (err) {
       setError(err.response?.data?.error || err.message || 'Failed to invite member');
     } finally {
       setIsSubmitting(false);
+    }
+  }
+
+  async function handleCopyLink() {
+    if (!sentInvite?.inviteUrl) return;
+    try {
+      await navigator.clipboard.writeText(sentInvite.inviteUrl);
+      setLinkCopied(true);
+      setTimeout(() => setLinkCopied(false), 2000);
+    } catch {
+      setError('Could not copy automatically — select and copy the link manually.');
     }
   }
 
@@ -89,6 +104,50 @@ function InviteMemberModal({ isOpen, onClose, onInvite }) {
           </button>
         </div>
 
+        {sentInvite ? (
+          <div className="space-y-4">
+            <p className="text-sm text-ink-primary">
+              Invite email sent to <span className="font-medium">{sentInvite.email}</span>. If it
+              doesn&apos;t arrive, share this link directly — it works the same way and expires in
+              48 hours.
+            </p>
+
+            <div>
+              <label htmlFor="invite-link" className="mb-1 block text-sm text-ink-muted">
+                Invite link
+              </label>
+              <div className="flex gap-2">
+                <input
+                  id="invite-link"
+                  type="text"
+                  readOnly
+                  value={sentInvite.inviteUrl || ''}
+                  onFocus={(e) => e.target.select()}
+                  className={`${INPUT_CLASS} font-mono text-xs`}
+                />
+                <button
+                  type="button"
+                  onClick={handleCopyLink}
+                  className="shrink-0 rounded-lg border border-stone-200/60 px-3 py-2 text-sm font-medium text-ink-primary hover:bg-warm-surface"
+                >
+                  {linkCopied ? 'Copied' : 'Copy'}
+                </button>
+              </div>
+            </div>
+
+            {error && <p className="text-sm text-semantic-error">{error}</p>}
+
+            <div className="flex justify-end pt-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-lg bg-accent-warm px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        ) : (
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label htmlFor="invite-name" className="mb-1 block text-sm text-ink-muted">
@@ -165,6 +224,7 @@ function InviteMemberModal({ isOpen, onClose, onInvite }) {
             </button>
           </div>
         </form>
+        )}
       </div>
     </div>
   );
