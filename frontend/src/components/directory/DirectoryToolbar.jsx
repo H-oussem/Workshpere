@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import useDirectoryStore from '../../store/directoryStore';
 import useWorkspaceStore, { selectWorkspaceDepartments } from '../../store/workspaceStore';
 
-function DirectoryToolbar() {
+function DirectoryToolbar({ resultCount = null }) {
   const searchQuery = useDirectoryStore((state) => state.searchQuery);
   const departmentFilter = useDirectoryStore((state) => state.departmentFilter);
   const viewMode = useDirectoryStore((state) => state.viewMode);
@@ -66,9 +66,16 @@ function DirectoryToolbar() {
       </div>
 
       <div className="mt-3 overflow-x-auto">
-        <p className="mb-2 text-[11px] font-medium uppercase tracking-wide text-ink-muted">
-          Department
-        </p>
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <p className="text-[11px] font-medium uppercase tracking-wide text-ink-muted">
+            Department
+          </p>
+          {resultCount !== null && (
+            <p className="shrink-0 text-xs text-ink-muted">
+              {resultCount} {resultCount === 1 ? 'person' : 'people'}
+            </p>
+          )}
+        </div>
         <div className="flex flex-wrap gap-2">
           {departmentFilters.map((dept) => {
             const isActive =

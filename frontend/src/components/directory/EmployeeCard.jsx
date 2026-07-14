@@ -4,11 +4,78 @@ import useAuthStore from '../../store/authStore';
 import useCallsStore from '../../store/callsStore';
 import useSocketStore from '../../store/socketStore';
 import { useClickOutside } from '../../hooks/useClickOutside';
+import { formatPresenceLabel, PRESENCE_STATUS_COLORS } from '../../utils/presenceDisplay';
 import AvatarWithPresence from '../shared/AvatarWithPresence';
 
 function formatRole(role) {
   if (!role) return '';
   return role.charAt(0) + role.slice(1).toLowerCase();
+}
+
+function RolePill({ role }) {
+  const isAdmin = role === 'ADMIN';
+  return (
+    <span
+      className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+        isAdmin
+          ? 'bg-accent-warm/10 text-accent-warm ring-1 ring-inset ring-accent-warm/20'
+          : 'bg-warm-surface text-ink-muted'
+      }`}
+    >
+      {formatRole(role)}
+    </span>
+  );
+}
+
+function PresenceLabel({ status }) {
+  const dotColor = PRESENCE_STATUS_COLORS[status] || PRESENCE_STATUS_COLORS.OFFLINE;
+  const isOffline = !status || status === 'OFFLINE';
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 text-xs ${
+        isOffline ? 'text-ink-muted' : 'text-ink-primary'
+      }`}
+    >
+      <span className={`h-2 w-2 shrink-0 rounded-full ${dotColor}`} aria-hidden="true" />
+      {formatPresenceLabel(status)}
+    </span>
+  );
+}
+
+function PhoneIcon({ className }) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
+    </svg>
+  );
+}
+
+function MessageIcon({ className }) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+    </svg>
+  );
 }
 
 function EmployeeCard({ user, viewMode = 'grid' }) {
@@ -39,6 +106,12 @@ function EmployeeCard({ user, viewMode = 'grid' }) {
     document.addEventListener('keydown', handleEscape);
     return () => document.removeEventListener('keydown', handleEscape);
   }, [showInfo, closeInfo]);
+
+  function handleMessageClick(e) {
+    e.stopPropagation();
+    closeInfo();
+    navigate(`/messages?dmUserId=${user.id}`);
+  }
 
   function handleCallClick(e) {
     e.stopPropagation();
@@ -81,7 +154,7 @@ function EmployeeCard({ user, viewMode = 'grid' }) {
   const infoPopover = showInfo && (
     <div
       ref={popoverRef}
-      className="absolute right-3 top-10 z-20 w-56 rounded-lg border border-stone-200/60 bg-card-base p-3 shadow-dropdown"
+      className="absolute right-3 top-10 z-20 w-56 animate-scale-in rounded-lg border border-stone-200/60 bg-card-base p-3 shadow-dropdown"
       onClick={(e) => e.stopPropagation()}
       role="dialog"
       aria-label="Employee details"
@@ -113,43 +186,41 @@ function EmployeeCard({ user, viewMode = 'grid' }) {
           </svg>
         </button>
       </div>
-      <p className="text-xs font-medium text-ink-primary">{user.email}</p>
+      <p className="break-all text-xs font-medium text-ink-primary">{user.email}</p>
       <p className="mt-2 text-xs text-ink-muted">{user.bio || 'No bio provided.'}</p>
-      {!isCurrentUser && (
-        <button
-          type="button"
-          onClick={handleCallClick}
-          disabled={isCallActive() || !isSocketConnected}
-          title={isSocketConnected ? 'Voice call' : disconnectedTitle}
-          aria-label={isSocketConnected ? `Call ${user.name}` : disconnectedTitle}
-          className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg border border-stone-200/60 px-3 py-2 text-xs font-medium text-ink-primary transition-colors hover:bg-warm-surface disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className="h-3.5 w-3.5"
-            aria-hidden="true"
-          >
-            <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
-          </svg>
-          Call
-        </button>
-      )}
     </div>
   );
 
   const avatar = <AvatarWithPresence user={user} size="md" />;
 
+  const actionButtonClass =
+    'flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-stone-200/60 px-3 py-1.5 text-xs font-medium text-ink-primary transition-colors hover:border-accent-warm/40 hover:bg-warm-surface disabled:cursor-not-allowed disabled:opacity-50';
+
+  const cardActions = !isCurrentUser && (
+    <div className="mt-3 flex items-center gap-2">
+      <button type="button" onClick={handleMessageClick} className={actionButtonClass}>
+        <MessageIcon className="h-3.5 w-3.5" />
+        Message
+      </button>
+      <button
+        type="button"
+        onClick={handleCallClick}
+        disabled={isCallActive() || !isSocketConnected}
+        title={isSocketConnected ? 'Voice call' : disconnectedTitle}
+        aria-label={isSocketConnected ? `Call ${user.name}` : disconnectedTitle}
+        className={actionButtonClass}
+      >
+        <PhoneIcon className="h-3.5 w-3.5" />
+        Call
+      </button>
+    </div>
+  );
+
   if (viewMode === 'list') {
     return (
       <article
         onClick={handleCardClick}
-        className="relative flex cursor-pointer items-center gap-4 rounded-xl border border-stone-200/60 bg-card-base p-4 transition-all duration-200 hover:scale-[1.01] hover:shadow-card-hover"
+        className="group relative flex cursor-pointer items-center gap-4 rounded-xl border border-stone-200/60 bg-card-base p-4 transition-all duration-200 hover:border-accent-warm/30 hover:shadow-card-hover"
       >
         {infoButton}
         {infoPopover}
@@ -158,17 +229,37 @@ function EmployeeCard({ user, viewMode = 'grid' }) {
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="font-semibold text-ink-primary">{user.name}</h3>
             {youBadge}
-            <span className="rounded-full bg-warm-surface px-2 py-0.5 text-xs text-ink-muted">
-              {formatRole(user.role)}
-            </span>
+            <RolePill role={user.role} />
+            {user.department && (
+              <span className="text-xs text-ink-muted">· {user.department}</span>
+            )}
           </div>
-          {user.department && (
-            <p className="mt-0.5 text-xs text-ink-muted">{user.department}</p>
-          )}
-          {user.bio && (
-            <p className="mt-1 line-clamp-1 text-xs text-ink-muted">{user.bio}</p>
-          )}
+          <div className="mt-1">
+            <PresenceLabel status={user.status} />
+          </div>
         </div>
+        {!isCurrentUser && (
+          <div className="hidden shrink-0 items-center gap-2 sm:flex">
+            <button
+              type="button"
+              onClick={handleMessageClick}
+              aria-label={`Message ${user.name}`}
+              className="flex h-9 w-9 items-center justify-center rounded-lg border border-stone-200/60 text-ink-muted transition-colors hover:border-accent-warm/40 hover:bg-warm-surface hover:text-ink-primary"
+            >
+              <MessageIcon className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={handleCallClick}
+              disabled={isCallActive() || !isSocketConnected}
+              title={isSocketConnected ? 'Voice call' : disconnectedTitle}
+              aria-label={isSocketConnected ? `Call ${user.name}` : disconnectedTitle}
+              className="flex h-9 w-9 items-center justify-center rounded-lg border border-stone-200/60 text-ink-muted transition-colors hover:border-accent-warm/40 hover:bg-warm-surface hover:text-ink-primary disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <PhoneIcon className="h-4 w-4" />
+            </button>
+          </div>
+        )}
       </article>
     );
   }
@@ -176,7 +267,7 @@ function EmployeeCard({ user, viewMode = 'grid' }) {
   return (
     <article
       onClick={handleCardClick}
-      className="relative cursor-pointer rounded-xl border border-stone-200/60 bg-card-base p-4 transition-all duration-200 hover:scale-[1.01] hover:shadow-card-hover"
+      className="group relative flex cursor-pointer flex-col rounded-xl border border-stone-200/60 bg-card-base p-4 transition-all duration-200 hover:border-accent-warm/30 hover:shadow-card-hover"
     >
       {infoButton}
       {infoPopover}
@@ -185,15 +276,19 @@ function EmployeeCard({ user, viewMode = 'grid' }) {
         <h3 className="font-semibold text-ink-primary">{user.name}</h3>
         {youBadge}
       </div>
-      <span className="mt-1 inline-block rounded-full bg-warm-surface px-2 py-0.5 text-xs text-ink-muted">
-        {formatRole(user.role)}
-      </span>
-      {user.department && (
-        <p className="mt-2 text-xs text-ink-muted">{user.department}</p>
-      )}
+      <div className="mt-1.5">
+        <PresenceLabel status={user.status} />
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <RolePill role={user.role} />
+        {user.department && (
+          <span className="text-xs text-ink-muted">{user.department}</span>
+        )}
+      </div>
       {user.bio && (
         <p className="mt-2 line-clamp-2 text-xs text-ink-muted">{user.bio}</p>
       )}
+      {cardActions}
     </article>
   );
 }
