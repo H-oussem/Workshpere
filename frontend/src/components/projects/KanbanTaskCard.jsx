@@ -1,30 +1,13 @@
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { formatDeadline } from '../../utils/taskDisplay';
+import { formatDeadline, isTaskOverdue } from '../../utils/taskDisplay';
 import TaskPriorityBadge from './TaskPriorityBadge';
-
-const STATUS_COLORS = {
-  AVAILABLE: 'bg-status-available',
-  BUSY: 'bg-status-busy',
-  MEETING: 'bg-status-meeting',
-  REMOTE: 'bg-status-remote',
-  OFFLINE: 'bg-status-offline',
-};
-
-function getInitials(name) {
-  if (!name) return '?';
-  return name
-    .split(' ')
-    .map((part) => part[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
-}
+import AvatarWithPresence from '../shared/AvatarWithPresence';
 
 function KanbanTaskCardContent({ task, onClick, isDragOverlay = false, style, dragHandleProps }) {
   const assignee = task.assignee;
-  const statusColor = STATUS_COLORS[assignee?.status] || STATUS_COLORS.OFFLINE;
   const commentCount = task._count?.comments ?? 0;
+  const overdue = isTaskOverdue(task.deadline, task.status);
 
   const cardClass = isDragOverlay
     ? 'bg-stone-100/50 border-2 border-dashed border-stone-300/80 shadow-none'
@@ -52,29 +35,19 @@ function KanbanTaskCardContent({ task, onClick, isDragOverlay = false, style, dr
 
       <div className="mt-3 flex items-center justify-between">
         {task.deadline ? (
-          <span className="text-[10px] text-ink-muted">{formatDeadline(task.deadline)}</span>
+          <span
+            className={`text-[10px] font-medium ${
+              overdue ? 'text-semantic-error' : 'text-ink-muted'
+            }`}
+          >
+            {overdue ? 'Overdue · ' : ''}
+            {formatDeadline(task.deadline)}
+          </span>
         ) : (
           <span />
         )}
 
-        {assignee && (
-          <div className="relative shrink-0">
-            <div className="flex h-7 w-7 items-center justify-center rounded-full bg-warm-surface text-[10px] font-semibold text-ink-primary">
-              {assignee.avatar ? (
-                <img
-                  src={assignee.avatar}
-                  alt={assignee.name}
-                  className="h-7 w-7 rounded-full object-cover"
-                />
-              ) : (
-                getInitials(assignee.name)
-              )}
-            </div>
-            <span
-              className={`absolute bottom-0 right-0 h-2 w-2 rounded-full border border-card-base ${statusColor}`}
-            />
-          </div>
-        )}
+        {assignee && <AvatarWithPresence user={assignee} size="sm" />}
       </div>
     </div>
   );

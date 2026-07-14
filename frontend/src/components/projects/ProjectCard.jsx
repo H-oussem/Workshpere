@@ -1,6 +1,17 @@
 import { useNavigate } from 'react-router-dom';
 import { computeProgress } from '../../utils/taskDisplay';
+import { PROJECT_STATUS_OPTIONS } from '../../utils/selectOptions';
 import ProgressRing from './ProgressRing';
+
+function ProjectStatusBadge({ status }) {
+  const meta = PROJECT_STATUS_OPTIONS.find((o) => o.value === status) || PROJECT_STATUS_OPTIONS[0];
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-warm-surface px-2 py-0.5 text-xs text-ink-muted">
+      <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${meta.dotClass}`} aria-hidden="true" />
+      {meta.label}
+    </span>
+  );
+}
 
 function ProjectCard({ project }) {
   const navigate = useNavigate();
@@ -25,9 +36,7 @@ function ProjectCard({ project }) {
       </div>
 
       <div className="flex items-center justify-between">
-        <span className="rounded-full bg-warm-surface px-2 py-0.5 text-xs text-ink-muted">
-          {project.status?.replace('_', ' ') || 'ACTIVE'}
-        </span>
+        <ProjectStatusBadge status={project.status} />
         <span className="text-xs text-ink-muted">
           {completed}/{total} done ({percent}%)
         </span>

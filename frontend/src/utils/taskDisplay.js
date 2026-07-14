@@ -47,6 +47,11 @@ export function formatDeadline(isoString) {
   return date.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
+export function isTaskOverdue(deadline, status) {
+  if (!deadline || status === 'DONE') return false;
+  return new Date(deadline).getTime() < Date.now();
+}
+
 export function flattenTasksWithProjectId(tasksByProjectId) {
   const flat = [];
   for (const [projectId, tasks] of Object.entries(tasksByProjectId || {})) {

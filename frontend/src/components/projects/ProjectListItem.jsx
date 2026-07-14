@@ -1,8 +1,11 @@
 import { computeProgress } from '../../utils/taskDisplay';
+import { PROJECT_STATUS_OPTIONS } from '../../utils/selectOptions';
 
 function ProjectListItem({ project, isActive, onSelect }) {
   const progress = computeProgress(project.taskProgress);
   const { completed = 0, total = 0 } = project.taskProgress || {};
+  const statusMeta =
+    PROJECT_STATUS_OPTIONS.find((o) => o.value === project.status) || PROJECT_STATUS_OPTIONS[0];
 
   return (
     <button
@@ -15,16 +18,14 @@ function ProjectListItem({ project, isActive, onSelect }) {
       }`}
     >
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium text-ink-primary">{project.name}</p>
-        <p className="text-xs text-ink-muted">
+        <div className="flex items-center gap-1.5">
+          <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${statusMeta.dotClass}`} aria-hidden="true" />
+          <p className="truncate text-sm font-medium text-ink-primary">{project.name}</p>
+        </div>
+        <p className="mt-0.5 pl-3 text-xs text-ink-muted">
           {completed}/{total} tasks · {progress}%
         </p>
       </div>
-      {project.status === 'COMPLETED' && (
-        <span className="ml-2 shrink-0 rounded-full bg-stone-200 px-2 py-0.5 text-[10px] text-ink-muted">
-          Done
-        </span>
-      )}
     </button>
   );
 }

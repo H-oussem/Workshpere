@@ -4,6 +4,9 @@ import ProjectListItem from './ProjectListItem';
 
 const SKELETON_COUNT = 6;
 
+const SHIMMER_CLASS =
+  'animate-shimmer rounded-lg bg-gradient-to-r from-stone-100 via-stone-200/60 to-stone-100 bg-[length:200%_100%]';
+
 function ProjectsSubSidebar({ activeProjectId = null }) {
   const navigate = useNavigate();
   const projects = useProjectsStore((state) => state.projects);
@@ -23,7 +26,7 @@ function ProjectsSubSidebar({ activeProjectId = null }) {
         {isLoadingProjects ? (
           <div className="flex flex-col gap-2">
             {Array.from({ length: SKELETON_COUNT }, (_, i) => (
-              <div key={i} className="animate-pulse rounded-lg bg-stone-100 px-3 py-4" />
+              <div key={i} className={`h-[52px] px-3 py-4 ${SHIMMER_CLASS}`} />
             ))}
           </div>
         ) : projects.length === 0 ? (

@@ -10,6 +10,9 @@ import useProjectsStore from '../store/projectsStore';
 const SKELETON_COUNT = 3;
 const EMPTY_TASKS = [];
 
+const SHIMMER_CLASS =
+  'animate-shimmer rounded-xl bg-gradient-to-r from-stone-100 via-stone-200/60 to-stone-100 bg-[length:200%_100%]';
+
 function ProjectDetail() {
   const { projectId } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -82,7 +85,7 @@ function ProjectDetail() {
       {isLoadingTasks ? (
         <div className="grid flex-1 grid-cols-3 gap-4 p-6">
           {Array.from({ length: SKELETON_COUNT }, (_, i) => (
-            <div key={i} className="animate-pulse rounded-xl bg-stone-100" />
+            <div key={i} className={SHIMMER_CLASS} />
           ))}
         </div>
       ) : (
