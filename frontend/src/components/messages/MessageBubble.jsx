@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import MessageAttachments from './MessageAttachments';
 import MentionText from './MentionText';
 import MessageActionsMenu from './MessageActionsMenu';
@@ -69,63 +70,67 @@ function ReadReceiptTicks({ isRead }) {
   );
 }
 
-const PICKER_CLEARANCE_PX = 72; // picker (~62px) + margin; room needed to open upward
-const PICKER_WIDTH_PX = 340; // picker (~320px) + margin; room needed to the right of the trigger before flipping horizontally
-
-function getScrollParent(el) {
-  let node = el?.parentElement;
-  while (node) {
-    const overflowY = getComputedStyle(node).overflowY;
-    if (overflowY === 'auto' || overflowY === 'scroll') return node;
-    node = node.parentElement;
-  }
-  return null;
-}
+const PICKER_PADDING_PX = 12;
 
 function ReactionTriggerButton({ myEmoji, onSelect }) {
   const [isOpen, setIsOpen] = useState(false);
-  // Open upward by default, but flip down if the trigger is too close to the
-  // top of its scroll container (e.g. the topmost message in a scrolled-up
-  // thread) so the picker is never clipped by the container's overflow.
-  const [dropUp, setDropUp] = useState(true);
-  // Extend rightward by default, but anchor to the right (extend leftward)
-  // when there isn't room to the right of the trigger — otherwise the picker
-  // clips off-screen on own-message bubbles, whose trigger sits close to the
-  // right edge of the message area.
-  const [alignRight, setAlignRight] = useState(false);
+  const [position, setPosition] = useState({ top: 0, left: 0 });
   const containerRef = useRef(null);
   const triggerRef = useRef(null);
+  const popoverRef = useRef(null);
 
   useEffect(() => {
     if (!isOpen) return undefined;
-    function handleClickOutside(e) {
-      if (containerRef.current && !containerRef.current.contains(e.target)) setIsOpen(false);
+
+    function handlePointerDown(e) {
+      const inTrigger = containerRef.current?.contains(e.target);
+      const inPopover = popoverRef.current?.contains(e.target);
+      if (!inTrigger && !inPopover) setIsOpen(false);
     }
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    function handleDismiss() {
+      setIsOpen(false);
+    }
+
+    document.addEventListener('mousedown', handlePointerDown);
+    window.addEventListener('resize', handleDismiss);
+    // capture:true — scroll events don't bubble, so this is needed to catch
+    // scrolling on any nested scrollable ancestor (the message thread).
+    window.addEventListener('scroll', handleDismiss, true);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      window.removeEventListener('resize', handleDismiss);
+      window.removeEventListener('scroll', handleDismiss, true);
+    };
   }, [isOpen]);
 
-  function handleToggle() {
-    if (!isOpen && triggerRef.current) {
-      const tRect = triggerRef.current.getBoundingClientRect();
-      // The picker is clipped by the scrollable message container, not the
-      // viewport — so measure headroom against that container's bounds.
-      const scrollParent = getScrollParent(triggerRef.current);
-      const bRect = scrollParent
-        ? scrollParent.getBoundingClientRect()
-        : { top: 0, right: window.innerWidth };
-      setDropUp(tRect.top - bRect.top > PICKER_CLEARANCE_PX);
-      setAlignRight(bRect.right - tRect.left < PICKER_WIDTH_PX);
+  useLayoutEffect(() => {
+    if (!isOpen || !triggerRef.current || !popoverRef.current) return;
+    const tRect = triggerRef.current.getBoundingClientRect();
+    const pRect = popoverRef.current.getBoundingClientRect();
+
+    // Center under/over the trigger by default, then clamp within the
+    // viewport — this is what actually prevents the popover (wide, ~320px)
+    // from clipping off either edge on a narrow mobile screen, unlike a
+    // binary left/right flip which can't help when there isn't enough room
+    // on *either* side.
+    let left = tRect.left + tRect.width / 2 - pRect.width / 2;
+    left = Math.min(left, window.innerWidth - pRect.width - PICKER_PADDING_PX);
+    left = Math.max(PICKER_PADDING_PX, left);
+
+    let top = tRect.top - pRect.height - 8; // open upward by default
+    if (top < PICKER_PADDING_PX) {
+      top = tRect.bottom + 8; // flip down if there's no room above
     }
-    setIsOpen((v) => !v);
-  }
+
+    setPosition({ top, left });
+  }, [isOpen]);
 
   return (
     <div className="relative" ref={containerRef}>
       <button
         ref={triggerRef}
         type="button"
-        onClick={handleToggle}
+        onClick={() => setIsOpen((v) => !v)}
         title="React"
         aria-label="Add reaction"
         className="flex h-9 w-9 items-center justify-center rounded-full border border-stone-200/60 bg-card-base text-ink-muted shadow-dropdown transition-colors hover:bg-warm-surface hover:text-accent-warm"
@@ -146,30 +151,32 @@ function ReactionTriggerButton({ myEmoji, onSelect }) {
           <path d="M9 9h.01M15 9h.01" />
         </svg>
       </button>
-      {isOpen && (
-        <div
-          className={`absolute z-50 flex items-center gap-1.5 rounded-full border border-stone-200/60 bg-card-base px-3 py-2 shadow-premium-lg ${
-            dropUp ? 'bottom-full mb-1' : 'top-full mt-1'
-          } ${alignRight ? 'right-0' : 'left-0'}`}
-        >
-          {QUICK_REACTIONS.map((emoji) => (
-            <button
-              key={emoji}
-              type="button"
-              onClick={() => {
-                onSelect(emoji);
-                setIsOpen(false);
-              }}
-              aria-label={`React with ${emoji}`}
-              className={`flex h-11 w-11 items-center justify-center rounded-full text-2xl transition-transform hover:scale-125 ${
-                myEmoji === emoji ? 'bg-accent-warm/10' : ''
-              }`}
-            >
-              {emoji}
-            </button>
-          ))}
-        </div>
-      )}
+      {isOpen &&
+        createPortal(
+          <div
+            ref={popoverRef}
+            className="fixed z-50 flex items-center gap-1.5 rounded-full border border-stone-200/60 bg-card-base px-3 py-2 shadow-premium-lg"
+            style={{ top: position.top, left: position.left }}
+          >
+            {QUICK_REACTIONS.map((emoji) => (
+              <button
+                key={emoji}
+                type="button"
+                onClick={() => {
+                  onSelect(emoji);
+                  setIsOpen(false);
+                }}
+                aria-label={`React with ${emoji}`}
+                className={`flex h-11 w-11 items-center justify-center rounded-full text-2xl transition-transform hover:scale-125 ${
+                  myEmoji === emoji ? 'bg-accent-warm/10' : ''
+                }`}
+              >
+                {emoji}
+              </button>
+            ))}
+          </div>,
+          document.body
+        )}
     </div>
   );
 }
