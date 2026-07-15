@@ -181,7 +181,7 @@ function VoiceNotePlayer({ src, duration, isOwn = false, variant = 'default' }) 
           return (
             <span
               key={i}
-              className={`w-full min-w-[2px] rounded-full transition-colors ${
+              className={`min-w-[2px] flex-1 rounded-full transition-colors ${
                 isPlayed ? (isOwn ? 'bg-white' : 'bg-accent-warm') : isOwn ? 'bg-white/30' : 'bg-current/25'
               }`}
               style={{ height: `${peak * 100}%` }}

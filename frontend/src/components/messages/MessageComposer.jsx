@@ -20,6 +20,7 @@ import useMessagesStore from '../../store/messagesStore';
 
 const MAX_LENGTH = 5000;
 const MAX_FILES = 5;
+const RECORDING_WAVEFORM_BAR_COUNT = 30;
 
 function getMentionState(text, cursorPos) {
   const before = text.slice(0, cursorPos);
@@ -177,6 +178,7 @@ function MessageComposer({
   }, []);
 
   const startWaveformAnalysis = useCallback((stream) => {
+    setRecordingLevels(Array(RECORDING_WAVEFORM_BAR_COUNT).fill(0));
     try {
       const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
       if (!AudioContextCtor) return;
@@ -197,11 +199,8 @@ function MessageComposer({
           const deviation = Math.abs(dataArray[i] - 128);
           if (deviation > max) max = deviation;
         }
-        const level = Math.min(1, max / 128);
-        setRecordingLevels((prev) => {
-          const next = [...prev, level];
-          return next.length > 30 ? next.slice(next.length - 30) : next;
-        });
+        const level = Math.min(1, (max / 128) * 2.5);
+        setRecordingLevels((prev) => [...prev.slice(1), level]);
       }, 100);
     } catch {
       // waveform visualization is best-effort; recording still works without it
@@ -598,7 +597,7 @@ function MessageComposer({
             {recordingLevels.map((level, i) => (
               <span
                 key={i}
-                className="w-full min-w-[2px] shrink-0 rounded-full bg-semantic-error"
+                className="min-w-[2px] flex-1 rounded-full bg-semantic-error"
                 style={{ height: `${Math.max(15, level * 100)}%` }}
               />
             ))}
