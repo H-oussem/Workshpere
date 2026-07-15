@@ -346,13 +346,13 @@ function MessageBubble({
                   type="button"
                   onClick={() => onReactionToggle?.(message.id, emoji)}
                   title={tooltip}
-                  className={`flex items-center gap-2 rounded-full border px-3 py-1.5 text-base transition-colors ${
+                  className={`flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs transition-colors ${
                     isMine
                       ? 'border-accent-warm/40 bg-accent-warm/10 text-accent-warm'
                       : 'border-stone-200/60 bg-warm-surface text-ink-muted hover:bg-stone-100'
                   }`}
                 >
-                  <span className="text-lg leading-none">{emoji}</span>
+                  <span className="text-sm leading-none">{emoji}</span>
                   <span className="font-medium">{count}</span>
                 </button>
               );
