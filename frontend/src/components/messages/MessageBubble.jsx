@@ -128,7 +128,7 @@ function ReactionTriggerButton({ myEmoji, onSelect }) {
         onClick={handleToggle}
         title="React"
         aria-label="Add reaction"
-        className="rounded-md p-1 text-ink-muted transition-colors hover:bg-warm-surface hover:text-accent-warm"
+        className="flex h-9 w-9 items-center justify-center rounded-full border border-stone-200/60 bg-card-base text-ink-muted shadow-dropdown transition-colors hover:bg-warm-surface hover:text-accent-warm"
       >
         <svg
           xmlns="http://www.w3.org/2000/svg"
@@ -138,7 +138,7 @@ function ReactionTriggerButton({ myEmoji, onSelect }) {
           strokeWidth="2"
           strokeLinecap="round"
           strokeLinejoin="round"
-          className="h-3.5 w-3.5"
+          className="h-5 w-5"
           aria-hidden="true"
         >
           <circle cx="12" cy="12" r="9" />
@@ -269,8 +269,8 @@ function MessageBubble({
 
         {onReactionToggle && (
           <div
-            className={`absolute -top-1 opacity-0 transition-opacity group-hover:opacity-100 ${
-              isOwn ? '-left-9' : '-right-9'
+            className={`absolute -top-2 opacity-0 transition-opacity [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:none)]:opacity-100 ${
+              isOwn ? '-left-14' : '-right-14'
             }`}
           >
             <ReactionTriggerButton
@@ -346,13 +346,13 @@ function MessageBubble({
                   type="button"
                   onClick={() => onReactionToggle?.(message.id, emoji)}
                   title={tooltip}
-                  className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-sm transition-colors ${
+                  className={`flex items-center gap-2 rounded-full border px-3 py-1.5 text-base transition-colors ${
                     isMine
                       ? 'border-accent-warm/40 bg-accent-warm/10 text-accent-warm'
                       : 'border-stone-200/60 bg-warm-surface text-ink-muted hover:bg-stone-100'
                   }`}
                 >
-                  <span className="text-base leading-none">{emoji}</span>
+                  <span className="text-lg leading-none">{emoji}</span>
                   <span className="font-medium">{count}</span>
                 </button>
               );
