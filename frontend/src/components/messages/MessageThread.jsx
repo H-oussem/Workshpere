@@ -61,6 +61,7 @@ function MessageThread({ channelId, showMobileBack = false }) {
   const pinMessage = useMessagesStore((state) => state.pinMessage);
   const deleteMessage = useMessagesStore((state) => state.deleteMessage);
   const toggleReaction = useMessagesStore((state) => state.toggleReaction);
+  const setReplyTarget = useMessagesStore((state) => state.setReplyTarget);
   const openGroupMembersModal = useMessagesStore((state) => state.openGroupMembersModal);
   const removeGroupMember = useMessagesStore((state) => state.removeGroupMember);
   const deactivateChannel = useMessagesStore((state) => state.deactivateChannel);
@@ -93,6 +94,21 @@ function MessageThread({ channelId, showMobileBack = false }) {
 
   const handleReactionToggle = (messageId, emoji) => {
     toggleReaction(messageId, emoji);
+  };
+
+  const handleReply = (message) => {
+    const preview =
+      message.content?.trim() ||
+      (message.type === 'CALL_EVENT'
+        ? 'Call'
+        : message.attachments?.length > 0
+          ? '📎 Attachment'
+          : '');
+    setReplyTarget({
+      id: message.id,
+      senderName: message.sender?.name || 'Unknown',
+      preview,
+    });
   };
 
   const handleCancelDelete = () => {
@@ -217,6 +233,7 @@ function MessageThread({ channelId, showMobileBack = false }) {
         canDeleteMessage={canDeleteMessage}
         onDelete={handleDeleteRequest}
         onReactionToggle={handleReactionToggle}
+        onReply={handleReply}
       />
 
       <ConfirmDialog

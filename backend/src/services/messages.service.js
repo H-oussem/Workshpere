@@ -62,7 +62,7 @@ async function createCallEventMessage({ channelId, initiatorId, callLogId }) {
   });
 }
 
-async function createMessage(channelId, senderId, content, attachments = []) {
+async function createMessage(channelId, senderId, content, attachments = [], replyToId = null) {
   const normalizedContent = content?.trim() || '';
   const validatedAttachments = validateAttachments(attachments);
 
@@ -81,11 +81,25 @@ async function createMessage(channelId, senderId, content, attachments = []) {
   }
 
   return prisma.$transaction(async (tx) => {
+    if (replyToId) {
+      const replyTarget = await tx.message.findFirst({
+        where: { id: replyToId, deletedAt: null },
+        select: { id: true, channelId: true },
+      });
+
+      if (!replyTarget || replyTarget.channelId !== channelId) {
+        const error = new Error('Invalid reply target');
+        error.status = 400;
+        throw error;
+      }
+    }
+
     const message = await tx.message.create({
       data: {
         channelId,
         senderId,
         content: normalizedContent,
+        ...(replyToId && { replyToId }),
         ...(validatedAttachments.length > 0 && {
           attachments: {
             create: validatedAttachments.map((item) => ({

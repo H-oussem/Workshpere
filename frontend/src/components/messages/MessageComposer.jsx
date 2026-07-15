@@ -47,8 +47,16 @@ function MessageComposer({
   const sendTypingStart = useMessagesStore((state) => state.sendTypingStart);
   const sendTypingStop = useMessagesStore((state) => state.sendTypingStop);
   const activeChannelId = useMessagesStore((state) => state.activeChannelId);
+  const replyTarget = useMessagesStore((state) => state.replyTarget);
+  const clearReplyTarget = useMessagesStore((state) => state.clearReplyTarget);
   const typingStopTimerRef = useRef(null);
   const isTypingRef = useRef(false);
+
+  useEffect(() => {
+    if (replyTarget?.id != null) {
+      textareaRef.current?.focus();
+    }
+  }, [replyTarget?.id]);
 
   useEffect(() => {
     return () => {
@@ -324,6 +332,25 @@ function MessageComposer({
               </button>
             </div>
           ))}
+        </div>
+      )}
+
+      {replyTarget && (
+        <div className="mb-2 flex items-center gap-2 rounded-lg border-l-2 border-accent-warm/50 bg-warm-surface px-3 py-1.5">
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-semibold text-accent-warm">Replying to {replyTarget.senderName}</p>
+            <p className="truncate text-xs text-ink-muted">{replyTarget.preview}</p>
+          </div>
+          <button
+            type="button"
+            onClick={clearReplyTarget}
+            aria-label="Cancel reply"
+            className="shrink-0 rounded-md p-1 text-ink-muted transition-colors hover:bg-stone-200/60 hover:text-ink-primary"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true">
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </button>
         </div>
       )}
 

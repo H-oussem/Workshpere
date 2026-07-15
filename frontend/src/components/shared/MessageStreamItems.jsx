@@ -36,6 +36,7 @@ function normalizeItem(item) {
     isPinned: item.isPinned,
     attachments: item.attachments,
     reactions: item.reactions,
+    replyTo: item.replyTo,
     type: item.type,
     callLogId: item.callLogId,
     callLog: item.callLog,
@@ -117,6 +118,7 @@ function DmItem({
   onDelete,
   peerLastReadAt,
   onReactionToggle,
+  onReply,
 }) {
   const message = {
     ...item,
@@ -137,6 +139,7 @@ function DmItem({
       peerLastReadAt={peerLastReadAt}
       showReadReceipt
       onReactionToggle={onReactionToggle}
+      onReply={onReply}
     />
   );
 }
@@ -263,6 +266,7 @@ function MessageStreamItems({
   onDelete,
   peerLastReadAt = null,
   onReactionToggle,
+  onReply,
 }) {
   return (
     <>
@@ -285,6 +289,7 @@ function MessageStreamItems({
               onDelete={onDelete}
               peerLastReadAt={peerLastReadAt}
               onReactionToggle={onReactionToggle}
+              onReply={onReply}
             />
           );
         }

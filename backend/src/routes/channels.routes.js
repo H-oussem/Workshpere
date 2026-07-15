@@ -153,6 +153,7 @@ router.post(
   '/:channelId/messages',
   param('channelId').isInt(),
   body('content').optional().trim().isLength({ max: 5000 }),
+  body('replyToId').optional({ nullable: true }).isInt(),
   body('attachments')
     .optional()
     .isArray({ max: MAX_ATTACHMENTS })
@@ -197,7 +198,8 @@ router.post(
         channelId,
         req.user.userId,
         req.body.content,
-        req.body.attachments
+        req.body.attachments,
+        req.body.replyToId ? parseInt(req.body.replyToId, 10) : null
       );
 
       const io = req.app.get('io');

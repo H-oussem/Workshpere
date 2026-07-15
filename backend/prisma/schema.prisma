@@ -225,6 +225,7 @@ model Message {
   searchVector Unsupported("tsvector")? @map("search_vector")
   createdAt DateTime    @default(now())
   updatedAt DateTime    @updatedAt
+  replyToId Int?
 
   channel     Channel       @relation(fields: [channelId], references: [id])
   sender      User          @relation(fields: [senderId], references: [id])
@@ -232,6 +233,8 @@ model Message {
   attachments Attachment[]
   reads       MessageRead[]
   reactions   MessageReaction[]
+  replyTo     Message?      @relation("MessageReplies", fields: [replyToId], references: [id])
+  replies     Message[]     @relation("MessageReplies")
 }
 
 model MessageRead {

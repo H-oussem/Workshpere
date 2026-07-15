@@ -1,8 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
 import MessageAttachments from './MessageAttachments';
 import MentionText from './MentionText';
+import MessageActionsMenu from './MessageActionsMenu';
+import { QUICK_REACTIONS } from '../../utils/reactions';
 
-const QUICK_REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+const LONG_PRESS_MS = 450;
+const LONG_PRESS_MOVE_TOLERANCE_PX = 10;
+
+function getReplyPreviewText(replyTo) {
+  if (!replyTo) return '';
+  if (replyTo.deletedAt) return 'Original message was deleted';
+  if (replyTo.type === 'CALL_EVENT') return 'Call';
+  if (replyTo.content?.trim()) return replyTo.content;
+  if (replyTo.attachments?.length > 0) return '📎 Attachment';
+  return '';
+}
 
 function groupReactions(reactions) {
   const byEmoji = new Map();
@@ -206,6 +218,7 @@ function MessageBubble({
   peerLastReadAt = null,
   showReadReceipt = false,
   onReactionToggle,
+  onReply,
 }) {
   const hasText = Boolean(message.content?.trim());
   const hasAttachments = message.attachments?.length > 0;
@@ -215,10 +228,72 @@ function MessageBubble({
     peerLastReadAt &&
     new Date(peerLastReadAt) >= new Date(message.createdAt);
   const myReaction = message.reactions?.find((r) => Number(r.userId) === Number(currentUserId));
+  const replyPreview = getReplyPreviewText(message.replyTo);
+
+  const [menu, setMenu] = useState({ open: false, x: 0, y: 0 });
+  const longPressTimerRef = useRef(null);
+  const longPressStartRef = useRef(null);
+
+  function openMenuAt(x, y) {
+    setMenu({ open: true, x, y });
+  }
+
+  function closeMenu() {
+    setMenu((m) => (m.open ? { ...m, open: false } : m));
+  }
+
+  function handleContextMenu(e) {
+    e.preventDefault();
+    openMenuAt(e.clientX, e.clientY);
+  }
+
+  function handleTouchStart(e) {
+    const touch = e.touches[0];
+    longPressStartRef.current = { x: touch.clientX, y: touch.clientY };
+    longPressTimerRef.current = setTimeout(() => {
+      openMenuAt(touch.clientX, touch.clientY);
+    }, LONG_PRESS_MS);
+  }
+
+  function clearLongPress() {
+    if (longPressTimerRef.current) {
+      clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  }
+
+  function handleTouchMove(e) {
+    const start = longPressStartRef.current;
+    if (!start) return;
+    const touch = e.touches[0];
+    const dx = Math.abs(touch.clientX - start.x);
+    const dy = Math.abs(touch.clientY - start.y);
+    if (dx > LONG_PRESS_MOVE_TOLERANCE_PX || dy > LONG_PRESS_MOVE_TOLERANCE_PX) {
+      clearLongPress();
+    }
+  }
+
+  function handleReplyClick() {
+    const original = document.querySelector(`[data-message-id="${message.replyTo.id}"]`);
+    if (!original) return;
+    original.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    original.classList.add('ring-2', 'ring-accent-warm', 'ring-offset-2');
+    setTimeout(() => {
+      original.classList.remove('ring-2', 'ring-accent-warm', 'ring-offset-2');
+    }, 1200);
+  }
 
   return (
     <div className={`group flex ${isOwn ? 'justify-end' : 'justify-start'}`}>
-      <div className={`relative flex max-w-[75%] flex-col ${isOwn ? 'items-end' : 'items-start'}`}>
+      <div
+        data-message-id={message.id}
+        onContextMenu={handleContextMenu}
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={clearLongPress}
+        onTouchCancel={clearLongPress}
+        className={`relative flex max-w-[75%] flex-col rounded-2xl transition-shadow ${isOwn ? 'items-end' : 'items-start'}`}
+      >
         {!isOwn && message.sender?.name && (
           <p className="mb-1 px-0.5 text-xs font-medium text-ink-muted">{message.sender.name}</p>
         )}
@@ -271,6 +346,27 @@ function MessageBubble({
 
         {isPinned && (
           <p className="mb-1 px-0.5 text-[10px] font-medium text-accent-warm">Pinned</p>
+        )}
+
+        {message.replyTo && (
+          <button
+            type="button"
+            onClick={handleReplyClick}
+            className={`mb-1 flex max-w-full flex-col items-start rounded-lg border-l-2 border-accent-warm/50 bg-warm-surface/60 px-2 py-1 text-left transition-colors hover:bg-warm-surface ${
+              isOwn ? 'self-end' : 'self-start'
+            }`}
+          >
+            <span className="text-xs font-semibold text-accent-warm">
+              {message.replyTo.sender?.name || 'Unknown'}
+            </span>
+            <span
+              className={`max-w-[220px] truncate text-xs ${
+                message.replyTo.deletedAt ? 'italic text-ink-muted' : 'text-ink-muted'
+              }`}
+            >
+              {replyPreview}
+            </span>
+          </button>
         )}
 
         {hasText && (
@@ -337,6 +433,22 @@ function MessageBubble({
           </p>
         </div>
       </div>
+
+      <MessageActionsMenu
+        open={menu.open}
+        x={menu.x}
+        y={menu.y}
+        message={message}
+        currentUserId={currentUserId}
+        canPin={canPin}
+        isPinned={isPinned}
+        canDelete={canDelete}
+        onReactionToggle={onReactionToggle}
+        onPinToggle={onPinToggle}
+        onDelete={onDelete}
+        onReply={onReply ? () => onReply(message) : undefined}
+        onClose={closeMenu}
+      />
     </div>
   );
 }

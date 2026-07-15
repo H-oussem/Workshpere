@@ -28,6 +28,17 @@ const MESSAGE_SELECT = {
   reactions: {
     select: { id: true, emoji: true, userId: true },
   },
+  replyTo: {
+    select: {
+      id: true,
+      content: true,
+      senderId: true,
+      type: true,
+      deletedAt: true,
+      sender: { select: { id: true, name: true } },
+      attachments: { select: { id: true } },
+    },
+  },
 };
 
 module.exports = {

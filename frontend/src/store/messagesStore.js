@@ -138,8 +138,12 @@ const useMessagesStore = create((set, get) => ({
   isGroupMembersModalOpen: false,
   groupMembersModalChannelId: null,
   typingByChannelId: {},
+  replyTarget: null,
 
   clearError: () => set({ error: null }),
+
+  setReplyTarget: (target) => set({ replyTarget: target }),
+  clearReplyTarget: () => set({ replyTarget: null }),
 
   updateMemberStatus: (userId, status) => {
     const uid = Number(userId);
@@ -314,6 +318,7 @@ const useMessagesStore = create((set, get) => ({
       error: null,
       isSocketInitialized: false,
       typingByChannelId: {},
+      replyTarget: null,
     });
   },
 
@@ -322,7 +327,7 @@ const useMessagesStore = create((set, get) => ({
     if (!activeChannelId) return;
     emitChannelLeave(activeChannelId);
     emitTypingStop(activeChannelId);
-    set({ activeChannelId: null });
+    set({ activeChannelId: null, replyTarget: null });
   },
 
   fetchChannels: async () => {
@@ -370,6 +375,7 @@ const useMessagesStore = create((set, get) => ({
 
     set((state) => ({
       activeChannelId: id,
+      replyTarget: null,
       channels: state.channels.map((c) =>
         Number(c.id) === id ? { ...c, unreadCount: 0 } : c
       ),
@@ -448,7 +454,7 @@ const useMessagesStore = create((set, get) => ({
   },
 
   sendMessage: async ({ content = '', attachments = [] } = {}) => {
-    const { activeChannelId } = get();
+    const { activeChannelId, replyTarget } = get();
     if (!activeChannelId) return null;
 
     const trimmed = content.trim();
@@ -461,8 +467,10 @@ const useMessagesStore = create((set, get) => ({
       const rawMessage = await messagesService.sendMessage(activeChannelId, {
         content: trimmed,
         attachments,
+        replyToId: replyTarget?.id,
       });
       const message = normalizeMessage(rawMessage);
+      set({ replyTarget: null });
 
       if (
         authUserId != null &&

@@ -33,6 +33,7 @@ function MessageStream({
   onDelete,
   peerLastReadAt = null,
   onReactionToggle,
+  onReply,
 }) {
   const scrollContainerRef = useRef(null);
   const isFirstLoadRef = useRef(true);
@@ -165,6 +166,7 @@ function MessageStream({
             onDelete={onDelete}
             peerLastReadAt={peerLastReadAt}
             onReactionToggle={onReactionToggle}
+            onReply={onReply}
           />
 
           {showAttachments && (
