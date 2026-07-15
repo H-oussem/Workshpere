@@ -69,37 +69,6 @@ function ReadReceiptTicks({ isRead }) {
   );
 }
 
-function PinButton({ isPinned, onToggle, className = '' }) {
-  return (
-    <button
-      type="button"
-      onClick={onToggle}
-      title={isPinned ? 'Unpin message' : 'Pin message'}
-      aria-label={isPinned ? 'Unpin message' : 'Pin message'}
-      className={`rounded-md p-1 transition-colors ${
-        isPinned
-          ? 'text-accent-warm hover:bg-accent-warm/10'
-          : 'text-ink-muted hover:bg-warm-surface hover:text-accent-warm'
-      } ${className}`}
-    >
-      <svg
-        xmlns="http://www.w3.org/2000/svg"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        className="h-3.5 w-3.5"
-        aria-hidden="true"
-      >
-        <path d="M12 17v5" />
-        <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v3.76" />
-      </svg>
-    </button>
-  );
-}
-
 const PICKER_CLEARANCE_PX = 52; // picker (~44px) + margin; room needed to open upward
 const PICKER_WIDTH_PX = 240; // room needed to the right of the trigger before flipping horizontally
 
@@ -298,49 +267,16 @@ function MessageBubble({
           <p className="mb-1 px-0.5 text-xs font-medium text-ink-muted">{message.sender.name}</p>
         )}
 
-        {(canPin || (canDelete && onDelete) || onReactionToggle) && (
+        {onReactionToggle && (
           <div
-            className={`absolute -top-1 flex items-center gap-0.5 rounded-lg border border-stone-200/60 bg-card-base p-0.5 opacity-0 shadow-dropdown transition-opacity group-hover:opacity-100 ${
-              isOwn ? '-left-24' : '-right-24'
+            className={`absolute -top-1 opacity-0 transition-opacity group-hover:opacity-100 ${
+              isOwn ? '-left-9' : '-right-9'
             }`}
           >
-            {onReactionToggle && (
-              <ReactionTriggerButton
-                myEmoji={myReaction?.emoji}
-                onSelect={(emoji) => onReactionToggle(message.id, emoji)}
-              />
-            )}
-            {canPin && onPinToggle && (
-              <PinButton
-                isPinned={isPinned}
-                onToggle={() => onPinToggle(message.id, isPinned)}
-              />
-            )}
-            {canDelete && onDelete && (
-              <button
-                type="button"
-                onClick={() => onDelete(message.id)}
-                title="Delete message"
-                aria-label="Delete message"
-                className="rounded-md p-1 text-ink-muted transition-colors hover:bg-warm-surface hover:text-semantic-error"
-              >
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="h-3.5 w-3.5"
-                  aria-hidden="true"
-                >
-                  <path d="M3 6h18" />
-                  <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
-                  <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
-                </svg>
-              </button>
-            )}
+            <ReactionTriggerButton
+              myEmoji={myReaction?.emoji}
+              onSelect={(emoji) => onReactionToggle(message.id, emoji)}
+            />
           </div>
         )}
 

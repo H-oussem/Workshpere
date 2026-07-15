@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { QUICK_REACTIONS } from '../../utils/reactions';
 
-const MENU_PADDING_PX = 8;
+const MENU_PADDING_PX = 16;
 
 function ReplyIcon({ className }) {
   return (
@@ -78,10 +78,11 @@ function MessageActionsMenu({
     if (!open || !menuRef.current) return;
     const rect = menuRef.current.getBoundingClientRect();
 
-    let left = x;
-    if (left + rect.width > window.innerWidth - MENU_PADDING_PX) {
-      left = window.innerWidth - rect.width - MENU_PADDING_PX;
-    }
+    // When the click is in the right half of the screen (own messages,
+    // right-aligned), anchor the menu's right edge to the click point so it
+    // opens leftward — otherwise it hugs the right edge of the viewport.
+    let left = x > window.innerWidth / 2 ? x - rect.width : x;
+    left = Math.min(left, window.innerWidth - rect.width - MENU_PADDING_PX);
     left = Math.max(MENU_PADDING_PX, left);
 
     let top = y;
