@@ -73,6 +73,42 @@ router.delete(
 );
 
 router.patch(
+  '/:messageId',
+  param('messageId').isInt(),
+  body('content').isString().isLength({ max: 5000 }),
+  handleValidation,
+  async (req, res) => {
+    try {
+      const result = await messagesService.editMessage(
+        parseInt(req.params.messageId, 10),
+        req.user.userId,
+        req.body.content,
+        req.user.activeWorkspaceId
+      );
+
+      const io = req.app.get('io');
+      const payload = {
+        id: result.message.id,
+        channelId: result.channelId,
+        content: result.message.content,
+        editedAt: result.message.editedAt,
+      };
+
+      io.to(`channel:${result.channelId}`).emit('message_edited', payload);
+
+      const memberIds = await getChannelMemberUserIds(result.channelId);
+      for (const userId of memberIds) {
+        io.to(`user:${userId}`).emit('message_edited', payload);
+      }
+
+      return res.status(200).json({ success: true, data: { message: result.message } });
+    } catch (error) {
+      return res.status(error.status || 500).json({ success: false, error: error.message });
+    }
+  }
+);
+
+router.patch(
   '/:messageId/pin',
   param('messageId').isInt(),
   body('pinned').isBoolean(),

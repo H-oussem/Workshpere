@@ -573,6 +573,78 @@ const useMessagesStore = create((set, get) => ({
     }
   },
 
+  editMessage: async (messageId, content) => {
+    const id = Number(messageId);
+    const { activeChannelId, messagesByChannelId, channels } = get();
+    if (!activeChannelId) return null;
+
+    const channelId = Number(activeChannelId);
+    const existing = messagesByChannelId[channelId] || [];
+    const previous = existing.find((m) => Number(m.id) === id);
+    if (!previous) return null;
+
+    const currentChannel = channels.find((c) => Number(c.id) === channelId);
+    const isLastMessage = currentChannel?.lastMessage?.id === id;
+
+    const optimistic = existing.map((m) =>
+      Number(m.id) === id ? { ...m, content, editedAt: new Date().toISOString() } : m
+    );
+
+    set((state) => ({
+      messagesByChannelId: {
+        ...state.messagesByChannelId,
+        [channelId]: optimistic,
+      },
+      channels: isLastMessage
+        ? upsertChannel(state.channels, {
+            ...currentChannel,
+            lastMessage: { ...currentChannel.lastMessage, content },
+          })
+        : state.channels,
+    }));
+
+    try {
+      const updated = await messagesService.editMessage(id, content);
+      const normalized = normalizeMessage(updated);
+
+      set((state) => {
+        const current = state.messagesByChannelId[channelId] || [];
+        const merged = current.map((m) =>
+          Number(m.id) === id ? { ...m, ...normalized } : m
+        );
+        const chan = state.channels.find((c) => Number(c.id) === channelId);
+        const stillLast = chan?.lastMessage?.id === id;
+
+        return {
+          messagesByChannelId: {
+            ...state.messagesByChannelId,
+            [channelId]: merged,
+          },
+          channels: stillLast
+            ? upsertChannel(state.channels, {
+                ...chan,
+                lastMessage: buildLastMessage(normalized),
+              })
+            : state.channels,
+        };
+      });
+
+      return normalized;
+    } catch (err) {
+      set((state) => ({
+        messagesByChannelId: {
+          ...state.messagesByChannelId,
+          [channelId]: existing,
+        },
+        channels: isLastMessage
+          ? upsertChannel(state.channels, currentChannel)
+          : state.channels,
+        error: err.response?.data?.error || 'Failed to edit message',
+      }));
+      throw err;
+    }
+  },
+
   toggleReaction: async (messageId, emoji) => {
     const id = Number(messageId);
     const { activeChannelId, messagesByChannelId } = get();
@@ -853,6 +925,35 @@ const useMessagesStore = create((set, get) => ({
         if (channel?.type === 'ANNOUNCEMENT') {
           useDashboardStore.getState().fetchPinnedAnnouncements();
         }
+      },
+
+      onMessageEdited: ({ id, channelId, content, editedAt }) => {
+        const cId = Number(channelId);
+        const messageId = Number(id);
+        if (Number.isNaN(cId) || Number.isNaN(messageId)) return;
+
+        set((state) => {
+          const cached = state.messagesByChannelId[cId];
+          const chan = state.channels.find((c) => Number(c.id) === cId);
+          const stillLast = chan?.lastMessage?.id === messageId;
+
+          return {
+            messagesByChannelId: cached
+              ? {
+                  ...state.messagesByChannelId,
+                  [cId]: cached.map((m) =>
+                    Number(m.id) === messageId ? { ...m, content, editedAt } : m
+                  ),
+                }
+              : state.messagesByChannelId,
+            channels: stillLast
+              ? upsertChannel(state.channels, {
+                  ...chan,
+                  lastMessage: { ...chan.lastMessage, content },
+                })
+              : state.channels,
+          };
+        });
       },
 
       onTypingUpdate: ({ channelId, userId, isTyping }) => {

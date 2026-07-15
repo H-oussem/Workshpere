@@ -205,6 +205,10 @@ function bindStoreHandlers(sock, storeHandlers) {
     storeHandlers.onMessagePinned?.(payload);
   });
 
+  sock.on('message_edited', (payload) => {
+    storeHandlers.onMessageEdited?.(payload);
+  });
+
   sock.on('message_deleted', (payload) => {
     storeHandlers.onMessageDeleted?.(payload);
   });

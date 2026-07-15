@@ -34,6 +34,8 @@ function MessageStream({
   peerLastReadAt = null,
   onReactionToggle,
   onReply,
+  canEditMessage,
+  onEditMessage,
 }) {
   const scrollContainerRef = useRef(null);
   const isFirstLoadRef = useRef(true);
@@ -167,6 +169,8 @@ function MessageStream({
             peerLastReadAt={peerLastReadAt}
             onReactionToggle={onReactionToggle}
             onReply={onReply}
+            canEditMessage={canEditMessage}
+            onEditMessage={onEditMessage}
           />
 
           {showAttachments && (

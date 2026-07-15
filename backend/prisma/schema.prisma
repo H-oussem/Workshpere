@@ -222,6 +222,7 @@ model Message {
   callLogId Int?
   isPinned  Boolean     @default(false)
   deletedAt DateTime?
+  editedAt  DateTime?
   searchVector Unsupported("tsvector")? @map("search_vector")
   createdAt DateTime    @default(now())
   updatedAt DateTime    @updatedAt

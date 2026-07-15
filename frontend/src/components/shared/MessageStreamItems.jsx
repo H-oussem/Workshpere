@@ -1,4 +1,5 @@
-import MessageBubble from '../messages/MessageBubble';
+import { useState } from 'react';
+import MessageBubble, { EditTextarea } from '../messages/MessageBubble';
 import CallSystemMessage from '../messages/CallSystemMessage';
 import MentionText from '../messages/MentionText';
 import MessageAttachments from '../messages/MessageAttachments';
@@ -34,6 +35,7 @@ function normalizeItem(item) {
     content: item.content,
     createdAt: item.createdAt,
     isPinned: item.isPinned,
+    editedAt: item.editedAt,
     attachments: item.attachments,
     reactions: item.reactions,
     replyTo: item.replyTo,
@@ -80,6 +82,33 @@ function PinButton({ isPinned, onToggle }) {
   );
 }
 
+function EditButton({ onEdit }) {
+  return (
+    <button
+      type="button"
+      onClick={onEdit}
+      title="Edit message"
+      aria-label="Edit message"
+      className="shrink-0 rounded-md p-1 text-ink-muted transition-colors hover:bg-warm-surface hover:text-accent-warm"
+    >
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="h-4 w-4"
+        aria-hidden="true"
+      >
+        <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+        <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+      </svg>
+    </button>
+  );
+}
+
 function DeleteButton({ onDelete }) {
   return (
     <button
@@ -119,6 +148,7 @@ function DmItem({
   peerLastReadAt,
   onReactionToggle,
   onReply,
+  onEditMessage,
 }) {
   const message = {
     ...item,
@@ -140,14 +170,25 @@ function DmItem({
       showReadReceipt
       onReactionToggle={onReactionToggle}
       onReply={onReply}
+      onEditMessage={onEditMessage}
     />
   );
 }
 
-function MessageItemActions({ canPin, isPinned, onPinToggle, canDelete, onDelete, messageId }) {
+function MessageItemActions({
+  canPin,
+  isPinned,
+  onPinToggle,
+  canDelete,
+  onDelete,
+  canEdit,
+  onEdit,
+  messageId,
+}) {
   const showPin = canPin && onPinToggle;
   const showDelete = canDelete && onDelete;
-  if (!showPin && !showDelete) return null;
+  const showEdit = canEdit && onEdit;
+  if (!showPin && !showDelete && !showEdit) return null;
 
   const alwaysVisible = showPin && isPinned;
 
@@ -157,6 +198,7 @@ function MessageItemActions({ canPin, isPinned, onPinToggle, canDelete, onDelete
         alwaysVisible ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
       }`}
     >
+      {showEdit && <EditButton onEdit={onEdit} />}
       {showPin && (
         <PinButton
           isPinned={isPinned}
@@ -175,10 +217,13 @@ function GroupItem({
   onPinToggle,
   canDelete,
   onDelete,
+  canEdit,
+  onEditMessage,
 }) {
   const user = item.user;
   const initials = getInitials(user?.name);
   const variant = AVATAR_VARIANTS[Number(user?.id || 0) % 4];
+  const [isEditing, setIsEditing] = useState(false);
 
   return (
     <div className="group flex gap-3">
@@ -200,26 +245,41 @@ function GroupItem({
             <span className="shrink-0 text-[10px] font-medium text-accent-warm">Pinned</span>
           )}
           <span className="shrink-0 text-[10px] text-ink-muted">{formatTime(item.createdAt)}</span>
-          <MessageItemActions
-            canPin={canPin}
-            isPinned={item.isPinned}
-            onPinToggle={onPinToggle}
-            canDelete={canDelete}
-            onDelete={onDelete}
-            messageId={item.id}
-          />
-        </div>
-        <div className="rounded-2xl rounded-tl-md bg-warm-surface px-4 py-2.5">
-          {item.content ? (
-            <MentionText
-              content={item.content}
-              members={channelMembers}
-              className="whitespace-pre-wrap break-words text-sm text-ink-primary"
-              mentionClassName="font-medium text-accent-warm"
+          {item.editedAt && (
+            <span className="shrink-0 text-[10px] text-ink-muted">(edited)</span>
+          )}
+          {!isEditing && (
+            <MessageItemActions
+              canPin={canPin}
+              isPinned={item.isPinned}
+              onPinToggle={onPinToggle}
+              canDelete={canDelete}
+              onDelete={onDelete}
+              canEdit={canEdit}
+              onEdit={() => setIsEditing(true)}
+              messageId={item.id}
             />
-          ) : null}
-          <MessageAttachments attachments={item.attachments} />
+          )}
         </div>
+        {isEditing ? (
+          <EditTextarea
+            initialValue={item.content || ''}
+            onSave={(content) => onEditMessage(item.id, content).then(() => setIsEditing(false))}
+            onCancel={() => setIsEditing(false)}
+          />
+        ) : (
+          <div className="rounded-2xl rounded-tl-md bg-warm-surface px-4 py-2.5">
+            {item.content ? (
+              <MentionText
+                content={item.content}
+                members={channelMembers}
+                className="whitespace-pre-wrap break-words text-sm text-ink-primary"
+                mentionClassName="font-medium text-accent-warm"
+              />
+            ) : null}
+            <MessageAttachments attachments={item.attachments} />
+          </div>
+        )}
       </div>
     </div>
   );
@@ -267,6 +327,8 @@ function MessageStreamItems({
   peerLastReadAt = null,
   onReactionToggle,
   onReply,
+  canEditMessage,
+  onEditMessage,
 }) {
   return (
     <>
@@ -276,6 +338,7 @@ function MessageStreamItems({
           return <CallSystemMessage key={item.id} item={item} />;
         }
         const canDelete = canDeleteMessage?.(item) ?? false;
+        const canEdit = canEditMessage?.(item) ?? false;
         if (layoutVariant === 'dm') {
           return (
             <DmItem
@@ -290,6 +353,7 @@ function MessageStreamItems({
               peerLastReadAt={peerLastReadAt}
               onReactionToggle={onReactionToggle}
               onReply={onReply}
+              onEditMessage={onEditMessage}
             />
           );
         }
@@ -303,6 +367,8 @@ function MessageStreamItems({
               onPinToggle={onPinToggle}
               canDelete={canDelete}
               onDelete={onDelete}
+              canEdit={canEdit}
+              onEditMessage={onEditMessage}
             />
           );
         }

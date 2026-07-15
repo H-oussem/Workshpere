@@ -176,6 +176,84 @@ async function deleteMessage(messageId, userId, role) {
   };
 }
 
+async function editMessage(messageId, userId, content, workspaceId) {
+  const message = await prisma.message.findFirst({
+    where: { id: messageId, deletedAt: null },
+    select: {
+      id: true,
+      channelId: true,
+      senderId: true,
+      type: true,
+      channel: { select: { deletedAt: true, workspaceId: true } },
+      _count: { select: { attachments: true } },
+    },
+  });
+
+  if (
+    !message ||
+    message.channel.deletedAt ||
+    Number(message.channel.workspaceId) !== Number(workspaceId)
+  ) {
+    const error = new Error('The target message entity does not exist or has been modified');
+    error.status = 404;
+    throw error;
+  }
+
+  if (message.type === 'CALL_EVENT') {
+    const error = new Error('Call event messages cannot be edited');
+    error.status = 403;
+    throw error;
+  }
+
+  const membership = await prisma.channelMember.findUnique({
+    where: {
+      channelId_userId: {
+        channelId: message.channelId,
+        userId,
+      },
+    },
+  });
+
+  if (!membership) {
+    const error = new Error('Forbidden: Active membership on message thread channel has been revoked');
+    error.status = 403;
+    throw error;
+  }
+
+  if (message.senderId !== userId) {
+    const error = new Error('Forbidden: Only the message sender can edit this message');
+    error.status = 403;
+    throw error;
+  }
+
+  const normalizedContent = content?.trim() || '';
+
+  if (!normalizedContent && message._count.attachments === 0) {
+    const error = new Error('Message requires content or attachments');
+    error.status = 400;
+    throw error;
+  }
+
+  if (normalizedContent.length > 5000) {
+    const error = new Error(
+      'Payload size constraint violation: content exceeds maximum boundary'
+    );
+    error.status = 400;
+    throw error;
+  }
+
+  const updatedMessage = await prisma.message.update({
+    where: { id: messageId },
+    data: { content: normalizedContent, editedAt: new Date() },
+    select: MESSAGE_SELECT,
+  });
+
+  return {
+    message: updatedMessage,
+    channelId: updatedMessage.channelId,
+  };
+}
+
 async function setMessagePinned(messageId, userId, role, pinned, workspaceId) {
   const message = await prisma.message.findFirst({
     where: { id: messageId, deletedAt: null },
@@ -309,6 +387,7 @@ module.exports = {
   createMessage,
   createCallEventMessage,
   deleteMessage,
+  editMessage,
   setMessagePinned,
   setMessageReaction,
 };

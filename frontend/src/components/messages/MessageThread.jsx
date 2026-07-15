@@ -63,6 +63,7 @@ function MessageThread({ channelId, showMobileBack = false }) {
     .filter(Boolean);
   const pinMessage = useMessagesStore((state) => state.pinMessage);
   const deleteMessage = useMessagesStore((state) => state.deleteMessage);
+  const editMessage = useMessagesStore((state) => state.editMessage);
   const toggleReaction = useMessagesStore((state) => state.toggleReaction);
   const setReplyTarget = useMessagesStore((state) => state.setReplyTarget);
   const openGroupMembersModal = useMessagesStore((state) => state.openGroupMembersModal);
@@ -79,9 +80,16 @@ function MessageThread({ channelId, showMobileBack = false }) {
     msg.callLogId == null &&
     (Number(msg.senderId ?? msg.userId) === Number(user?.id) || user?.role === 'ADMIN');
 
+  const canEditMessage = (msg) =>
+    msg.type !== 'CALL_EVENT' &&
+    msg.callLogId == null &&
+    Number(msg.senderId ?? msg.userId) === Number(user?.id);
+
   const handleSend = async (payload) => {
     await sendMessage(payload);
   };
+
+  const handleEditMessage = (messageId, content) => editMessage(messageId, content);
 
   const handleLoadMore = async () => {
     await fetchMessages(channelId, { loadMore: true });
@@ -248,6 +256,8 @@ function MessageThread({ channelId, showMobileBack = false }) {
         onDelete={handleDeleteRequest}
         onReactionToggle={handleReactionToggle}
         onReply={handleReply}
+        canEditMessage={canEditMessage}
+        onEditMessage={handleEditMessage}
       />
 
       <ConfirmDialog

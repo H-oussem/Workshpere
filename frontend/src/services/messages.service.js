@@ -68,6 +68,11 @@ export async function deleteMessage(messageId) {
   return data.data;
 }
 
+export async function editMessage(messageId, content) {
+  const { data } = await api.patch(`/api/messages/${messageId}`, { content });
+  return data.data.message;
+}
+
 export async function searchMessages(q, params = {}) {
   const { data } = await api.get('/api/messages/search', { params: { q, ...params } });
   return data.data;

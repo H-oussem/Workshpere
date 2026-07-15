@@ -181,6 +181,85 @@ function ReactionTriggerButton({ myEmoji, onSelect }) {
   );
 }
 
+export function EditTextarea({ initialValue, onSave, onCancel }) {
+  const textareaRef = useRef(null);
+  const [draft, setDraft] = useState(initialValue);
+  const [isSaving, setIsSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.focus();
+    el.select();
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
+  }, []);
+
+  function handleInput(e) {
+    const el = e.target;
+    setDraft(el.value);
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
+  }
+
+  async function handleSave() {
+    if (isSaving) return;
+    setIsSaving(true);
+    setError('');
+    try {
+      await onSave(draft.trim());
+    } catch (err) {
+      setError(err.response?.data?.error || err.message || 'Failed to save edit');
+      setIsSaving(false);
+    }
+  }
+
+  function handleKeyDown(e) {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      handleSave();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      onCancel();
+    }
+  }
+
+  return (
+    <div className="flex w-full min-w-[240px] flex-col gap-1.5">
+      <textarea
+        ref={textareaRef}
+        rows={1}
+        maxLength={5000}
+        value={draft}
+        onChange={handleInput}
+        onKeyDown={handleKeyDown}
+        disabled={isSaving}
+        className="max-h-[120px] min-h-[40px] w-full resize-none rounded-lg border border-stone-200/60 bg-card-base px-3 py-2 text-sm text-ink-primary focus:border-accent-warm focus:outline-none"
+      />
+      {error && <p className="text-xs text-semantic-error">{error}</p>}
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={handleSave}
+          disabled={isSaving}
+          className="flex min-h-[44px] items-center rounded-lg bg-accent-warm px-3 text-sm font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-60"
+        >
+          Save
+        </button>
+        <button
+          type="button"
+          onClick={onCancel}
+          disabled={isSaving}
+          className="flex min-h-[44px] items-center rounded-lg px-3 text-sm font-medium text-ink-muted transition-colors hover:bg-warm-surface disabled:opacity-60"
+        >
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function MessageBubble({
   message,
   isOwn,
@@ -195,6 +274,7 @@ function MessageBubble({
   showReadReceipt = false,
   onReactionToggle,
   onReply,
+  onEditMessage,
 }) {
   const hasText = Boolean(message.content?.trim());
   const hasAttachments = message.attachments?.length > 0;
@@ -207,6 +287,7 @@ function MessageBubble({
   const replyPreview = getReplyPreviewText(message.replyTo);
 
   const [menu, setMenu] = useState({ open: false, x: 0, y: 0 });
+  const [isEditing, setIsEditing] = useState(false);
   const longPressTimerRef = useRef(null);
   const longPressStartRef = useRef(null);
 
@@ -219,11 +300,13 @@ function MessageBubble({
   }
 
   function handleContextMenu(e) {
+    if (isEditing) return;
     e.preventDefault();
     openMenuAt(e.clientX, e.clientY);
   }
 
   function handleTouchStart(e) {
+    if (isEditing) return;
     const touch = e.touches[0];
     longPressStartRef.current = { x: touch.clientX, y: touch.clientY };
     longPressTimerRef.current = setTimeout(() => {
@@ -274,7 +357,7 @@ function MessageBubble({
           <p className="mb-1 px-0.5 text-xs font-medium text-ink-muted">{message.sender.name}</p>
         )}
 
-        {onReactionToggle && (
+        {onReactionToggle && !isEditing && (
           <div
             className={`absolute -top-2 opacity-0 transition-opacity [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:none)]:opacity-100 ${
               isOwn ? '-left-14' : '-right-14'
@@ -312,21 +395,29 @@ function MessageBubble({
           </button>
         )}
 
-        {hasText && (
-          <div
-            className={`rounded-2xl px-4 py-2.5 ${
-              isOwn
-                ? 'rounded-br-md bg-accent-warm text-white'
-                : 'rounded-bl-md bg-warm-surface text-ink-primary'
-            }`}
-          >
-            <MentionText
-              content={message.content}
-              members={channelMembers}
-              className="whitespace-pre-wrap break-words text-sm"
-              mentionClassName={isOwn ? 'font-semibold underline decoration-white/40' : 'font-medium text-accent-warm'}
-            />
-          </div>
+        {isEditing ? (
+          <EditTextarea
+            initialValue={message.content || ''}
+            onSave={(content) => onEditMessage(message.id, content).then(() => setIsEditing(false))}
+            onCancel={() => setIsEditing(false)}
+          />
+        ) : (
+          hasText && (
+            <div
+              className={`rounded-2xl px-4 py-2.5 ${
+                isOwn
+                  ? 'rounded-br-md bg-accent-warm text-white'
+                  : 'rounded-bl-md bg-warm-surface text-ink-primary'
+              }`}
+            >
+              <MentionText
+                content={message.content}
+                members={channelMembers}
+                className="whitespace-pre-wrap break-words text-sm"
+                mentionClassName={isOwn ? 'font-semibold underline decoration-white/40' : 'font-medium text-accent-warm'}
+              />
+            </div>
+          )
         )}
 
         {hasAttachments && (
@@ -374,6 +465,9 @@ function MessageBubble({
           <p className="text-[10px] text-ink-muted">
             {formatMessageTime(message.createdAt)}
           </p>
+          {message.editedAt && (
+            <span className="text-[10px] text-ink-muted">(edited)</span>
+          )}
         </div>
       </div>
 
@@ -390,6 +484,7 @@ function MessageBubble({
         onPinToggle={onPinToggle}
         onDelete={onDelete}
         onReply={onReply ? () => onReply(message) : undefined}
+        onEdit={onEditMessage ? () => setIsEditing(true) : undefined}
         onClose={closeMenu}
       />
     </div>

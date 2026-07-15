@@ -17,6 +17,7 @@ const MESSAGE_SELECT = {
   type: true,
   callLogId: true,
   isPinned: true,
+  editedAt: true,
   createdAt: true,
   sender: {
     select: USER_SELECT,
