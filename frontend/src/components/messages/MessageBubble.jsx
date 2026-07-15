@@ -69,8 +69,8 @@ function ReadReceiptTicks({ isRead }) {
   );
 }
 
-const PICKER_CLEARANCE_PX = 52; // picker (~44px) + margin; room needed to open upward
-const PICKER_WIDTH_PX = 240; // room needed to the right of the trigger before flipping horizontally
+const PICKER_CLEARANCE_PX = 72; // picker (~62px) + margin; room needed to open upward
+const PICKER_WIDTH_PX = 340; // picker (~320px) + margin; room needed to the right of the trigger before flipping horizontally
 
 function getScrollParent(el) {
   let node = el?.parentElement;
@@ -148,7 +148,7 @@ function ReactionTriggerButton({ myEmoji, onSelect }) {
       </button>
       {isOpen && (
         <div
-          className={`absolute z-50 flex items-center gap-1 rounded-full border border-stone-200/60 bg-card-base px-2 py-1.5 shadow-premium-lg ${
+          className={`absolute z-50 flex items-center gap-1.5 rounded-full border border-stone-200/60 bg-card-base px-3 py-2 shadow-premium-lg ${
             dropUp ? 'bottom-full mb-1' : 'top-full mt-1'
           } ${alignRight ? 'right-0' : 'left-0'}`}
         >
@@ -161,7 +161,7 @@ function ReactionTriggerButton({ myEmoji, onSelect }) {
                 setIsOpen(false);
               }}
               aria-label={`React with ${emoji}`}
-              className={`flex h-7 w-7 items-center justify-center rounded-full text-base transition-transform hover:scale-125 ${
+              className={`flex h-11 w-11 items-center justify-center rounded-full text-2xl transition-transform hover:scale-125 ${
                 myEmoji === emoji ? 'bg-accent-warm/10' : ''
               }`}
             >
