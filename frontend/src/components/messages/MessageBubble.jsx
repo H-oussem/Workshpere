@@ -89,6 +89,7 @@ function PinButton({ isPinned, onToggle, className = '' }) {
 }
 
 const PICKER_CLEARANCE_PX = 52; // picker (~44px) + margin; room needed to open upward
+const PICKER_WIDTH_PX = 240; // room needed to the right of the trigger before flipping horizontally
 
 function getScrollParent(el) {
   let node = el?.parentElement;
@@ -106,6 +107,11 @@ function ReactionTriggerButton({ myEmoji, onSelect }) {
   // top of its scroll container (e.g. the topmost message in a scrolled-up
   // thread) so the picker is never clipped by the container's overflow.
   const [dropUp, setDropUp] = useState(true);
+  // Extend rightward by default, but anchor to the right (extend leftward)
+  // when there isn't room to the right of the trigger — otherwise the picker
+  // clips off-screen on own-message bubbles, whose trigger sits close to the
+  // right edge of the message area.
+  const [alignRight, setAlignRight] = useState(false);
   const containerRef = useRef(null);
   const triggerRef = useRef(null);
 
@@ -120,12 +126,15 @@ function ReactionTriggerButton({ myEmoji, onSelect }) {
 
   function handleToggle() {
     if (!isOpen && triggerRef.current) {
-      const triggerTop = triggerRef.current.getBoundingClientRect().top;
+      const tRect = triggerRef.current.getBoundingClientRect();
       // The picker is clipped by the scrollable message container, not the
-      // viewport — so measure headroom against that container's top edge.
+      // viewport — so measure headroom against that container's bounds.
       const scrollParent = getScrollParent(triggerRef.current);
-      const boundaryTop = scrollParent ? scrollParent.getBoundingClientRect().top : 0;
-      setDropUp(triggerTop - boundaryTop > PICKER_CLEARANCE_PX);
+      const bRect = scrollParent
+        ? scrollParent.getBoundingClientRect()
+        : { top: 0, right: window.innerWidth };
+      setDropUp(tRect.top - bRect.top > PICKER_CLEARANCE_PX);
+      setAlignRight(bRect.right - tRect.left < PICKER_WIDTH_PX);
     }
     setIsOpen((v) => !v);
   }
@@ -160,7 +169,7 @@ function ReactionTriggerButton({ myEmoji, onSelect }) {
         <div
           className={`absolute z-50 flex items-center gap-1 rounded-full border border-stone-200/60 bg-card-base px-2 py-1.5 shadow-premium-lg ${
             dropUp ? 'bottom-full mb-1' : 'top-full mt-1'
-          }`}
+          } ${alignRight ? 'right-0' : 'left-0'}`}
         >
           {QUICK_REACTIONS.map((emoji) => (
             <button

@@ -120,7 +120,7 @@ function MessageStream({
     <>
       <div
         ref={scrollContainerRef}
-        className="flex flex-1 flex-col overflow-y-auto p-4"
+        className="flex flex-1 flex-col overflow-y-auto overflow-x-hidden p-4"
       >
         {/* mt-auto bottom-anchors the conversation (WhatsApp-style) when it's
             shorter than the viewport, and collapses to 0 once it overflows so
