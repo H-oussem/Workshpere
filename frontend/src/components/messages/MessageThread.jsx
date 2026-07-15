@@ -41,7 +41,10 @@ function MessageThread({ channelId, showMobileBack = false }) {
   const channel = channels.find((c) => Number(c.id) === Number(channelId));
   const title = getChannelTitle(channel, user?.id);
   const peer = channel?.type === 'DM' ? getDmPeer(channel, user?.id) : null;
-  const statusColor = STATUS_COLORS[peer?.status] || STATUS_COLORS.OFFLINE;
+  const isPeerSuspended = peer?.membershipStatus === 'SUSPENDED';
+  const statusColor = isPeerSuspended
+    ? 'bg-semantic-warning'
+    : STATUS_COLORS[peer?.status] || STATUS_COLORS.OFFLINE;
   const isAnnouncement = channel?.type === 'ANNOUNCEMENT';
   const canPostAnnouncement = user?.role === 'ADMIN' || user?.role === 'MANAGER';
   const canPin =
@@ -165,6 +168,7 @@ function MessageThread({ channelId, showMobileBack = false }) {
           </div>
           {peer && (
             <span
+              title={isPeerSuspended ? 'Suspended' : undefined}
               className={`absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-card-base ${statusColor}`}
             />
           )}
@@ -173,8 +177,12 @@ function MessageThread({ channelId, showMobileBack = false }) {
           <h1 className="truncate font-display text-base font-semibold text-ink-primary">
             {title}
           </h1>
-          {peer?.status && (
-            <p className="text-xs text-ink-muted">{formatStatusLabel(peer.status)}</p>
+          {isPeerSuspended ? (
+            <p className="text-xs font-medium text-semantic-warning">Suspended</p>
+          ) : (
+            peer?.status && (
+              <p className="text-xs text-ink-muted">{formatStatusLabel(peer.status)}</p>
+            )
           )}
           {channel?.type === 'GROUP' && (
             <p className="text-xs text-ink-muted">Group channel</p>
@@ -205,6 +213,12 @@ function MessageThread({ channelId, showMobileBack = false }) {
           </button>
         )}
       </header>
+
+      {isPeerSuspended && (
+        <p className="border-b border-stone-200/60 bg-semantic-warning/10 px-4 py-2 text-sm text-semantic-warning">
+          {peer?.name || 'This member'} has been suspended from this workspace and won't see new messages until reinstated.
+        </p>
+      )}
 
       {error && (
         <p className="border-b border-stone-200/60 bg-semantic-error/5 px-4 py-2 text-sm text-semantic-error">

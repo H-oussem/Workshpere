@@ -1,7 +1,29 @@
 const prisma = require('../utils/prisma');
-const { CHANNEL_LIST_SELECT, MESSAGE_PREVIEW_SELECT } = require('../utils/channelSelect');
+const { buildChannelListSelect, MESSAGE_PREVIEW_SELECT } = require('../utils/channelSelect');
 const { USER_SELECT } = require('../utils/userSelect');
 const messagesService = require('./messages.service');
+
+// Flattens the per-workspace WorkspaceMember.status pulled in by
+// buildChannelListSelect into a plain `membershipStatus` field on each
+// member's user, so consumers don't need to know about the underlying
+// workspaceMemberships relation array.
+function normalizeChannelMembers(channel) {
+  if (!channel?.members) return channel;
+  return {
+    ...channel,
+    members: channel.members.map((m) => {
+      if (!m.user) return m;
+      const { workspaceMemberships, ...userRest } = m.user;
+      return {
+        ...m,
+        user: {
+          ...userRest,
+          membershipStatus: workspaceMemberships?.[0]?.status ?? null,
+        },
+      };
+    }),
+  };
+}
 
 const ANNOUNCEMENT_CHANNEL_NAME = 'Announcements';
 
@@ -139,11 +161,11 @@ async function consolidateDuplicateDmChannels(tx, channelIds) {
   return canonicalId;
 }
 
-async function loadChannelListItem(tx, channelId, userId) {
+async function loadChannelListItem(tx, channelId, userId, workspaceId) {
   const ch = await tx.channel.findFirst({
     where: { id: channelId, deletedAt: null },
     select: {
-      ...CHANNEL_LIST_SELECT,
+      ...buildChannelListSelect(workspaceId),
       messages: {
         where: { deletedAt: null },
         orderBy: { createdAt: 'desc' },
@@ -165,7 +187,7 @@ async function loadChannelListItem(tx, channelId, userId) {
     },
   });
 
-  const { messages, ...channelData } = ch;
+  const { messages, ...channelData } = normalizeChannelMembers(ch);
   return {
     ...channelData,
     lastMessage: messages[0] || null,
@@ -184,7 +206,7 @@ async function listChannelsForUser(userId, workspaceId) {
       },
     },
     select: {
-      ...CHANNEL_LIST_SELECT,
+      ...buildChannelListSelect(workspaceId),
       messages: {
         where: { deletedAt: null },
         orderBy: { createdAt: 'desc' },
@@ -207,7 +229,7 @@ async function listChannelsForUser(userId, workspaceId) {
         },
       });
 
-      const { messages, ...channelData } = ch;
+      const { messages, ...channelData } = normalizeChannelMembers(ch);
       return {
         ...channelData,
         lastMessage: messages[0] || null,
@@ -240,7 +262,7 @@ async function findOrCreateDm(currentUserId, targetUserId, workspaceId) {
 
     if (existingIds.length > 0) {
       const canonicalId = await consolidateDuplicateDmChannels(tx, existingIds);
-      const channel = await loadChannelListItem(tx, canonicalId, currentId);
+      const channel = await loadChannelListItem(tx, canonicalId, currentId, workspaceId);
       return { channel, wasCreated: false };
     }
 
@@ -260,7 +282,7 @@ async function findOrCreateDm(currentUserId, targetUserId, workspaceId) {
       ],
     });
 
-    const fullChannel = await loadChannelListItem(tx, channel.id, currentId);
+    const fullChannel = await loadChannelListItem(tx, channel.id, currentId, workspaceId);
     return { channel: fullChannel, wasCreated: true };
   });
 }
@@ -295,12 +317,12 @@ async function createGroupChannel(creatorId, { name, memberIds }, workspaceId) {
 
   const fullChannel = await prisma.channel.findUnique({
     where: { id: createdChannel.id },
-    select: CHANNEL_LIST_SELECT,
+    select: buildChannelListSelect(workspaceId),
   });
 
   return {
     channel: {
-      ...fullChannel,
+      ...normalizeChannelMembers(fullChannel),
       lastMessage: null,
       unreadCount: 0,
     },
@@ -317,7 +339,7 @@ async function getChannelById(channelId, userId, workspaceId) {
       members: { some: { userId } },
     },
     select: {
-      ...CHANNEL_LIST_SELECT,
+      ...buildChannelListSelect(workspaceId),
       messages: {
         where: { deletedAt: null },
         orderBy: { createdAt: 'desc' },
@@ -339,7 +361,7 @@ async function getChannelById(channelId, userId, workspaceId) {
     },
   });
 
-  const { messages, ...channelData } = channel;
+  const { messages, ...channelData } = normalizeChannelMembers(channel);
   return {
     ...channelData,
     lastMessage: messages[0] || null,

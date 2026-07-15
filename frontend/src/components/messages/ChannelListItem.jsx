@@ -22,7 +22,10 @@ function ChannelListItem({ channel, currentUserId, isActive, onSelect }) {
   const title = getChannelTitle(channel, currentUserId);
   const subtitle = getChannelSubtitle(channel, currentUserId);
   const peer = channel.type === 'DM' ? getDmPeer(channel, currentUserId) : null;
-  const statusColor = STATUS_COLORS[peer?.status] || STATUS_COLORS.OFFLINE;
+  const isPeerSuspended = peer?.membershipStatus === 'SUSPENDED';
+  const statusColor = isPeerSuspended
+    ? 'bg-semantic-warning'
+    : STATUS_COLORS[peer?.status] || STATUS_COLORS.OFFLINE;
   const unreadCount = channel.unreadCount || 0;
 
   return (
@@ -41,6 +44,7 @@ function ChannelListItem({ channel, currentUserId, isActive, onSelect }) {
         </div>
         {peer && (
           <span
+            title={isPeerSuspended ? 'Suspended' : undefined}
             className={`absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-card-base ${statusColor}`}
           />
         )}
