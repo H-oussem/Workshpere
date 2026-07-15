@@ -1,8 +1,9 @@
 const { Prisma } = require('@prisma/client');
 const prisma = require('../utils/prisma');
 
-async function searchMessages(userId, { q, limit = 20, beforeId }) {
+async function searchMessages(userId, workspaceId, { q, limit = 20, beforeId }) {
   const uid = Number(userId);
+  const wsId = Number(workspaceId);
   const take = Math.min(Math.max(Number(limit) || 20, 1), 50);
   const trimmed = String(q || '').trim();
 
@@ -51,6 +52,7 @@ async function searchMessages(userId, { q, limit = 20, beforeId }) {
       AND ts_rank(m."search_vector", query) > 0.01
       AND m."deletedAt" IS NULL
       AND c."deletedAt" IS NULL
+      AND c."workspaceId" = ${wsId}
       AND m.type = 'TEXT'
       ${beforeClause}
     ORDER BY m."createdAt" DESC

@@ -36,7 +36,7 @@ router.get(
       const limit = req.query.limit ? parseInt(req.query.limit, 10) : 20;
       const beforeId = req.query.beforeId ? parseInt(req.query.beforeId, 10) : undefined;
 
-      const data = await searchService.searchMessages(req.user.userId, {
+      const data = await searchService.searchMessages(req.user.userId, req.user.activeWorkspaceId, {
         q: req.query.q,
         limit,
         beforeId,
