@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import ImageLightbox from '../shared/ImageLightbox';
-import { formatFileSize, isImageAttachment } from '../../utils/fileDisplay';
+import VoiceNotePlayer from './VoiceNotePlayer';
+import { formatFileSize, isAudioAttachment, isImageAttachment } from '../../utils/fileDisplay';
 
 function MessageAttachments({ attachments, isOwn = false, variant = 'default' }) {
   const [previewAttachment, setPreviewAttachment] = useState(null);
@@ -41,6 +42,18 @@ function MessageAttachments({ attachments, isOwn = false, variant = 'default' })
                 }`}
               />
             </button>
+          );
+        }
+
+        if (isAudioAttachment(attachment.fileType)) {
+          return (
+            <VoiceNotePlayer
+              key={key}
+              src={attachment.fileUrl}
+              duration={attachment.duration}
+              isOwn={isOwn}
+              variant={isNatural ? 'default' : 'compact'}
+            />
           );
         }
 

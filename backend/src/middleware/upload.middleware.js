@@ -5,7 +5,8 @@ const crypto = require('crypto');
 const multer = require('multer');
 
 const IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
-const ATTACHMENT_MIMES = new Set([...IMAGE_MIMES, 'application/pdf']);
+const AUDIO_MIMES = new Set(['audio/webm', 'audio/mp4', 'audio/ogg', 'audio/mpeg', 'audio/x-m4a']);
+const ATTACHMENT_MIMES = new Set([...IMAGE_MIMES, 'application/pdf', ...AUDIO_MIMES]);
 
 const AVATAR_MAX_BYTES = 2 * 1024 * 1024;
 // PRD FR-COMM-04: 20MB attachment limit (avatar uses AVATAR_MAX_BYTES separately).
@@ -30,12 +31,12 @@ function imageMimeOnly(_req, file, cb) {
   cb(new Error('Only JPEG, PNG, WebP, and GIF images are allowed'));
 }
 
-function imageAndPdfOnly(_req, file, cb) {
+function attachmentMimeOnly(_req, file, cb) {
   if (ATTACHMENT_MIMES.has(file.mimetype)) {
     cb(null, true);
     return;
   }
-  cb(new Error('Only images and PDF files are allowed'));
+  cb(new Error('Only images, PDF files, and voice recordings are allowed'));
 }
 
 function handleMulterError(err, req, res, next) {
@@ -61,7 +62,7 @@ const uploadAvatar = multer({
 const uploadAttachment = multer({
   storage: diskStorage,
   limits: { fileSize: ATTACHMENT_MAX_BYTES, files: 1 },
-  fileFilter: imageAndPdfOnly,
+  fileFilter: attachmentMimeOnly,
 });
 
 module.exports = {
@@ -69,6 +70,7 @@ module.exports = {
   uploadAttachment,
   handleMulterError,
   IMAGE_MIMES,
+  AUDIO_MIMES,
   ATTACHMENT_MIMES,
   AVATAR_MAX_BYTES,
   ATTACHMENT_MAX_BYTES,

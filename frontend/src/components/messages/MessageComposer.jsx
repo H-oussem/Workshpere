@@ -1,6 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { uploadFile } from '../../services/uploads.service';
-import { ATTACHMENT_MAX_BYTES, formatFileSize, formatMaxAttachmentSize, isImageAttachment } from '../../utils/fileDisplay';
+import { getLocalAudioStream, MediaPermissionError } from '../../services/webrtc.service';
+import {
+  ATTACHMENT_MAX_BYTES,
+  formatDuration,
+  formatFileSize,
+  formatMaxAttachmentSize,
+  isImageAttachment,
+} from '../../utils/fileDisplay';
+import {
+  MAX_RECORDING_SECONDS,
+  RECORDING_WARNING_THRESHOLD_SECONDS,
+  SUPPORTED_AUDIO_MIME_TYPE,
+  blobToVoiceFile,
+  canRecordAudio,
+} from '../../utils/audioRecording';
+import VoiceNotePlayer from './VoiceNotePlayer';
 import useMessagesStore from '../../store/messagesStore';
 
 const MAX_LENGTH = 5000;
@@ -43,6 +58,13 @@ function MessageComposer({
   const [sendError, setSendError] = useState('');
   const [mentionPicker, setMentionPicker] = useState(null);
   const [mentionHighlight, setMentionHighlight] = useState(0);
+  const [recordingState, setRecordingState] = useState('idle'); // idle | requesting-permission | recording
+  const [recordingElapsedSec, setRecordingElapsedSec] = useState(0);
+  const mediaRecorderRef = useRef(null);
+  const recordedChunksRef = useRef([]);
+  const mediaStreamRef = useRef(null);
+  const recordingStartRef = useRef(0);
+  const recordingIntervalRef = useRef(null);
 
   const sendTypingStart = useMessagesStore((state) => state.sendTypingStart);
   const sendTypingStop = useMessagesStore((state) => state.sendTypingStop);
@@ -65,6 +87,19 @@ function MessageComposer({
         typingStopTimerRef.current = null;
       }
       isTypingRef.current = false;
+
+      if (mediaRecorderRef.current) {
+        mediaRecorderRef.current.onstop = null;
+        if (mediaRecorderRef.current.state === 'recording') {
+          mediaRecorderRef.current.stop();
+        }
+      }
+      mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
+      mediaStreamRef.current = null;
+      if (recordingIntervalRef.current) {
+        clearInterval(recordingIntervalRef.current);
+        recordingIntervalRef.current = null;
+      }
     };
   }, [activeChannelId]);
 
@@ -101,9 +136,100 @@ function MessageComposer({
     [updateFileEntry]
   );
 
+  const revokePendingVoiceUrl = useCallback((entry) => {
+    if (entry?.kind === 'voice' && entry.previewUrl) {
+      URL.revokeObjectURL(entry.previewUrl);
+    }
+  }, []);
+
+  const stopMediaTracks = useCallback(() => {
+    mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
+    mediaStreamRef.current = null;
+  }, []);
+
+  const clearRecordingInterval = useCallback(() => {
+    if (recordingIntervalRef.current) {
+      clearInterval(recordingIntervalRef.current);
+      recordingIntervalRef.current = null;
+    }
+  }, []);
+
+  const addVoiceEntry = useCallback((blob, durationSec) => {
+    const file = blobToVoiceFile(blob);
+    const entry = {
+      id: `voice-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      file,
+      status: 'pending',
+      metadata: null,
+      error: null,
+      kind: 'voice',
+      duration: durationSec,
+      previewUrl: URL.createObjectURL(blob),
+    };
+    setPendingFiles((prev) => (prev.length >= MAX_FILES ? prev : [...prev, entry]));
+  }, []);
+
+  const stopRecording = useCallback(() => {
+    if (mediaRecorderRef.current?.state === 'recording') {
+      mediaRecorderRef.current.stop();
+    }
+  }, []);
+
+  const cancelRecording = useCallback(() => {
+    if (mediaRecorderRef.current) {
+      mediaRecorderRef.current.onstop = null;
+      if (mediaRecorderRef.current.state === 'recording') {
+        mediaRecorderRef.current.stop();
+      }
+    }
+    stopMediaTracks();
+    clearRecordingInterval();
+    setRecordingState('idle');
+    setRecordingElapsedSec(0);
+  }, [stopMediaTracks, clearRecordingInterval]);
+
+  const startRecording = useCallback(async () => {
+    if (pendingFiles.length >= MAX_FILES || isSending || isUploading) return;
+    setSendError('');
+    setRecordingState('requesting-permission');
+    try {
+      const stream = await getLocalAudioStream();
+      mediaStreamRef.current = stream;
+      recordedChunksRef.current = [];
+      const recorder = new MediaRecorder(stream, { mimeType: SUPPORTED_AUDIO_MIME_TYPE });
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) recordedChunksRef.current.push(e.data);
+      };
+      recorder.onstop = () => {
+        const blob = new Blob(recordedChunksRef.current, { type: SUPPORTED_AUDIO_MIME_TYPE });
+        const durationSec = Math.max(1, Math.round((Date.now() - recordingStartRef.current) / 1000));
+        stopMediaTracks();
+        clearRecordingInterval();
+        setRecordingState('idle');
+        setRecordingElapsedSec(0);
+        addVoiceEntry(blob, durationSec);
+      };
+      mediaRecorderRef.current = recorder;
+      recordingStartRef.current = Date.now();
+      recorder.start();
+      setRecordingState('recording');
+      recordingIntervalRef.current = setInterval(() => {
+        const elapsed = Math.floor((Date.now() - recordingStartRef.current) / 1000);
+        setRecordingElapsedSec(elapsed);
+        if (elapsed >= MAX_RECORDING_SECONDS) {
+          stopRecording();
+        }
+      }, 250);
+    } catch (err) {
+      setRecordingState('idle');
+      setSendError(err instanceof MediaPermissionError ? err.message : 'Could not start recording');
+      stopMediaTracks();
+    }
+  }, [pendingFiles.length, isSending, isUploading, stopMediaTracks, clearRecordingInterval, addVoiceEntry, stopRecording]);
+
   const handleSend = useCallback(async () => {
     const textarea = textareaRef.current;
-    if (!textarea || isReadOnly || isSending || isUploading) return;
+    if (!textarea || isReadOnly || isSending || isUploading || recordingState !== 'idle') return;
 
     const content = draftText.trim();
     const hasPending = pendingFiles.length > 0;
@@ -122,7 +248,13 @@ function MessageComposer({
           setSendError(failed.error || 'One or more files failed to upload');
           return;
         }
-        attachments = results.map((result) => result.metadata).filter(Boolean);
+        attachments = results
+          .map((result, idx) => {
+            if (!result.metadata) return null;
+            const entry = pendingFiles[idx];
+            return entry?.kind === 'voice' ? { ...result.metadata, duration: entry.duration } : result.metadata;
+          })
+          .filter(Boolean);
       } finally {
         setIsUploading(false);
       }
@@ -134,6 +266,7 @@ function MessageComposer({
       textarea.value = '';
       textarea.style.height = 'auto';
       setDraftText('');
+      pendingFiles.forEach(revokePendingVoiceUrl);
       setPendingFiles([]);
 
       if (typingStopTimerRef.current) {
@@ -152,7 +285,7 @@ function MessageComposer({
     } catch (err) {
       setSendError(err.response?.data?.error || err.message || 'Failed to send message');
     }
-  }, [onSend, isReadOnly, isSending, isUploading, draftText, pendingFiles, uploadSingleFile, sendTypingStop]);
+  }, [onSend, isReadOnly, isSending, isUploading, recordingState, draftText, pendingFiles, uploadSingleFile, sendTypingStop, revokePendingVoiceUrl]);
 
   const insertMention = useCallback(
     (member) => {
@@ -251,7 +384,11 @@ function MessageComposer({
   };
 
   const handleRemoveFile = (id) => {
-    setPendingFiles((prev) => prev.filter((entry) => entry.id !== id));
+    setPendingFiles((prev) => {
+      const removed = prev.find((entry) => entry.id === id);
+      revokePendingVoiceUrl(removed);
+      return prev.filter((entry) => entry.id !== id);
+    });
   };
 
   const handleRetryFile = async (entry) => {
@@ -266,6 +403,7 @@ function MessageComposer({
     !isUploading &&
     !isReadOnly &&
     !hasFileErrors &&
+    recordingState === 'idle' &&
     (trimmedDraft || pendingFiles.length > 0);
 
   if (isReadOnly) {
@@ -286,7 +424,38 @@ function MessageComposer({
 
       {pendingFiles.length > 0 && (
         <div className="mb-2 flex flex-wrap gap-2">
-          {pendingFiles.map((entry) => (
+          {pendingFiles.map((entry) => {
+            if (entry.kind === 'voice') {
+              return (
+                <div key={entry.id} className="flex items-center gap-1.5">
+                  <VoiceNotePlayer src={entry.previewUrl} duration={entry.duration} variant="compact" />
+                  <div className="flex flex-col items-center gap-1">
+                    {entry.status === 'uploading' && (
+                      <span className="text-[10px] text-ink-muted">Uploading…</span>
+                    )}
+                    {entry.status === 'error' && (
+                      <button
+                        type="button"
+                        onClick={() => handleRetryFile(entry)}
+                        className="text-[10px] text-accent-warm hover:underline"
+                      >
+                        Retry
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveFile(entry.id)}
+                      className="shrink-0 text-ink-muted hover:text-ink-primary"
+                      aria-label="Remove voice message"
+                    >
+                      ×
+                    </button>
+                  </div>
+                </div>
+              );
+            }
+
+            return (
             <div
               key={entry.id}
               className={`flex max-w-[200px] items-center gap-2 rounded-lg border px-2 py-1.5 text-xs ${
@@ -331,7 +500,8 @@ function MessageComposer({
                 ×
               </button>
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -345,6 +515,29 @@ function MessageComposer({
             type="button"
             onClick={clearReplyTarget}
             aria-label="Cancel reply"
+            className="shrink-0 rounded-md p-1 text-ink-muted transition-colors hover:bg-stone-200/60 hover:text-ink-primary"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true">
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+      )}
+
+      {recordingState === 'recording' && (
+        <div className="mb-2 flex items-center gap-2 rounded-lg border border-semantic-error/30 bg-semantic-error/5 px-3 py-1.5">
+          <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-semantic-error" aria-hidden="true" />
+          <span
+            className={`flex-1 text-xs font-medium tabular-nums ${
+              recordingElapsedSec >= RECORDING_WARNING_THRESHOLD_SECONDS ? 'text-semantic-error' : 'text-ink-primary'
+            }`}
+          >
+            {formatDuration(recordingElapsedSec)}
+          </span>
+          <button
+            type="button"
+            onClick={cancelRecording}
+            aria-label="Cancel recording"
             className="shrink-0 rounded-md p-1 text-ink-muted transition-colors hover:bg-stone-200/60 hover:text-ink-primary"
           >
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true">
@@ -391,7 +584,7 @@ function MessageComposer({
         <button
           type="button"
           onClick={() => fileInputRef.current?.click()}
-          disabled={pendingFiles.length >= MAX_FILES || isSending || isUploading}
+          disabled={pendingFiles.length >= MAX_FILES || isSending || isUploading || recordingState !== 'idle'}
           aria-label="Attach file"
           className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-stone-200/60 text-ink-muted transition-colors hover:bg-warm-surface hover:text-ink-primary disabled:opacity-50"
         >
@@ -411,15 +604,54 @@ function MessageComposer({
             />
           </svg>
         </button>
+        {canRecordAudio && (
+          <button
+            type="button"
+            onClick={recordingState === 'recording' ? stopRecording : startRecording}
+            disabled={
+              recordingState === 'requesting-permission' ||
+              (recordingState === 'idle' && (pendingFiles.length >= MAX_FILES || isSending || isUploading))
+            }
+            aria-label={recordingState === 'recording' ? 'Stop recording' : 'Record voice message'}
+            className={`flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg border transition-colors disabled:opacity-50 ${
+              recordingState === 'recording'
+                ? 'border-semantic-error bg-semantic-error text-white hover:bg-semantic-error/90'
+                : 'border-stone-200/60 text-ink-muted hover:bg-warm-surface hover:text-ink-primary'
+            }`}
+          >
+            {recordingState === 'recording' ? (
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4" aria-hidden="true">
+                <rect x="6" y="6" width="12" height="12" rx="1.5" />
+              </svg>
+            ) : (
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                className="h-5 w-5"
+                aria-hidden
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M12 18.75a6 6 0 0 0 6-6v-1.5m-6 7.5a6 6 0 0 1-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 0 1-3-3V4.5a3 3 0 1 1 6 0v8.25a3 3 0 0 1-3 3Z"
+                />
+              </svg>
+            )}
+          </button>
+        )}
         <textarea
           ref={textareaRef}
           rows={1}
           maxLength={MAX_LENGTH}
           value={draftText}
           placeholder="Type a message..."
+          disabled={recordingState !== 'idle'}
           onKeyDown={handleKeyDown}
           onChange={handleInput}
-          className="max-h-[120px] min-h-[40px] flex-1 resize-none rounded-lg border border-stone-200/60 bg-warm-surface px-3 py-2 text-sm text-ink-primary placeholder:text-ink-muted focus:border-accent-warm focus:outline-none"
+          className="max-h-[120px] min-h-[40px] flex-1 resize-none rounded-lg border border-stone-200/60 bg-warm-surface px-3 py-2 text-sm text-ink-primary placeholder:text-ink-muted focus:border-accent-warm focus:outline-none disabled:opacity-50"
         />
         <button
           type="button"

@@ -272,6 +272,7 @@ model Attachment {
   fileName  String
   fileSize  Int      /// Size in bytes
   fileType  String
+  duration  Int?     /// Duration in seconds (voice notes only)
   createdAt DateTime @default(now())
 
   message Message @relation(fields: [messageId], references: [id])

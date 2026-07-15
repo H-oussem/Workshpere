@@ -107,6 +107,7 @@ async function createMessage(channelId, senderId, content, attachments = [], rep
               fileName: item.fileName,
               fileSize: item.fileSize,
               fileType: item.fileType,
+              duration: item.duration != null ? Math.round(item.duration) : null,
             })),
           },
         }),

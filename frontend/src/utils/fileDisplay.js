@@ -1,3 +1,5 @@
+import { formatCallDuration } from './callDisplay';
+
 export const ATTACHMENT_MAX_BYTES = 20 * 1024 * 1024;
 
 export function formatMaxAttachmentSize() {
@@ -13,6 +15,14 @@ export function formatFileSize(bytes) {
 
 export function isImageAttachment(fileType) {
   return typeof fileType === 'string' && fileType.startsWith('image/');
+}
+
+export function isAudioAttachment(fileType) {
+  return typeof fileType === 'string' && fileType.startsWith('audio/');
+}
+
+export function formatDuration(seconds) {
+  return formatCallDuration((seconds ?? 0) * 1000);
 }
 
 function getSafeAttachmentName(fileName = 'download') {

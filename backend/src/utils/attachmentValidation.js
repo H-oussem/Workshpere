@@ -44,6 +44,15 @@ function validateAttachments(attachments) {
       error.status = 400;
       throw error;
     }
+
+    if (
+      item.duration != null &&
+      (typeof item.duration !== 'number' || !Number.isFinite(item.duration) || item.duration < 0 || item.duration > 3600)
+    ) {
+      const error = new Error('Invalid attachment duration');
+      error.status = 400;
+      throw error;
+    }
   }
 
   return attachments;

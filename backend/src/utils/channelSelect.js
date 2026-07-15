@@ -15,6 +15,9 @@ const MESSAGE_PREVIEW_SELECT = {
       receiverId: true,
     },
   },
+  attachments: {
+    select: { fileType: true },
+  },
 };
 
 // Pulls each member's WorkspaceMember.status scoped to this workspace —

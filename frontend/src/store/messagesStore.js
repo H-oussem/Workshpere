@@ -13,6 +13,7 @@ import {
 import { normalizeMessage } from '../utils/messageUtils';
 import { getCallEventPreview } from '../components/messages/CallSystemMessage';
 import { dedupeDmChannels } from '../utils/channelDisplay';
+import { isAudioAttachment } from '../utils/fileDisplay';
 import useAuthStore from './authStore';
 import useNotificationsStore from './notificationsStore';
 import useDashboardStore from './dashboardStore';
@@ -26,6 +27,7 @@ function getLastMessagePreview(message) {
     return getCallEventPreview(message);
   }
   if (message?.content?.trim()) return message.content;
+  if (message?.attachments?.some((a) => isAudioAttachment(a.fileType))) return '🎤 Voice message';
   if (message?.attachments?.length) return 'Attachment';
   return '';
 }

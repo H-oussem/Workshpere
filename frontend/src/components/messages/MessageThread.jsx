@@ -12,6 +12,7 @@ import {
 import CallButton from '../calls/CallButton';
 import ConfirmDialog from '../shared/ConfirmDialog';
 import MessageStream from '../shared/MessageStream';
+import { isAudioAttachment } from '../../utils/fileDisplay';
 
 const STATUS_COLORS = {
   AVAILABLE: 'bg-status-available',
@@ -113,7 +114,9 @@ function MessageThread({ channelId, showMobileBack = false }) {
       (message.type === 'CALL_EVENT'
         ? 'Call'
         : message.attachments?.length > 0
-          ? '📎 Attachment'
+          ? message.attachments.every((a) => isAudioAttachment(a.fileType))
+            ? '🎤 Voice message'
+            : '📎 Attachment'
           : '');
     setReplyTarget({
       id: message.id,

@@ -4,6 +4,7 @@ import MessageAttachments from './MessageAttachments';
 import MentionText from './MentionText';
 import MessageActionsMenu from './MessageActionsMenu';
 import { QUICK_REACTIONS } from '../../utils/reactions';
+import { isAudioAttachment } from '../../utils/fileDisplay';
 
 const LONG_PRESS_MS = 450;
 const LONG_PRESS_MOVE_TOLERANCE_PX = 10;
@@ -13,7 +14,10 @@ function getReplyPreviewText(replyTo) {
   if (replyTo.deletedAt) return 'Original message was deleted';
   if (replyTo.type === 'CALL_EVENT') return 'Call';
   if (replyTo.content?.trim()) return replyTo.content;
-  if (replyTo.attachments?.length > 0) return '📎 Attachment';
+  if (replyTo.attachments?.length > 0) {
+    if (replyTo.attachments.every((a) => isAudioAttachment(a.fileType))) return '🎤 Voice message';
+    return '📎 Attachment';
+  }
   return '';
 }
 

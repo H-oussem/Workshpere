@@ -1,5 +1,6 @@
 import { formatPresenceLabel } from './presenceDisplay';
 import { getCallEventPreview } from '../components/messages/CallSystemMessage';
+import { isAudioAttachment } from './fileDisplay';
 
 export function getDmPeer(channel, currentUserId) {
   if (!channel || channel.type !== 'DM' || !channel.members) return null;
@@ -35,6 +36,20 @@ export function getChannelSubtitle(channel, currentUserId) {
   }
 
   if (!lastMessage.content) {
+    if (lastMessage.attachments?.some((a) => isAudioAttachment(a.fileType))) {
+      const prefix =
+        currentUserId != null && Number(lastMessage.senderId) === Number(currentUserId)
+          ? 'You: '
+          : '';
+      return `${prefix}🎤 Voice message`;
+    }
+    if (lastMessage.attachments?.length) {
+      const prefix =
+        currentUserId != null && Number(lastMessage.senderId) === Number(currentUserId)
+          ? 'You: '
+          : '';
+      return `${prefix}📎 Attachment`;
+    }
     return 'No messages yet';
   }
 
