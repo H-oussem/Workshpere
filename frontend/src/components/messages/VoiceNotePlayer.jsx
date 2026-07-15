@@ -1,13 +1,68 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { formatDuration } from '../../utils/fileDisplay';
 
 const SEEK_STEP_SECONDS = 5;
+const MIN_BAR_HEIGHT_PCT = 15;
+
+function getBarCount(isCompact) {
+  return isCompact ? 20 : 34;
+}
+
+function downsampleToPeaks(channelData, barCount) {
+  const samplesPerBar = Math.max(1, Math.floor(channelData.length / barCount));
+  const rawPeaks = [];
+  for (let i = 0; i < barCount; i++) {
+    const start = i * samplesPerBar;
+    const end = Math.min(channelData.length, start + samplesPerBar);
+    let max = 0;
+    for (let j = start; j < end; j++) {
+      const abs = Math.abs(channelData[j]);
+      if (abs > max) max = abs;
+    }
+    rawPeaks.push(max);
+  }
+  const overallMax = Math.max(...rawPeaks, 0.01);
+  return rawPeaks.map((p) => Math.max(MIN_BAR_HEIGHT_PCT / 100, p / overallMax));
+}
 
 function VoiceNotePlayer({ src, duration, isOwn = false, variant = 'default' }) {
   const audioRef = useRef(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [totalDuration, setTotalDuration] = useState(duration ?? 0);
+  const [peaks, setPeaks] = useState(null);
+
+  const isCompact = variant === 'compact';
+  const barCount = getBarCount(isCompact);
+  const flatPeaks = useMemo(() => Array(barCount).fill(0.35), [barCount]);
+
+  useEffect(() => {
+    let cancelled = false;
+    let audioCtx = null;
+
+    async function loadWaveform() {
+      try {
+        const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextCtor || !src) throw new Error('Web Audio API unavailable');
+        const response = await fetch(src);
+        const arrayBuffer = await response.arrayBuffer();
+        audioCtx = new AudioContextCtor();
+        const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
+        if (cancelled) return;
+        setPeaks(downsampleToPeaks(audioBuffer.getChannelData(0), barCount));
+      } catch {
+        if (!cancelled) setPeaks(flatPeaks);
+      } finally {
+        audioCtx?.close?.();
+      }
+    }
+
+    loadWaveform();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [src, barCount]);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -78,8 +133,8 @@ function VoiceNotePlayer({ src, duration, isOwn = false, variant = 'default' }) 
   }
 
   const progressPct = totalDuration > 0 ? (currentTime / totalDuration) * 100 : 0;
-  const isCompact = variant === 'compact';
   const displaySeconds = isPlaying || currentTime > 0 ? currentTime : totalDuration;
+  const displayPeaks = peaks ?? flatPeaks;
 
   return (
     <div
@@ -118,11 +173,26 @@ function VoiceNotePlayer({ src, duration, isOwn = false, variant = 'default' }) 
         aria-valuenow={Math.round(currentTime)}
         onClick={handleSeekClick}
         onKeyDown={handleSeekKeyDown}
-        className="relative h-1.5 flex-1 cursor-pointer rounded-full bg-current/20 outline-none focus-visible:ring-2 focus-visible:ring-accent-warm"
+        className="relative flex h-8 flex-1 cursor-pointer items-center gap-[2px] outline-none focus-visible:ring-2 focus-visible:ring-accent-warm"
       >
+        {displayPeaks.map((peak, i) => {
+          const barPct = ((i + 0.5) / displayPeaks.length) * 100;
+          const isPlayed = barPct <= progressPct;
+          return (
+            <span
+              key={i}
+              className={`w-full min-w-[2px] rounded-full transition-colors ${
+                isPlayed ? (isOwn ? 'bg-white' : 'bg-accent-warm') : isOwn ? 'bg-white/30' : 'bg-current/25'
+              }`}
+              style={{ height: `${peak * 100}%` }}
+            />
+          );
+        })}
         <div
-          className={`absolute inset-y-0 left-0 rounded-full ${isOwn ? 'bg-white' : 'bg-accent-warm'}`}
-          style={{ width: `${progressPct}%` }}
+          className={`absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full shadow-sm transition-[left] ${
+            isOwn ? 'bg-white' : 'bg-accent-warm'
+          }`}
+          style={{ left: `${progressPct}%` }}
         />
       </div>
       <span className="shrink-0 text-[10px] tabular-nums opacity-80">

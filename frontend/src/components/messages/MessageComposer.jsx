@@ -60,11 +60,15 @@ function MessageComposer({
   const [mentionHighlight, setMentionHighlight] = useState(0);
   const [recordingState, setRecordingState] = useState('idle'); // idle | requesting-permission | recording
   const [recordingElapsedSec, setRecordingElapsedSec] = useState(0);
+  const [recordingLevels, setRecordingLevels] = useState([]);
   const mediaRecorderRef = useRef(null);
   const recordedChunksRef = useRef([]);
   const mediaStreamRef = useRef(null);
   const recordingStartRef = useRef(0);
   const recordingIntervalRef = useRef(null);
+  const audioContextRef = useRef(null);
+  const analyserRef = useRef(null);
+  const waveformIntervalRef = useRef(null);
 
   const sendTypingStart = useMessagesStore((state) => state.sendTypingStart);
   const sendTypingStop = useMessagesStore((state) => state.sendTypingStop);
@@ -100,6 +104,13 @@ function MessageComposer({
         clearInterval(recordingIntervalRef.current);
         recordingIntervalRef.current = null;
       }
+      if (waveformIntervalRef.current) {
+        clearInterval(waveformIntervalRef.current);
+        waveformIntervalRef.current = null;
+      }
+      audioContextRef.current?.close?.();
+      audioContextRef.current = null;
+      analyserRef.current = null;
     };
   }, [activeChannelId]);
 
@@ -154,6 +165,49 @@ function MessageComposer({
     }
   }, []);
 
+  const stopWaveformAnalysis = useCallback(() => {
+    if (waveformIntervalRef.current) {
+      clearInterval(waveformIntervalRef.current);
+      waveformIntervalRef.current = null;
+    }
+    audioContextRef.current?.close?.();
+    audioContextRef.current = null;
+    analyserRef.current = null;
+    setRecordingLevels([]);
+  }, []);
+
+  const startWaveformAnalysis = useCallback((stream) => {
+    try {
+      const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextCtor) return;
+      const audioCtx = new AudioContextCtor();
+      const source = audioCtx.createMediaStreamSource(stream);
+      const analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 256;
+      source.connect(analyser);
+      audioContextRef.current = audioCtx;
+      analyserRef.current = analyser;
+
+      const dataArray = new Uint8Array(analyser.frequencyBinCount);
+      waveformIntervalRef.current = setInterval(() => {
+        if (!analyserRef.current) return;
+        analyserRef.current.getByteTimeDomainData(dataArray);
+        let max = 0;
+        for (let i = 0; i < dataArray.length; i++) {
+          const deviation = Math.abs(dataArray[i] - 128);
+          if (deviation > max) max = deviation;
+        }
+        const level = Math.min(1, max / 128);
+        setRecordingLevels((prev) => {
+          const next = [...prev, level];
+          return next.length > 30 ? next.slice(next.length - 30) : next;
+        });
+      }, 100);
+    } catch {
+      // waveform visualization is best-effort; recording still works without it
+    }
+  }, []);
+
   const addVoiceEntry = useCallback((blob, durationSec) => {
     const file = blobToVoiceFile(blob);
     const entry = {
@@ -184,9 +238,10 @@ function MessageComposer({
     }
     stopMediaTracks();
     clearRecordingInterval();
+    stopWaveformAnalysis();
     setRecordingState('idle');
     setRecordingElapsedSec(0);
-  }, [stopMediaTracks, clearRecordingInterval]);
+  }, [stopMediaTracks, clearRecordingInterval, stopWaveformAnalysis]);
 
   const startRecording = useCallback(async () => {
     if (pendingFiles.length >= MAX_FILES || isSending || isUploading) return;
@@ -205,6 +260,7 @@ function MessageComposer({
         const durationSec = Math.max(1, Math.round((Date.now() - recordingStartRef.current) / 1000));
         stopMediaTracks();
         clearRecordingInterval();
+        stopWaveformAnalysis();
         setRecordingState('idle');
         setRecordingElapsedSec(0);
         addVoiceEntry(blob, durationSec);
@@ -212,6 +268,7 @@ function MessageComposer({
       mediaRecorderRef.current = recorder;
       recordingStartRef.current = Date.now();
       recorder.start();
+      startWaveformAnalysis(stream);
       setRecordingState('recording');
       recordingIntervalRef.current = setInterval(() => {
         const elapsed = Math.floor((Date.now() - recordingStartRef.current) / 1000);
@@ -225,7 +282,17 @@ function MessageComposer({
       setSendError(err instanceof MediaPermissionError ? err.message : 'Could not start recording');
       stopMediaTracks();
     }
-  }, [pendingFiles.length, isSending, isUploading, stopMediaTracks, clearRecordingInterval, addVoiceEntry, stopRecording]);
+  }, [
+    pendingFiles.length,
+    isSending,
+    isUploading,
+    stopMediaTracks,
+    clearRecordingInterval,
+    stopWaveformAnalysis,
+    startWaveformAnalysis,
+    addVoiceEntry,
+    stopRecording,
+  ]);
 
   const handleSend = useCallback(async () => {
     const textarea = textareaRef.current;
@@ -527,8 +594,17 @@ function MessageComposer({
       {recordingState === 'recording' && (
         <div className="mb-2 flex items-center gap-2 rounded-lg border border-semantic-error/30 bg-semantic-error/5 px-3 py-1.5">
           <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-semantic-error" aria-hidden="true" />
+          <div className="flex h-6 flex-1 items-center gap-[2px]" role="img" aria-label="Recording audio level">
+            {recordingLevels.map((level, i) => (
+              <span
+                key={i}
+                className="w-full min-w-[2px] shrink-0 rounded-full bg-semantic-error"
+                style={{ height: `${Math.max(15, level * 100)}%` }}
+              />
+            ))}
+          </div>
           <span
-            className={`flex-1 text-xs font-medium tabular-nums ${
+            className={`shrink-0 text-xs font-medium tabular-nums ${
               recordingElapsedSec >= RECORDING_WARNING_THRESHOLD_SECONDS ? 'text-semantic-error' : 'text-ink-primary'
             }`}
           >
