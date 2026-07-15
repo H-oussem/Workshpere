@@ -251,6 +251,35 @@ async function notifyChatMention(io, {
   }
 }
 
+async function notifyDirectMessage(io, { channelId, message, actor, recipient, workspaceId }) {
+  if (!io || !recipient || !recipient.prefDirectMessage || !recipient.isActive || recipient.deletedAt) return;
+
+  const preview =
+    message.content?.trim().slice(0, 80) || (message.attachments?.length ? 'Sent an attachment' : '');
+
+  const payload = {
+    channelId: Number(channelId),
+    messageId: message.id,
+    preview,
+    actorName: actor.name,
+  };
+
+  await deliverNotification(io, recipient.id, workspaceId, { type: 'DIRECT_MESSAGE', payload });
+
+  if (!isUserOnline(io, recipient.id)) {
+    queueBatchedEmail({
+      userId: recipient.id,
+      eventType: 'DIRECT_MESSAGE',
+      to: recipient.email,
+      name: recipient.name,
+      eventPayload: {
+        actorName: actor.name,
+        preview,
+      },
+    });
+  }
+}
+
 module.exports = {
   notifyTaskAssigned,
   notifyMeetingInvite,
@@ -258,5 +287,6 @@ module.exports = {
   notifyCallDeclined,
   notifyAnnouncement,
   notifyChatMention,
+  notifyDirectMessage,
   fetchAnnouncementRecipients,
 };

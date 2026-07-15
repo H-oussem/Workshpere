@@ -35,6 +35,10 @@ function getNotificationLabel(notification) {
       return notification.channelName
         ? `Mentioned in ${notification.channelName}`
         : notification.preview || 'You were mentioned';
+    case 'DIRECT_MESSAGE':
+      return notification.actorName
+        ? `Message from ${notification.actorName}`
+        : notification.preview || 'New message';
     default:
       return notification.title || notification.type || 'Notification';
   }
@@ -73,7 +77,9 @@ function NotificationPanel({ isOpen, onClose }) {
       return;
     }
     if (
-      (notification.type === 'ANNOUNCEMENT' || notification.type === 'CHAT_MENTION') &&
+      (notification.type === 'ANNOUNCEMENT' ||
+        notification.type === 'CHAT_MENTION' ||
+        notification.type === 'DIRECT_MESSAGE') &&
       notification.channelId
     ) {
       onClose();

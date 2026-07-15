@@ -67,6 +67,7 @@ enum NotificationType {
   CALL_DECLINED
   ANNOUNCEMENT
   CHAT_MENTION
+  DIRECT_MESSAGE
 }
 
 enum MessageType {
@@ -161,6 +162,7 @@ model User {
   prefAnnouncement  Boolean @default(true)
   prefChatMention   Boolean @default(true)
   prefCallMissed    Boolean @default(true)
+  prefDirectMessage Boolean @default(true)
 
   // Relations
   workspaceMemberships WorkspaceMember[]

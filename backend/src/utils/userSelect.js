@@ -15,6 +15,7 @@ const PROFILE_SELECT = {
   prefAnnouncement: true,
   prefChatMention: true,
   prefCallMissed: true,
+  prefDirectMessage: true,
   updatedAt: true,
 };
 

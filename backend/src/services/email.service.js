@@ -232,6 +232,36 @@ async function sendBatchedChatMentionEmail({ to, name, events }) {
   }
 }
 
+async function sendBatchedDirectMessageEmail({ to, name, events }) {
+  const transport = getTransporter();
+  if (!transport) {
+    console.warn('[email] EMAIL_* env vars not configured; skipping batched DM email');
+    return;
+  }
+
+  const count = events.length;
+  const subject =
+    count === 1
+      ? `New message from ${events[0].actorName || 'a teammate'}`
+      : `${count} new direct messages`;
+
+  const lines = events.map(
+    (e) => `• ${e.actorName || 'Someone'}: "${(e.preview || '').slice(0, 80)}"`
+  );
+
+  try {
+    await transport.sendMail({
+      from: getFromAddress(),
+      to,
+      subject,
+      text: `Hi ${name},\n\nYou have new direct messages:\n\n${lines.join('\n')}\n\n— CentraSpace`,
+      html: `<p>Hi ${name},</p><p>You have new direct messages:</p><ul>${lines.map((l) => `<li>${l.replace('• ', '')}</li>`).join('')}</ul><p>— CentraSpace</p>`,
+    });
+  } catch (err) {
+    console.error('[email] Failed to send batched DM email', { to, err: err.message });
+  }
+}
+
 module.exports = {
   buildInviteUrl,
   sendPasswordResetEmail,
@@ -241,4 +271,5 @@ module.exports = {
   sendMissedCallEmail,
   sendBatchedAnnouncementEmail,
   sendBatchedChatMentionEmail,
+  sendBatchedDirectMessageEmail,
 };

@@ -1,6 +1,7 @@
 const {
   sendBatchedAnnouncementEmail,
   sendBatchedChatMentionEmail,
+  sendBatchedDirectMessageEmail,
 } = require('../services/email.service');
 
 const BATCH_WINDOW_MS = 15 * 60 * 1000;
@@ -25,6 +26,8 @@ async function flushBatch(key) {
       await sendBatchedAnnouncementEmail({ to, name, events });
     } else if (eventType === 'CHAT_MENTION') {
       await sendBatchedChatMentionEmail({ to, name, events });
+    } else if (eventType === 'DIRECT_MESSAGE') {
+      await sendBatchedDirectMessageEmail({ to, name, events });
     }
   } catch (err) {
     console.error('[emailBatcher] Failed to send batched email', { key, err: err.message });

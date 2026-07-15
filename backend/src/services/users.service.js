@@ -91,6 +91,7 @@ async function updateNotificationPrefs(userId, workspaceId, prefs) {
     'prefAnnouncement',
     'prefChatMention',
     'prefCallMissed',
+    'prefDirectMessage',
   ];
   const data = {};
   allowed.forEach((key) => {

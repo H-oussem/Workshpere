@@ -63,6 +63,7 @@ router.patch(
     body('prefAnnouncement').optional().isBoolean(),
     body('prefChatMention').optional().isBoolean(),
     body('prefCallMissed').optional().isBoolean(),
+    body('prefDirectMessage').optional().isBoolean(),
   ],
   async (req, res) => {
     const errors = validationResult(req);
@@ -82,6 +83,7 @@ router.patch(
         prefAnnouncement,
         prefChatMention,
         prefCallMissed,
+        prefDirectMessage,
       } = req.body;
 
       const profileData = { name, department, bio, avatar };
@@ -100,6 +102,7 @@ router.patch(
         prefAnnouncement,
         prefChatMention,
         prefCallMissed,
+        prefDirectMessage,
       ].some((v) => v !== undefined);
 
       if (hasPrefs) {
@@ -109,6 +112,7 @@ router.patch(
           prefAnnouncement,
           prefChatMention,
           prefCallMissed,
+          prefDirectMessage,
         });
       }
 

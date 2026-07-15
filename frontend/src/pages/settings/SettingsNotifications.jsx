@@ -12,6 +12,7 @@ const NOTIFICATION_PREF_KEYS = [
   'prefAnnouncement',
   'prefChatMention',
   'prefCallMissed',
+  'prefDirectMessage',
 ];
 
 const NOTIFICATION_PREFS = [
@@ -44,6 +45,12 @@ const NOTIFICATION_PREFS = [
     label: 'Missed Voice Calls',
     description: 'Receive a notification when you miss a voice call',
     ariaLabel: 'Missed voice call notifications',
+  },
+  {
+    key: 'prefDirectMessage',
+    label: 'Direct Messages',
+    description: 'Receive a notification for new direct messages',
+    ariaLabel: 'Direct message notifications',
   },
 ];
 

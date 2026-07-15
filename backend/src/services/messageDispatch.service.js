@@ -7,6 +7,7 @@ const {
 const {
   notifyAnnouncement,
   notifyChatMention,
+  notifyDirectMessage,
   fetchAnnouncementRecipients,
 } = require('./notification.service');
 
@@ -24,9 +25,10 @@ const DISPATCH_CHANNEL_SELECT = {
           name: true,
           email: true,
           prefChatMention: true,
+          prefDirectMessage: true,
           isActive: true,
           deletedAt: true,
-        }, // email used for offline batched mention emails
+        }, // email used for offline batched mention/DM emails
       },
     },
   },
@@ -94,6 +96,19 @@ async function dispatchNewMessage(io, { channelId, message, sender }) {
       members: channel.members,
       workspaceId: channel.workspaceId,
     });
+  }
+
+  if (channel.type === 'DM') {
+    const peerMember = channel.members.find((m) => Number(m.userId) !== Number(sender.userId));
+    if (peerMember?.user && !mentionedUserIds.includes(Number(peerMember.userId))) {
+      await notifyDirectMessage(io, {
+        channelId,
+        message,
+        actor,
+        recipient: peerMember.user,
+        workspaceId: channel.workspaceId,
+      });
+    }
   }
 }
 
