@@ -1,0 +1,68 @@
+const express = require('express');
+const { param, validationResult } = require('express-validator');
+const rateLimit = require('express-rate-limit');
+const { verifyToken, requireActiveWorkspace } = require('../middleware/auth.middleware');
+const aiService = require('../services/ai.service');
+
+const router = express.Router();
+
+router.use(verifyToken, requireActiveWorkspace);
+
+// Free-tier safety margin — keyed per user rather than per IP since these routes
+// are always authenticated by the time this runs.
+const aiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 15,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => `ai:${req.user.userId}`,
+  message: { success: false, error: 'Too many AI requests. Please try again later.' },
+});
+
+function handleValidation(req, res, next) {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    return res.status(400).json({ success: false, error: errors.array()[0].msg });
+  }
+  next();
+}
+
+router.post(
+  '/channels/:channelId/summarize',
+  aiLimiter,
+  param('channelId').toInt().isInt({ min: 1 }),
+  handleValidation,
+  async (req, res) => {
+    try {
+      const data = await aiService.summarizeChannel(
+        parseInt(req.params.channelId, 10),
+        req.user.userId,
+        req.user.activeWorkspaceId
+      );
+      return res.status(200).json({ success: true, data });
+    } catch (error) {
+      return res.status(error.status || 500).json({ success: false, error: error.message });
+    }
+  }
+);
+
+router.post(
+  '/messages/:messageId/extract-task',
+  aiLimiter,
+  param('messageId').toInt().isInt({ min: 1 }),
+  handleValidation,
+  async (req, res) => {
+    try {
+      const data = await aiService.extractTaskFromMessage(
+        parseInt(req.params.messageId, 10),
+        req.user.userId,
+        req.user.activeWorkspaceId
+      );
+      return res.status(200).json({ success: true, data });
+    } catch (error) {
+      return res.status(error.status || 500).json({ success: false, error: error.message });
+    }
+  }
+);
+
+module.exports = router;

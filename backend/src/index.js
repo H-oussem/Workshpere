@@ -25,6 +25,7 @@ const invitesRouter = require('./routes/invites.routes');
 const adminRouter = require('./routes/admin.routes');
 const uploadsRouter = require('./routes/uploads.routes');
 const notificationsRouter = require('./routes/notifications.routes');
+const aiRouter = require('./routes/ai.routes');
 const { initSocket } = require('./socket');
 
 const app = express();
@@ -75,6 +76,7 @@ app.use('/api/invites', invitesRouter);
 app.use('/api/admin', adminRouter);
 app.use('/api/uploads', uploadsRouter);
 app.use('/api/notifications', notificationsRouter);
+app.use('/api/ai', aiRouter);
 
 const server = http.createServer(app);
 const io = initSocket(server);

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import * as messagesService from '../services/messages.service';
+import * as aiService from '../services/ai.service';
 import {
   connectSocket,
   disconnectSocket,
@@ -141,8 +142,45 @@ const useMessagesStore = create((set, get) => ({
   groupMembersModalChannelId: null,
   typingByChannelId: {},
   replyTarget: null,
+  isSummarizing: false,
+  channelSummary: null,
+  isExtractingTask: false,
+  extractedTask: null,
 
   clearError: () => set({ error: null }),
+
+  clearChannelSummary: () => set({ channelSummary: null, isSummarizing: false }),
+  clearExtractedTask: () => set({ extractedTask: null, isExtractingTask: false }),
+
+  summarizeChannel: async (channelId) => {
+    set({ isSummarizing: true, channelSummary: null });
+    try {
+      const { summary } = await aiService.summarizeChannel(channelId);
+      set({ isSummarizing: false, channelSummary: summary });
+      return summary;
+    } catch (err) {
+      set({
+        isSummarizing: false,
+        error: err.response?.data?.error || 'Failed to summarize channel',
+      });
+      throw err;
+    }
+  },
+
+  extractTaskFromMessage: async (messageId) => {
+    set({ isExtractingTask: true, extractedTask: null });
+    try {
+      const task = await aiService.extractTaskFromMessage(messageId);
+      set({ isExtractingTask: false, extractedTask: task });
+      return task;
+    } catch (err) {
+      set({
+        isExtractingTask: false,
+        error: err.response?.data?.error || 'Failed to extract task',
+      });
+      throw err;
+    }
+  },
 
   setReplyTarget: (target) => set({ replyTarget: target }),
   clearReplyTarget: () => set({ replyTarget: null }),

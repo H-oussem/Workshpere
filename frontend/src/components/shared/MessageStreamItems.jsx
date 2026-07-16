@@ -109,6 +109,34 @@ function EditButton({ onEdit }) {
   );
 }
 
+function ExtractTaskButton({ onClick }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title="Extract task"
+      aria-label="Extract task from message"
+      className="shrink-0 rounded-md p-1 text-ink-muted transition-colors hover:bg-warm-surface hover:text-accent-warm"
+    >
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="h-4 w-4"
+        aria-hidden="true"
+      >
+        <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" />
+        <rect x="9" y="3" width="6" height="4" rx="1" />
+        <path d="m9 14 2 2 4-4" />
+      </svg>
+    </button>
+  );
+}
+
 function DeleteButton({ onDelete }) {
   return (
     <button
@@ -149,6 +177,8 @@ function DmItem({
   onReactionToggle,
   onReply,
   onEditMessage,
+  canExtract,
+  onExtractTask,
 }) {
   const message = {
     ...item,
@@ -171,6 +201,7 @@ function DmItem({
       onReactionToggle={onReactionToggle}
       onReply={onReply}
       onEditMessage={onEditMessage}
+      onExtractTask={canExtract ? onExtractTask : undefined}
     />
   );
 }
@@ -183,12 +214,15 @@ function MessageItemActions({
   onDelete,
   canEdit,
   onEdit,
+  canExtract,
+  onExtractTask,
   messageId,
 }) {
   const showPin = canPin && onPinToggle;
   const showDelete = canDelete && onDelete;
   const showEdit = canEdit && onEdit;
-  if (!showPin && !showDelete && !showEdit) return null;
+  const showExtract = canExtract && onExtractTask;
+  if (!showPin && !showDelete && !showEdit && !showExtract) return null;
 
   const alwaysVisible = showPin && isPinned;
 
@@ -199,6 +233,7 @@ function MessageItemActions({
       }`}
     >
       {showEdit && <EditButton onEdit={onEdit} />}
+      {showExtract && <ExtractTaskButton onClick={() => onExtractTask(messageId)} />}
       {showPin && (
         <PinButton
           isPinned={isPinned}
@@ -219,6 +254,8 @@ function GroupItem({
   onDelete,
   canEdit,
   onEditMessage,
+  canExtract,
+  onExtractTask,
 }) {
   const user = item.user;
   const initials = getInitials(user?.name);
@@ -257,6 +294,8 @@ function GroupItem({
               onDelete={onDelete}
               canEdit={canEdit}
               onEdit={() => setIsEditing(true)}
+              canExtract={canExtract}
+              onExtractTask={onExtractTask}
               messageId={item.id}
             />
           )}
@@ -329,6 +368,8 @@ function MessageStreamItems({
   onReply,
   canEditMessage,
   onEditMessage,
+  canExtractTask,
+  onExtractTask,
 }) {
   return (
     <>
@@ -339,6 +380,7 @@ function MessageStreamItems({
         }
         const canDelete = canDeleteMessage?.(item) ?? false;
         const canEdit = canEditMessage?.(item) ?? false;
+        const canExtract = canExtractTask?.(item) ?? false;
         if (layoutVariant === 'dm') {
           return (
             <DmItem
@@ -354,6 +396,8 @@ function MessageStreamItems({
               onReactionToggle={onReactionToggle}
               onReply={onReply}
               onEditMessage={onEditMessage}
+              canExtract={canExtract}
+              onExtractTask={onExtractTask}
             />
           );
         }
@@ -369,6 +413,8 @@ function MessageStreamItems({
               onDelete={onDelete}
               canEdit={canEdit}
               onEditMessage={onEditMessage}
+              canExtract={canExtract}
+              onExtractTask={onExtractTask}
             />
           );
         }

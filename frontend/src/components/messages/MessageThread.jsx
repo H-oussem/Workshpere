@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import useAuthStore from '../../store/authStore';
 import useMessagesStore from '../../store/messagesStore';
 import {
@@ -12,6 +12,8 @@ import {
 import CallButton from '../calls/CallButton';
 import ConfirmDialog from '../shared/ConfirmDialog';
 import MessageStream from '../shared/MessageStream';
+import ChannelSummaryModal from './ChannelSummaryModal';
+import ExtractedTaskModal from './ExtractedTaskModal';
 import { isAudioAttachment } from '../../utils/fileDisplay';
 
 const STATUS_COLORS = {
@@ -70,11 +72,27 @@ function MessageThread({ channelId, showMobileBack = false }) {
   const openGroupMembersModal = useMessagesStore((state) => state.openGroupMembersModal);
   const removeGroupMember = useMessagesStore((state) => state.removeGroupMember);
   const deactivateChannel = useMessagesStore((state) => state.deactivateChannel);
+  const summarizeChannel = useMessagesStore((state) => state.summarizeChannel);
+  const clearChannelSummary = useMessagesStore((state) => state.clearChannelSummary);
+  const extractTaskFromMessage = useMessagesStore((state) => state.extractTaskFromMessage);
+  const clearExtractedTask = useMessagesStore((state) => state.clearExtractedTask);
 
   const [pendingDeleteId, setPendingDeleteId] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [pendingLeave, setPendingLeave] = useState(false);
   const [isLeaving, setIsLeaving] = useState(false);
+  const [isSummaryModalOpen, setIsSummaryModalOpen] = useState(false);
+  const [isExtractedTaskModalOpen, setIsExtractedTaskModalOpen] = useState(false);
+
+  // Reset any AI results left over from the previous channel — otherwise
+  // reopening either modal here could briefly show stale content.
+  useEffect(() => {
+    clearChannelSummary();
+    clearExtractedTask();
+    setIsSummaryModalOpen(false);
+    setIsExtractedTaskModalOpen(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [channelId]);
 
   const canDeleteMessage = (msg) =>
     msg.type !== 'CALL_EVENT' &&
@@ -85,6 +103,11 @@ function MessageThread({ channelId, showMobileBack = false }) {
     msg.type !== 'CALL_EVENT' &&
     msg.callLogId == null &&
     Number(msg.senderId ?? msg.userId) === Number(user?.id);
+
+  const canExtractTask = (msg) =>
+    msg.type !== 'CALL_EVENT' &&
+    Boolean(msg.content?.trim()) &&
+    (user?.role === 'ADMIN' || user?.role === 'MANAGER');
 
   const handleSend = async (payload) => {
     await sendMessage(payload);
@@ -123,6 +146,29 @@ function MessageThread({ channelId, showMobileBack = false }) {
       senderName: message.sender?.name || 'Unknown',
       preview,
     });
+  };
+
+  const handleSummarizeChannel = () => {
+    setIsSummaryModalOpen(true);
+    summarizeChannel(channelId).catch(() => {
+      // Error surfaced via store; modal shows it
+    });
+  };
+
+  const handleCloseSummaryModal = () => {
+    setIsSummaryModalOpen(false);
+    clearChannelSummary();
+  };
+
+  const handleExtractTask = (messageId) => {
+    setIsExtractedTaskModalOpen(true);
+    extractTaskFromMessage(messageId).catch(() => {
+      // Error surfaced via store; modal shows it
+    });
+  };
+
+  const handleCloseExtractedTaskModal = () => {
+    setIsExtractedTaskModalOpen(false);
   };
 
   const handleCancelDelete = () => {
@@ -205,6 +251,15 @@ function MessageThread({ channelId, showMobileBack = false }) {
         {peer && (
           <CallButton peerId={peer.id} peerName={peer.name} />
         )}
+        {messages.length > 0 && (
+          <button
+            type="button"
+            onClick={handleSummarizeChannel}
+            className="shrink-0 rounded-lg border border-stone-200/60 px-3 py-1.5 text-xs font-medium text-ink-primary hover:bg-warm-surface"
+          >
+            Summarize
+          </button>
+        )}
         {showManageMembers && (
           <button
             type="button"
@@ -261,6 +316,14 @@ function MessageThread({ channelId, showMobileBack = false }) {
         onReply={handleReply}
         canEditMessage={canEditMessage}
         onEditMessage={handleEditMessage}
+        canExtractTask={canExtractTask}
+        onExtractTask={handleExtractTask}
+      />
+
+      <ChannelSummaryModal isOpen={isSummaryModalOpen} onClose={handleCloseSummaryModal} />
+      <ExtractedTaskModal
+        isOpen={isExtractedTaskModalOpen}
+        onClose={handleCloseExtractedTaskModal}
       />
 
       <ConfirmDialog

@@ -36,6 +36,8 @@ function MessageStream({
   onReply,
   canEditMessage,
   onEditMessage,
+  canExtractTask,
+  onExtractTask,
 }) {
   const scrollContainerRef = useRef(null);
   const isFirstLoadRef = useRef(true);
@@ -171,6 +173,8 @@ function MessageStream({
             onReply={onReply}
             canEditMessage={canEditMessage}
             onEditMessage={onEditMessage}
+            canExtractTask={canExtractTask}
+            onExtractTask={onExtractTask}
           />
 
           {showAttachments && (

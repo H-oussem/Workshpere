@@ -279,6 +279,7 @@ function MessageBubble({
   onReactionToggle,
   onReply,
   onEditMessage,
+  onExtractTask,
 }) {
   const hasText = Boolean(message.content?.trim());
   const hasAttachments = message.attachments?.length > 0;
@@ -489,6 +490,7 @@ function MessageBubble({
         onDelete={onDelete}
         onReply={onReply ? () => onReply(message) : undefined}
         onEdit={onEditMessage ? () => setIsEditing(true) : undefined}
+        onExtractTask={onExtractTask}
         onClose={closeMenu}
       />
     </div>
