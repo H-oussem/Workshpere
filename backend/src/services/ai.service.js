@@ -4,6 +4,8 @@ const prisma = require('../utils/prisma');
 const MAX_SUMMARY_MESSAGES = 40;
 const MAX_MESSAGE_CHARS = 500;
 const MAX_TRANSCRIPT_CHARS = 8000;
+const GEMINI_OVERLOADED_STATUS = 503;
+const GEMINI_RETRY_DELAY_MS = 1500;
 
 const TASK_EXTRACTION_SCHEMA = {
   type: Type.OBJECT,
@@ -101,11 +103,32 @@ function buildTranscript(messages) {
   return transcript;
 }
 
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 async function callGemini(request) {
   const ai = requireClient();
   try {
     return await ai.models.generateContent(request);
   } catch (err) {
+    // Gemini's "model overloaded" 503 is explicitly described by Google as a
+    // short-lived spike ("usually temporary") — worth one retry rather than
+    // surfacing it to the user immediately. Any other status fails as before.
+    if (err?.status === GEMINI_OVERLOADED_STATUS) {
+      console.warn('[ai] Gemini request overloaded (503), retrying once', err.message);
+      await sleep(GEMINI_RETRY_DELAY_MS);
+      try {
+        return await ai.models.generateContent(request);
+      } catch (retryErr) {
+        console.error('[ai] Gemini request failed after retry', retryErr.message);
+        const error = new Error('AI request failed, please try again');
+        error.status = 502;
+        error.cause = retryErr;
+        throw error;
+      }
+    }
+
     console.error('[ai] Gemini request failed', err.message);
     const error = new Error('AI request failed, please try again');
     error.status = 502;
