@@ -1,7 +1,17 @@
 const { Prisma } = require('@prisma/client');
 const prisma = require('../utils/prisma');
 
-async function searchMessages(userId, workspaceId, { q, limit = 20, beforeId }) {
+function parseValidDate(value) {
+  if (!value) return null;
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+async function searchMessages(
+  userId,
+  workspaceId,
+  { q, limit = 20, beforeId, senderName, dateFrom, dateTo }
+) {
   const uid = Number(userId);
   const wsId = Number(workspaceId);
   const take = Math.min(Math.max(Number(limit) || 20, 1), 50);
@@ -21,6 +31,21 @@ async function searchMessages(userId, workspaceId, { q, limit = 20, beforeId }) 
 
   const beforeClause =
     beforeId != null ? Prisma.sql`AND m.id < ${Number(beforeId)}` : Prisma.empty;
+
+  const senderClause = senderName
+    ? Prisma.sql`AND u.name ILIKE ${`%${String(senderName).trim()}%`}`
+    : Prisma.empty;
+
+  const dateFromValue = parseValidDate(dateFrom);
+  const dateToValue = parseValidDate(dateTo);
+
+  const dateFromClause = dateFromValue
+    ? Prisma.sql`AND m."createdAt" >= ${dateFromValue}`
+    : Prisma.empty;
+
+  const dateToClause = dateToValue
+    ? Prisma.sql`AND m."createdAt" < ${new Date(dateToValue.getTime() + 24 * 60 * 60 * 1000)}`
+    : Prisma.empty;
 
   const rows = await prisma.$queryRaw`
     SELECT
@@ -55,6 +80,9 @@ async function searchMessages(userId, workspaceId, { q, limit = 20, beforeId }) 
       AND c."workspaceId" = ${wsId}
       AND m.type = 'TEXT'
       ${beforeClause}
+      ${senderClause}
+      ${dateFromClause}
+      ${dateToClause}
     ORDER BY m."createdAt" DESC
     LIMIT ${take}
   `;

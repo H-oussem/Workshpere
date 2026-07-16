@@ -1,6 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { searchMessages } from '../../services/messages.service';
+import { parseSearchQuery } from '../../services/ai.service';
+
+function describeParsedFilters(filters) {
+  if (!filters) return '';
+  const parts = [];
+  parts.push(filters.senderName ? `from ${filters.senderName}` : null);
+  parts.push(filters.dateFrom || filters.dateTo ? `between ${filters.dateFrom || '…'} and ${filters.dateTo || '…'}` : null);
+  parts.push(filters.keywords ? `about "${filters.keywords}"` : null);
+  const joined = parts.filter(Boolean).join(', ');
+  return joined ? `Searching messages ${joined}` : 'Searching all messages';
+}
 
 function formatRelativeTime(isoString) {
   if (!isoString) return '';
@@ -37,6 +48,10 @@ function SearchModal({ isOpen, onClose }) {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
   const [highlightIndex, setHighlightIndex] = useState(-1);
+  const [isNlMode, setIsNlMode] = useState(false);
+  const [parsedFilters, setParsedFilters] = useState(null);
+  const [isParsingQuery, setIsParsingQuery] = useState(false);
+  const [hasSearchedNl, setHasSearchedNl] = useState(false);
   const debounceRef = useRef(null);
 
   const resetState = useCallback(() => {
@@ -45,6 +60,10 @@ function SearchModal({ isOpen, onClose }) {
     setIsLoading(false);
     setError(null);
     setHighlightIndex(-1);
+    setIsNlMode(false);
+    setParsedFilters(null);
+    setIsParsingQuery(false);
+    setHasSearchedNl(false);
   }, []);
 
   useEffect(() => {
@@ -71,7 +90,7 @@ function SearchModal({ isOpen, onClose }) {
   }, [isOpen, onClose]);
 
   useEffect(() => {
-    if (!isOpen) return undefined;
+    if (!isOpen || isNlMode) return undefined;
 
     if (debounceRef.current) {
       clearTimeout(debounceRef.current);
@@ -105,7 +124,47 @@ function SearchModal({ isOpen, onClose }) {
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
     };
-  }, [query, isOpen]);
+  }, [query, isOpen, isNlMode]);
+
+  const runNaturalLanguageSearch = useCallback(async (rawQuery) => {
+    const trimmedQuery = rawQuery.trim();
+    if (!trimmedQuery) return;
+
+    setIsLoading(true);
+    setIsParsingQuery(true);
+    setError(null);
+    setParsedFilters(null);
+    setHasSearchedNl(true);
+
+    try {
+      const filters = await parseSearchQuery(trimmedQuery);
+      setParsedFilters(filters);
+      setIsParsingQuery(false);
+
+      const data = await searchMessages(filters.keywords || trimmedQuery, {
+        senderName: filters.senderName || undefined,
+        dateFrom: filters.dateFrom || undefined,
+        dateTo: filters.dateTo || undefined,
+      });
+      setResults(data.results || []);
+      setHighlightIndex(data.results?.length > 0 ? 0 : -1);
+    } catch (err) {
+      setIsParsingQuery(false);
+      setResults([]);
+      setError(err.response?.data?.error || err.message || 'Search failed');
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  function handleToggleNlMode() {
+    setIsNlMode((prev) => !prev);
+    setResults([]);
+    setError(null);
+    setParsedFilters(null);
+    setHighlightIndex(-1);
+    setHasSearchedNl(false);
+  }
 
   function handleSelectResult(result) {
     onClose();
@@ -122,14 +181,21 @@ function SearchModal({ isOpen, onClose }) {
     } else if (event.key === 'Enter' && highlightIndex >= 0 && results[highlightIndex]) {
       event.preventDefault();
       handleSelectResult(results[highlightIndex]);
+    } else if (event.key === 'Enter' && isNlMode && results.length === 0 && !isLoading) {
+      event.preventDefault();
+      runNaturalLanguageSearch(query);
     }
   }
 
   if (!isOpen) return null;
 
   const trimmed = query.trim();
-  const showEmpty = !isLoading && trimmed.length >= 1 && results.length === 0 && !error;
-  const showIdle = trimmed.length < 1 && !isLoading;
+  const showEmpty = isNlMode
+    ? !isLoading && hasSearchedNl && results.length === 0 && !error
+    : !isLoading && trimmed.length >= 1 && results.length === 0 && !error;
+  const showIdle = isNlMode
+    ? !isLoading && !hasSearchedNl
+    : trimmed.length < 1 && !isLoading;
 
   return (
     <div
@@ -165,14 +231,33 @@ function SearchModal({ isOpen, onClose }) {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Search messages..."
+            placeholder={isNlMode ? 'Ask in plain English, then press Enter…' : 'Search messages...'}
             className="flex-1 bg-transparent text-sm text-ink-primary outline-none placeholder:text-ink-muted"
             aria-label="Search messages"
           />
+          <button
+            type="button"
+            onClick={handleToggleNlMode}
+            aria-pressed={isNlMode}
+            className={`shrink-0 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+              isNlMode
+                ? 'border-accent-warm bg-accent-warm/10 text-accent-warm'
+                : 'border-stone-200/60 text-ink-muted hover:bg-warm-surface hover:text-ink-primary'
+            }`}
+            title="Ask in plain English"
+          >
+            ✨ Ask
+          </button>
           <kbd className="hidden rounded border border-stone-200/60 bg-warm-surface px-1.5 py-0.5 text-xs text-ink-muted sm:inline">
             Esc
           </kbd>
         </div>
+
+        {isNlMode && parsedFilters && !isLoading && (
+          <p className="border-b border-stone-200/60 px-4 py-2 text-xs text-ink-muted">
+            {describeParsedFilters(parsedFilters)}
+          </p>
+        )}
 
         <div className="max-h-[min(60vh,24rem)] overflow-y-auto">
           {error && (
@@ -181,11 +266,17 @@ function SearchModal({ isOpen, onClose }) {
 
           {showIdle && (
             <p className="px-4 py-8 text-center text-sm text-ink-muted">
-              Search across your messages by keyword, sender, or channel name
+              {isNlMode
+                ? 'Ask a question like "what did bob say about the budget last week" and press Enter'
+                : 'Search across your messages by keyword, sender, or channel name'}
             </p>
           )}
 
-          {isLoading && <SearchSkeleton />}
+          {isLoading && (isParsingQuery ? (
+            <p className="px-4 py-8 text-center text-sm text-ink-muted">Interpreting your question…</p>
+          ) : (
+            <SearchSkeleton />
+          ))}
 
           {showEmpty && (
             <p className="px-4 py-8 text-center text-sm text-ink-muted">

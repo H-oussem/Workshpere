@@ -1,5 +1,5 @@
 const express = require('express');
-const { param, validationResult } = require('express-validator');
+const { param, body, validationResult } = require('express-validator');
 const rateLimit = require('express-rate-limit');
 const { verifyToken, requireActiveWorkspace } = require('../middleware/auth.middleware');
 const aiService = require('../services/ai.service');
@@ -35,6 +35,45 @@ router.post(
   async (req, res) => {
     try {
       const data = await aiService.summarizeChannel(
+        parseInt(req.params.channelId, 10),
+        req.user.userId,
+        req.user.activeWorkspaceId
+      );
+      return res.status(200).json({ success: true, data });
+    } catch (error) {
+      return res.status(error.status || 500).json({ success: false, error: error.message });
+    }
+  }
+);
+
+router.post(
+  '/search/parse-query',
+  aiLimiter,
+  body('q')
+    .trim()
+    .notEmpty()
+    .withMessage('Search query is required')
+    .isLength({ min: 1, max: 200 })
+    .withMessage('Search query must be 1–200 characters'),
+  handleValidation,
+  async (req, res) => {
+    try {
+      const data = await aiService.parseSearchQuery(req.body.q);
+      return res.status(200).json({ success: true, data });
+    } catch (error) {
+      return res.status(error.status || 500).json({ success: false, error: error.message });
+    }
+  }
+);
+
+router.post(
+  '/channels/:channelId/suggest-replies',
+  aiLimiter,
+  param('channelId').toInt().isInt({ min: 1 }),
+  handleValidation,
+  async (req, res) => {
+    try {
+      const data = await aiService.suggestReplies(
         parseInt(req.params.channelId, 10),
         req.user.userId,
         req.user.activeWorkspaceId

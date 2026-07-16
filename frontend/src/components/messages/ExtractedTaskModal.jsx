@@ -4,6 +4,12 @@ import useProjectsStore from '../../store/projectsStore';
 import { buildAssigneeOptions } from '../../utils/selectOptions';
 import SelectMenu from '../shared/SelectMenu';
 
+const PRIORITY_OPTIONS = [
+  { value: 'LOW', label: 'Low' },
+  { value: 'MEDIUM', label: 'Medium' },
+  { value: 'HIGH', label: 'High' },
+];
+
 function fuzzyMatchAssignee(members, assigneeName) {
   const needle = (assigneeName || '').trim().toLowerCase();
   if (!needle) return '';
@@ -36,6 +42,7 @@ function ExtractedTaskModal({ isOpen, onClose }) {
   const [description, setDescription] = useState('');
   const [assigneeId, setAssigneeId] = useState('');
   const [dueDate, setDueDate] = useState('');
+  const [priority, setPriority] = useState('MEDIUM');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState(null);
 
@@ -49,6 +56,7 @@ function ExtractedTaskModal({ isOpen, onClose }) {
     setTitle(extractedTask.title || '');
     setDescription(extractedTask.description || '');
     setDueDate(extractedTask.dueDate || '');
+    setPriority(PRIORITY_OPTIONS.some((o) => o.value === extractedTask.priority) ? extractedTask.priority : 'MEDIUM');
   }, [extractedTask]);
 
   const membersLoaded = Number(activeProject?.id) === Number(selectedProjectId);
@@ -70,6 +78,7 @@ function ExtractedTaskModal({ isOpen, onClose }) {
       setDescription('');
       setAssigneeId('');
       setDueDate('');
+      setPriority('MEDIUM');
       setIsSubmitting(false);
       setSubmitError(null);
     }
@@ -114,7 +123,7 @@ function ExtractedTaskModal({ isOpen, onClose }) {
         description: description.trim() || undefined,
         assigneeId: assigneeId ? Number(assigneeId) : null,
         deadline: dueDate ? new Date(dueDate).toISOString() : null,
-        priority: 'MEDIUM',
+        priority,
         status: 'TODO',
       });
       handleClose();
@@ -217,6 +226,13 @@ function ExtractedTaskModal({ isOpen, onClose }) {
                 ariaLabel="Task assignee"
               />
             )}
+
+            <SelectMenu
+              value={priority}
+              onChange={setPriority}
+              options={PRIORITY_OPTIONS}
+              ariaLabel="Task priority"
+            />
 
             <div>
               <label htmlFor="extracted-task-due-date" className="mb-1 block text-xs font-medium text-ink-muted">

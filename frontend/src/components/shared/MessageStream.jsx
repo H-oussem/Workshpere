@@ -191,6 +191,7 @@ function MessageStream({
         isReadOnly={isReadOnly}
         channelMembers={channelMembers}
         currentUserId={currentUserId}
+        channelType={channelType}
       />
     </>
   );

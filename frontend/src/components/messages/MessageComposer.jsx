@@ -50,6 +50,7 @@ function MessageComposer({
   isReadOnly,
   channelMembers = [],
   currentUserId,
+  channelType,
 }) {
   const textareaRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -76,6 +77,10 @@ function MessageComposer({
   const activeChannelId = useMessagesStore((state) => state.activeChannelId);
   const replyTarget = useMessagesStore((state) => state.replyTarget);
   const clearReplyTarget = useMessagesStore((state) => state.clearReplyTarget);
+  const isSuggestingReplies = useMessagesStore((state) => state.isSuggestingReplies);
+  const replySuggestions = useMessagesStore((state) => state.replySuggestions);
+  const suggestReplies = useMessagesStore((state) => state.suggestReplies);
+  const clearReplySuggestions = useMessagesStore((state) => state.clearReplySuggestions);
   const typingStopTimerRef = useRef(null);
   const isTypingRef = useRef(false);
 
@@ -87,6 +92,7 @@ function MessageComposer({
 
   useEffect(() => {
     return () => {
+      clearReplySuggestions();
       if (typingStopTimerRef.current) {
         clearTimeout(typingStopTimerRef.current);
         typingStopTimerRef.current = null;
@@ -334,6 +340,7 @@ function MessageComposer({
       setDraftText('');
       pendingFiles.forEach(revokePendingVoiceUrl);
       setPendingFiles([]);
+      clearReplySuggestions();
 
       if (typingStopTimerRef.current) {
         clearTimeout(typingStopTimerRef.current);
@@ -351,7 +358,32 @@ function MessageComposer({
     } catch (err) {
       setSendError(err.response?.data?.error || err.message || 'Failed to send message');
     }
-  }, [onSend, isReadOnly, isSending, isUploading, recordingState, draftText, pendingFiles, uploadSingleFile, sendTypingStop, revokePendingVoiceUrl]);
+  }, [onSend, isReadOnly, isSending, isUploading, recordingState, draftText, pendingFiles, uploadSingleFile, sendTypingStop, revokePendingVoiceUrl, clearReplySuggestions]);
+
+  const handleSuggestReplies = useCallback(async () => {
+    if (isSuggestingReplies || !activeChannelId) return;
+    setSendError('');
+    try {
+      await suggestReplies(activeChannelId);
+    } catch (err) {
+      setSendError(err.response?.data?.error || 'Failed to suggest replies');
+    }
+  }, [isSuggestingReplies, activeChannelId, suggestReplies]);
+
+  const handleSelectSuggestion = useCallback(
+    (text) => {
+      setDraftText(text);
+      clearReplySuggestions();
+      requestAnimationFrame(() => {
+        const textarea = textareaRef.current;
+        if (!textarea) return;
+        textarea.style.height = 'auto';
+        textarea.style.height = `${Math.min(textarea.scrollHeight, 120)}px`;
+        textarea.focus();
+      });
+    },
+    [clearReplySuggestions]
+  );
 
   const insertMention = useCallback(
     (member) => {
@@ -590,6 +622,29 @@ function MessageComposer({
         </div>
       )}
 
+      {replySuggestions.length > 0 && (
+        <div className="mb-2 flex flex-wrap items-center gap-1.5">
+          {replySuggestions.map((suggestion, i) => (
+            <button
+              key={i}
+              type="button"
+              onClick={() => handleSelectSuggestion(suggestion)}
+              className="rounded-full border border-stone-200/60 bg-warm-surface px-3 py-1.5 text-xs font-medium text-ink-primary transition-colors hover:bg-accent-warm/10 hover:text-accent-warm"
+            >
+              {suggestion}
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={clearReplySuggestions}
+            aria-label="Dismiss suggestions"
+            className="shrink-0 rounded-md p-1 text-ink-muted transition-colors hover:bg-stone-200/60 hover:text-ink-primary"
+          >
+            ×
+          </button>
+        </div>
+      )}
+
       {recordingState === 'recording' && (
         <div className="mb-2 flex items-center gap-2 rounded-lg border border-semantic-error/30 bg-semantic-error/5 px-3 py-1.5">
           <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-semantic-error" aria-hidden="true" />
@@ -679,6 +734,36 @@ function MessageComposer({
             />
           </svg>
         </button>
+        {channelType === 'DM' && (
+          <button
+            type="button"
+            onClick={handleSuggestReplies}
+            disabled={isSuggestingReplies || isSending || isUploading || recordingState !== 'idle'}
+            aria-label="Suggest replies"
+            title="Suggest replies"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-stone-200/60 text-ink-muted transition-colors hover:bg-warm-surface hover:text-ink-primary disabled:opacity-50"
+          >
+            {isSuggestingReplies ? (
+              <span className="text-xs font-medium">…</span>
+            ) : (
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                className="h-5 w-5"
+                aria-hidden
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09ZM18.259 8.715 18 9.75l-.259-1.035a3.375 3.375 0 0 0-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 0 0 2.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 0 0 2.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 0 0-2.456 2.456Z"
+                />
+              </svg>
+            )}
+          </button>
+        )}
         {canRecordAudio && (
           <button
             type="button"

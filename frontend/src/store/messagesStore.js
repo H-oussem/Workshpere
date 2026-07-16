@@ -146,11 +146,14 @@ const useMessagesStore = create((set, get) => ({
   channelSummary: null,
   isExtractingTask: false,
   extractedTask: null,
+  isSuggestingReplies: false,
+  replySuggestions: [],
 
   clearError: () => set({ error: null }),
 
   clearChannelSummary: () => set({ channelSummary: null, isSummarizing: false }),
   clearExtractedTask: () => set({ extractedTask: null, isExtractingTask: false }),
+  clearReplySuggestions: () => set({ replySuggestions: [], isSuggestingReplies: false }),
 
   summarizeChannel: async (channelId) => {
     set({ isSummarizing: true, channelSummary: null });
@@ -177,6 +180,21 @@ const useMessagesStore = create((set, get) => ({
       set({
         isExtractingTask: false,
         error: err.response?.data?.error || 'Failed to extract task',
+      });
+      throw err;
+    }
+  },
+
+  suggestReplies: async (channelId) => {
+    set({ isSuggestingReplies: true, replySuggestions: [] });
+    try {
+      const { suggestions } = await aiService.suggestReplies(channelId);
+      set({ isSuggestingReplies: false, replySuggestions: suggestions });
+      return suggestions;
+    } catch (err) {
+      set({
+        isSuggestingReplies: false,
+        error: err.response?.data?.error || 'Failed to suggest replies',
       });
       throw err;
     }

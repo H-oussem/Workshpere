@@ -30,6 +30,9 @@ router.get(
     .withMessage('Search query must be 1–200 characters'),
   query('limit').optional().isInt({ min: 1, max: 50 }).withMessage('limit must be 1–50'),
   query('beforeId').optional().isInt().withMessage('beforeId must be an integer'),
+  query('senderName').optional().trim().isLength({ max: 100 }).withMessage('senderName must be at most 100 characters'),
+  query('dateFrom').optional().isISO8601().withMessage('dateFrom must be an ISO 8601 date'),
+  query('dateTo').optional().isISO8601().withMessage('dateTo must be an ISO 8601 date'),
   handleValidation,
   async (req, res) => {
     try {
@@ -40,6 +43,9 @@ router.get(
         q: req.query.q,
         limit,
         beforeId,
+        senderName: req.query.senderName || undefined,
+        dateFrom: req.query.dateFrom || undefined,
+        dateTo: req.query.dateTo || undefined,
       });
 
       return res.status(200).json({ success: true, data });
