@@ -127,17 +127,24 @@ function MessageActionsMenu({
     function handleKeyDown(e) {
       if (e.key === 'Escape') onClose();
     }
+    function handleScroll(e) {
+      // Scrolling inside the menu itself (e.g. the full emoji picker's
+      // scrollable grid) shouldn't close it — only scrolling the page/thread
+      // behind it should.
+      if (menuRef.current?.contains(e.target)) return;
+      onClose();
+    }
 
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('resize', onClose);
     // capture:true — scroll events don't bubble, so this is needed to catch
     // scrolling on any nested scrollable ancestor (e.g. the message thread).
-    window.addEventListener('scroll', onClose, true);
+    window.addEventListener('scroll', handleScroll, true);
 
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('resize', onClose);
-      window.removeEventListener('scroll', onClose, true);
+      window.removeEventListener('scroll', handleScroll, true);
     };
   }, [open, onClose]);
 

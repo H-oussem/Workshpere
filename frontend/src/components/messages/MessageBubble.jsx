@@ -96,16 +96,23 @@ function ReactionTriggerButton({ myEmoji, onSelect }) {
     function handleDismiss() {
       setIsOpen(false);
     }
+    function handleScroll(e) {
+      // Scrolling inside the popover itself (e.g. the full emoji picker's
+      // scrollable grid) shouldn't dismiss it — only scrolling the page/thread
+      // behind it should.
+      if (popoverRef.current?.contains(e.target)) return;
+      setIsOpen(false);
+    }
 
     document.addEventListener('mousedown', handlePointerDown);
     window.addEventListener('resize', handleDismiss);
     // capture:true — scroll events don't bubble, so this is needed to catch
     // scrolling on any nested scrollable ancestor (the message thread).
-    window.addEventListener('scroll', handleDismiss, true);
+    window.addEventListener('scroll', handleScroll, true);
     return () => {
       document.removeEventListener('mousedown', handlePointerDown);
       window.removeEventListener('resize', handleDismiss);
-      window.removeEventListener('scroll', handleDismiss, true);
+      window.removeEventListener('scroll', handleScroll, true);
     };
   }, [isOpen]);
 
