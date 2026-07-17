@@ -44,6 +44,19 @@
     --color-accent-warm: 224 129 96;
     --color-accent-hover: 237 156 126;
 
+    /* Semantic/status colors were previously unset here, so they fell back to
+       :root's stock saturated values — clashing against this warm, muted dark
+       palette. Retuned into the same lightness/saturation range as accent-warm
+       (kept slightly apart in hue from it so errors/buttons stay distinguishable). */
+    --color-semantic-error: 217 90 78;
+    --color-semantic-success: 134 196 122;
+    --color-semantic-warning: 224 165 96;
+    --color-status-available: 134 196 122;
+    --color-status-busy: 224 165 96;
+    --color-status-meeting: 217 90 78;
+    --color-status-remote: 140 165 224;
+    --color-status-offline: 150 140 131;
+
     --color-stone-50: 30 25 21;
     --color-stone-100: 42 35 30;
     --color-stone-200: 70 60 52;
