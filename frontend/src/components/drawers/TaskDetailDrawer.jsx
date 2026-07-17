@@ -3,7 +3,9 @@ import MessageStream from '../shared/MessageStream';
 import ConfirmDialog from '../shared/ConfirmDialog';
 import SelectMenu from '../shared/SelectMenu';
 import TaskPriorityBadge from '../projects/TaskPriorityBadge';
-import { formatDeadline } from '../../utils/taskDisplay';
+import TaskSubtasksSection from '../projects/TaskSubtasksSection';
+import TaskBlockersSection from '../projects/TaskBlockersSection';
+import { formatDeadline, getUnfinishedBlockers } from '../../utils/taskDisplay';
 import { canManageTasks, isBoardLocked } from '../../utils/projectPermissions';
 import {
   PRIORITY_OPTIONS,
@@ -46,6 +48,7 @@ function TaskDetailDrawer({ projectId, projectStatus }) {
   const isSendingComment = useProjectsStore((state) => state.isSendingComment);
   const isSavingTask = useProjectsStore((state) => state.isSavingTask);
   const closeTaskDrawer = useProjectsStore((state) => state.closeTaskDrawer);
+  const setError = useProjectsStore((state) => state.setError);
   const updateTask = useProjectsStore((state) => state.updateTask);
   const deleteTask = useProjectsStore((state) => state.deleteTask);
   const fetchTaskComments = useProjectsStore((state) => state.fetchTaskComments);
@@ -81,14 +84,29 @@ function TaskDetailDrawer({ projectId, projectStatus }) {
   const assignee = task.assignee;
   const statusColor = STATUS_COLORS[assignee?.status] || STATUS_COLORS.OFFLINE;
 
+  // Mirrors the board's guard: the status dropdown is a second way out of TODO, so
+  // it needs the same client-side refusal. The server still 409s as the backstop.
   async function handleStatusChange(status) {
     if (locked) return;
-    await updateTask(projectId, task.id, { status });
+    const blockers = getUnfinishedBlockers(task);
+    if (status !== 'TODO' && blockers.length > 0) {
+      setError(`Blocked by ${blockers.length} unfinished task${blockers.length === 1 ? '' : 's'}`);
+      return;
+    }
+    try {
+      await updateTask(projectId, task.id, { status });
+    } catch {
+      // Store surfaces the error through the banner.
+    }
   }
 
   async function handleFieldSave(field, value) {
     if (!canManage || locked) return;
-    await updateTask(projectId, task.id, { [field]: value });
+    try {
+      await updateTask(projectId, task.id, { [field]: value });
+    } catch {
+      // Store surfaces the error through the banner.
+    }
   }
 
   function handleDeleteClick() {
@@ -246,6 +264,23 @@ function TaskDetailDrawer({ projectId, projectStatus }) {
               </button>
             )}
           </div>
+
+          <TaskSubtasksSection
+            projectId={projectId}
+            task={task}
+            canManage={canManage}
+            locked={locked}
+            isSavingTask={isSavingTask}
+          />
+
+          <TaskBlockersSection
+            projectId={projectId}
+            task={task}
+            tasks={tasks}
+            canManage={canManage}
+            locked={locked}
+            isSavingTask={isSavingTask}
+          />
 
           <div className="flex min-h-[280px] flex-col">
             <p className="border-b border-stone-200/60 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-ink-muted">

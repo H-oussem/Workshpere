@@ -7,7 +7,7 @@ import {
   useSensor,
   useSensors,
 } from '@dnd-kit/core';
-import { TASK_COLUMNS, partitionTasksByStatus } from '../../utils/taskDisplay';
+import { TASK_COLUMNS, partitionTasksByStatus, isTaskBlocked } from '../../utils/taskDisplay';
 import { isBoardLocked } from '../../utils/projectPermissions';
 import useProjectsStore from '../../store/projectsStore';
 import KanbanColumn from './KanbanColumn';
@@ -15,6 +15,7 @@ import KanbanTaskCard from './KanbanTaskCard';
 
 function KanbanBoard({ projectId, projectStatus, tasks, onTaskClick }) {
   const moveTask = useProjectsStore((state) => state.moveTask);
+  const setError = useProjectsStore((state) => state.setError);
   const [activeTask, setActiveTask] = useState(null);
   const locked = isBoardLocked(projectStatus);
 
@@ -45,6 +46,14 @@ function KanbanBoard({ projectId, projectStatus, tasks, onTaskClick }) {
     const targetStatus = ['TODO', 'IN_PROGRESS', 'DONE'].includes(overStatus)
       ? overStatus
       : task.status;
+
+    // The card is normally non-draggable when blocked, so this catches the stale
+    // case: someone else added a blocker since our last fetch. Refusing here beats
+    // an optimistic move that the server 409s a moment later.
+    if (targetStatus !== 'TODO' && isTaskBlocked(task)) {
+      setError('Task is blocked by unfinished dependencies');
+      return;
+    }
 
     const targetColumn = [...(columns[targetStatus] || [])].filter(
       (t) => Number(t.id) !== Number(task.id)
@@ -77,7 +86,8 @@ function KanbanBoard({ projectId, projectStatus, tasks, onTaskClick }) {
         beforeTaskId,
       });
     } catch {
-      // Store handles rollback
+      // moveTask rolls back the optimistic splice and sets the store error,
+      // which ProjectDetail renders as a banner.
     }
   }
 

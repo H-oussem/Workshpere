@@ -9,6 +9,7 @@
     "dev": "nodemon src/index.js",
     "postinstall": "prisma generate",
     "verify:session31": "node scripts/verify-session31-multi-tenant-shipready.js",
+    "verify:subtasks": "node scripts/verify-subtasks-dependencies.js",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "engines": {

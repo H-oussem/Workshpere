@@ -4,12 +4,83 @@ import * as tasksService from '../services/tasks.service';
 import { computeProgress } from '../utils/taskDisplay';
 import { computeMidPosition } from '../utils/positionUtils';
 
-function updateProjectProgress(projects, projectId, tasks) {
-  const completed = tasks.filter((t) => t.status === 'DONE').length;
-  const total = tasks.length;
-  return projects.map((p) =>
-    Number(p.id) === Number(projectId) ? { ...p, taskProgress: { completed, total } } : p
-  );
+// tasksByProjectId holds top-level tasks only, so progress counts those alone —
+// subtasks never inflate a project's completion.
+function taskProgressOf(tasks) {
+  return {
+    completed: tasks.filter((t) => t.status === 'DONE').length,
+    total: tasks.length,
+  };
+}
+
+// Single entry point for "this project's tasks changed": rewrites the task map and
+// both progress mirrors (the projects list and activeProject) so they can't drift.
+function withTasks(state, projectId, tasks) {
+  const id = Number(projectId);
+  const progress = taskProgressOf(tasks);
+  return {
+    tasksByProjectId: { ...state.tasksByProjectId, [id]: tasks },
+    projects: state.projects.map((p) =>
+      Number(p.id) === id ? { ...p, taskProgress: progress } : p
+    ),
+    activeProject:
+      state.activeProject && Number(state.activeProject.id) === id
+        ? { ...state.activeProject, taskProgress: progress }
+        : state.activeProject,
+  };
+}
+
+function detachSubtask(parent, taskId) {
+  if (!parent.subtasks?.some((s) => Number(s.id) === taskId)) return parent;
+  return { ...parent, subtasks: parent.subtasks.filter((s) => Number(s.id) !== taskId) };
+}
+
+// Every task carries a nested snapshot of its blockers' statuses (blockedBy[].blocker),
+// so completing a blocker leaves those copies stale — the dependent would keep its
+// "Blocked" pill, and the client-side drag guard would refuse a move the server now
+// allows. Push the new status into every copy that references this task.
+function syncBlockerSnapshots(tasks, taskId, status) {
+  const id = Number(taskId);
+  return tasks.map((t) => {
+    const stale = t.blockedBy?.some((d) => Number(d.blockerId) === id && d.blocker?.status !== status);
+    if (!stale) return t;
+    return {
+      ...t,
+      blockedBy: t.blockedBy.map((d) =>
+        Number(d.blockerId) === id ? { ...d, blocker: { ...d.blocker, status } } : d
+      ),
+    };
+  });
+}
+
+// The server returns whichever task was written, top-level or subtask. Top-level
+// rows live in the map; subtasks live nested under their parent. Re-parenting moves
+// a task between those two homes, so strip it from the old one before inserting.
+function applyTaskUpdate(state, projectId, task) {
+  const id = Number(projectId);
+  const taskId = Number(task.id);
+  const parentId = task.parentTaskId == null ? null : Number(task.parentTaskId);
+  const current = state.tasksByProjectId[id] || [];
+
+  if (parentId === null) {
+    const exists = current.some((t) => Number(t.id) === taskId);
+    const placed = exists
+      ? current.map((t) => (Number(t.id) === taskId ? task : t))
+      : [...current.map((t) => detachSubtask(t, taskId)), task];
+    return withTasks(state, id, syncBlockerSnapshots(placed, taskId, task.status));
+  }
+
+  const placed = current
+    .filter((t) => Number(t.id) !== taskId)
+    .map((t) => {
+      if (Number(t.id) !== parentId) return detachSubtask(t, taskId);
+      const subtasks = t.subtasks || [];
+      const next = subtasks.some((s) => Number(s.id) === taskId)
+        ? subtasks.map((s) => (Number(s.id) === taskId ? task : s))
+        : [...subtasks, task];
+      return { ...t, subtasks: [...next].sort((a, b) => a.position - b.position) };
+    });
+  return withTasks(state, id, placed);
 }
 
 const useProjectsStore = create((set, get) => ({
@@ -34,6 +105,7 @@ const useProjectsStore = create((set, get) => ({
   isMembersModalOpen: false,
 
   clearError: () => set({ error: null }),
+  setError: (error) => set({ error }),
 
   openNewProjectModal: () => set({ isNewProjectModalOpen: true }),
   closeNewProjectModal: () => set({ isNewProjectModalOpen: false }),
@@ -145,20 +217,9 @@ const useProjectsStore = create((set, get) => ({
     try {
       const tasks = await tasksService.getTasks(id);
       set((state) => ({
-        tasksByProjectId: { ...state.tasksByProjectId, [id]: tasks },
+        ...withTasks(state, id, tasks),
         isLoadingTasks: false,
         hasFetchedTasks: true,
-        projects: updateProjectProgress(state.projects, id, tasks),
-        activeProject:
-          state.activeProject && Number(state.activeProject.id) === id
-            ? {
-                ...state.activeProject,
-                taskProgress: {
-                  completed: tasks.filter((t) => t.status === 'DONE').length,
-                  total: tasks.length,
-                },
-              }
-            : state.activeProject,
       }));
     } catch (err) {
       set({
@@ -171,57 +232,72 @@ const useProjectsStore = create((set, get) => ({
 
   createTask: async (projectId, payload) => {
     const task = await tasksService.createTask(projectId, payload);
-    set((state) => {
-      const tasks = [...(state.tasksByProjectId[projectId] || []), task];
-      return {
-        tasksByProjectId: { ...state.tasksByProjectId, [projectId]: tasks },
-        projects: updateProjectProgress(state.projects, projectId, tasks),
-        isNewTaskModalOpen: false,
-        newTaskModalProjectId: null,
-        activeProject:
-          state.activeProject && Number(state.activeProject.id) === Number(projectId)
-            ? {
-                ...state.activeProject,
-                taskProgress: {
-                  completed: tasks.filter((t) => t.status === 'DONE').length,
-                  total: tasks.length,
-                },
-              }
-            : state.activeProject,
-      };
-    });
+    set((state) => ({
+      ...applyTaskUpdate(state, projectId, task),
+      isNewTaskModalOpen: false,
+      newTaskModalProjectId: null,
+    }));
     return task;
+  },
+
+  createSubtask: async (projectId, parentTaskId, payload) => {
+    set({ isSavingTask: true });
+    try {
+      const task = await tasksService.createTask(projectId, {
+        ...payload,
+        parentTaskId: Number(parentTaskId),
+      });
+      set((state) => ({ ...applyTaskUpdate(state, projectId, task), isSavingTask: false }));
+      return task;
+    } catch (err) {
+      set({
+        isSavingTask: false,
+        error: err.response?.data?.error || 'Failed to add subtask',
+      });
+      throw err;
+    }
   },
 
   updateTask: async (projectId, taskId, payload) => {
     set({ isSavingTask: true });
     try {
       const task = await tasksService.updateTask(projectId, taskId, payload);
-      set((state) => {
-        const tasks = (state.tasksByProjectId[projectId] || []).map((t) =>
-          Number(t.id) === Number(taskId) ? task : t
-        );
-        return {
-          tasksByProjectId: { ...state.tasksByProjectId, [projectId]: tasks },
-          projects: updateProjectProgress(state.projects, projectId, tasks),
-          isSavingTask: false,
-          activeProject:
-            state.activeProject && Number(state.activeProject.id) === Number(projectId)
-              ? {
-                  ...state.activeProject,
-                  taskProgress: {
-                    completed: tasks.filter((t) => t.status === 'DONE').length,
-                    total: tasks.length,
-                  },
-                }
-              : state.activeProject,
-        };
-      });
+      set((state) => ({ ...applyTaskUpdate(state, projectId, task), isSavingTask: false }));
       return task;
     } catch (err) {
       set({
         isSavingTask: false,
         error: err.response?.data?.error || 'Failed to update task',
+      });
+      throw err;
+    }
+  },
+
+  addDependency: async (projectId, taskId, blockerId) => {
+    set({ isSavingTask: true });
+    try {
+      const task = await tasksService.addTaskDependency(projectId, taskId, blockerId);
+      set((state) => ({ ...applyTaskUpdate(state, projectId, task), isSavingTask: false }));
+      return task;
+    } catch (err) {
+      set({
+        isSavingTask: false,
+        error: err.response?.data?.error || 'Failed to add dependency',
+      });
+      throw err;
+    }
+  },
+
+  removeDependency: async (projectId, taskId, blockerId) => {
+    set({ isSavingTask: true });
+    try {
+      const task = await tasksService.removeTaskDependency(projectId, taskId, blockerId);
+      set((state) => ({ ...applyTaskUpdate(state, projectId, task), isSavingTask: false }));
+      return task;
+    } catch (err) {
+      set({
+        isSavingTask: false,
+        error: err.response?.data?.error || 'Failed to remove dependency',
       });
       throw err;
     }
@@ -254,10 +330,7 @@ const useProjectsStore = create((set, get) => ({
       const other = without.filter((t) => t.status !== status);
       const merged = [...other, ...column];
 
-      return {
-        tasksByProjectId: { ...state.tasksByProjectId, [id]: merged },
-        projects: updateProjectProgress(state.projects, id, merged),
-      };
+      return withTasks(state, id, merged);
     });
 
     try {
@@ -266,30 +339,11 @@ const useProjectsStore = create((set, get) => ({
         afterTaskId,
         beforeTaskId,
       });
-      set((state) => {
-        const tasks = (state.tasksByProjectId[id] || []).map((t) =>
-          Number(t.id) === Number(taskId) ? task : t
-        );
-        return {
-          tasksByProjectId: { ...state.tasksByProjectId, [id]: tasks },
-          projects: updateProjectProgress(state.projects, id, tasks),
-          activeProject:
-            state.activeProject && Number(state.activeProject.id) === id
-              ? {
-                  ...state.activeProject,
-                  taskProgress: {
-                    completed: tasks.filter((t) => t.status === 'DONE').length,
-                    total: tasks.length,
-                  },
-                }
-              : state.activeProject,
-        };
-      });
+      set((state) => applyTaskUpdate(state, id, task));
       return task;
     } catch (err) {
       set((state) => ({
-        tasksByProjectId: { ...state.tasksByProjectId, [id]: snapshot },
-        projects: updateProjectProgress(state.projects, id, snapshot),
+        ...withTasks(state, id, snapshot),
         error: err.response?.data?.error || 'Failed to move task',
       }));
       throw err;
@@ -299,15 +353,17 @@ const useProjectsStore = create((set, get) => ({
   deleteTask: async (projectId, taskId) => {
     await tasksService.deleteTask(projectId, taskId);
     set((state) => {
-      const tasks = (state.tasksByProjectId[projectId] || []).filter(
-        (t) => Number(t.id) !== Number(taskId)
-      );
+      const id = Number(projectId);
+      // Deleting a parent cascades to its subtasks server-side; deleting a subtask
+      // only clears it from its parent's nested list.
+      const tasks = (state.tasksByProjectId[id] || [])
+        .filter((t) => Number(t.id) !== Number(taskId))
+        .map((t) => detachSubtask(t, Number(taskId)));
       return {
-        tasksByProjectId: { ...state.tasksByProjectId, [projectId]: tasks },
+        ...withTasks(state, id, tasks),
         activeTaskId: Number(state.activeTaskId) === Number(taskId) ? null : state.activeTaskId,
         activeTaskProjectId:
           Number(state.activeTaskId) === Number(taskId) ? null : state.activeTaskProjectId,
-        projects: updateProjectProgress(state.projects, projectId, tasks),
       };
     });
   },
@@ -351,7 +407,8 @@ const useProjectsStore = create((set, get) => ({
       const comment = await tasksService.addTaskComment(projectId, taskId, content);
       const key = Number(taskId);
       set((state) => {
-        const tasks = (state.tasksByProjectId[projectId] || []).map((t) =>
+        const id = Number(projectId);
+        const tasks = (state.tasksByProjectId[id] || []).map((t) =>
           Number(t.id) === key
             ? { ...t, _count: { comments: (t._count?.comments || 0) + 1 } }
             : t
@@ -361,7 +418,7 @@ const useProjectsStore = create((set, get) => ({
             ...state.commentsByTaskId,
             [key]: [...(state.commentsByTaskId[key] || []), comment],
           },
-          tasksByProjectId: { ...state.tasksByProjectId, [projectId]: tasks },
+          tasksByProjectId: { ...state.tasksByProjectId, [id]: tasks },
           isSendingComment: false,
         };
       });
@@ -380,13 +437,18 @@ const useProjectsStore = create((set, get) => ({
     set((state) => {
       // TaskDetailDrawer derives the open task from tasksByProjectId,
       // so patching assignees here covers the drawer as well.
+      const patchAssignee = (task) =>
+        task.assignee?.id === uid
+          ? { ...task, assignee: { ...task.assignee, status } }
+          : task;
+
       const tasksByProjectId = {};
       for (const [projectId, tasks] of Object.entries(state.tasksByProjectId)) {
-        tasksByProjectId[projectId] = tasks.map((task) =>
-          task.assignee?.id === uid
-            ? { ...task, assignee: { ...task.assignee, status } }
-            : task
-        );
+        tasksByProjectId[projectId] = tasks.map((task) => {
+          const patched = patchAssignee(task);
+          if (!task.subtasks?.length) return patched;
+          return { ...patched, subtasks: task.subtasks.map(patchAssignee) };
+        });
       }
       return { tasksByProjectId };
     });

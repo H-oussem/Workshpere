@@ -40,6 +40,30 @@ export function buildAssigneeOptions(members, includeUnassigned = true) {
   return options;
 }
 
+// Candidate blockers for `task`, drawn from the project's top-level tasks.
+// Excludes the task itself, blockers it already has, and anything the task already
+// blocks (which would cycle). The server re-checks all of this — this only keeps
+// the picker from offering choices it would reject.
+export function buildBlockerOptions(tasks, task) {
+  const taskId = Number(task?.id);
+  const existing = new Set((task?.blockedBy || []).map((d) => Number(d.blockerId)));
+  const dependents = new Set((task?.blocking || []).map((d) => Number(d.taskId)));
+
+  const options = [{ value: '', label: 'Add a blocking task…' }];
+
+  tasks.forEach((t) => {
+    const id = Number(t.id);
+    if (id === taskId || existing.has(id) || dependents.has(id)) return;
+    options.push({
+      value: id,
+      label: t.title,
+      dotClass: t.status === 'DONE' ? 'bg-status-available' : 'bg-semantic-warning',
+    });
+  });
+
+  return options;
+}
+
 export function formatPriorityLabel(priority) {
   return formatPriority(priority);
 }

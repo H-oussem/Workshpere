@@ -34,6 +34,24 @@ export function partitionTasksByStatus(tasks) {
   }, {});
 }
 
+// A task is blocked while any of its blockers is unfinished. Mirrors the server's
+// rule in tasks.service.js (assertBlockersResolved) — keep the two in step.
+export function isTaskBlocked(task) {
+  return Boolean(task?.blockedBy?.some((d) => d.blocker?.status !== 'DONE'));
+}
+
+export function getUnfinishedBlockers(task) {
+  return (task?.blockedBy || []).filter((d) => d.blocker?.status !== 'DONE');
+}
+
+export function getSubtaskProgress(task) {
+  const subtasks = task?.subtasks || [];
+  return {
+    completed: subtasks.filter((s) => s.status === 'DONE').length,
+    total: subtasks.length,
+  };
+}
+
 export function computeProgress(taskProgress) {
   const total = taskProgress?.total ?? 0;
   const completed = taskProgress?.completed ?? 0;

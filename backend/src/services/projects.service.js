@@ -1,5 +1,6 @@
 const prisma = require('../utils/prisma');
 const { PROJECT_LIST_SELECT, PROJECT_DETAIL_SELECT } = require('../utils/projectSelect');
+const { USER_SELECT } = require('../utils/userSelect');
 const { assertCanManageProject } = require('../utils/projectPermissions');
 
 // Being an active User isn't enough to be added to a project — being an
@@ -21,13 +22,16 @@ async function assertActiveWorkspaceMembers(workspaceId, userIds) {
   }
 }
 
+// Top-level only (parentTaskId: null), matching tasks.service.js's listTasks —
+// counting subtasks here would inflate progress against a board that never shows
+// them, and let one decomposed task outweigh every other task in the project.
 async function getTaskProgress(projectId) {
   const [completed, total] = await Promise.all([
     prisma.task.count({
-      where: { projectId, deletedAt: null, status: 'DONE' },
+      where: { projectId, parentTaskId: null, deletedAt: null, status: 'DONE' },
     }),
     prisma.task.count({
-      where: { projectId, deletedAt: null },
+      where: { projectId, parentTaskId: null, deletedAt: null },
     }),
   ]);
   return { completed, total };
@@ -165,6 +169,13 @@ async function softDeleteProject(projectId, role) {
         where: { taskId: { in: taskIds }, deletedAt: null },
         data: { deletedAt: now },
       });
+
+      // Edges are hard-deleted alongside their tasks, same as softDeleteTask.
+      await tx.taskDependency.deleteMany({
+        where: {
+          OR: [{ taskId: { in: taskIds } }, { blockerId: { in: taskIds } }],
+        },
+      });
     }
 
     await tx.project.update({
@@ -190,7 +201,7 @@ async function addProjectMember(projectId, role, targetUserId, workspaceId) {
       id: true,
       userId: true,
       joinedAt: true,
-      user: { select: { id: true, name: true, email: true, role: true, avatar: true, status: true } },
+      user: { select: USER_SELECT },
     },
   });
 

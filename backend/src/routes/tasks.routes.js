@@ -37,6 +37,7 @@ router.post(
   body('deadline').optional({ nullable: true }).isISO8601(),
   body('priority').optional().isIn(['LOW', 'MEDIUM', 'HIGH']),
   body('status').optional().isIn(['TODO', 'IN_PROGRESS', 'DONE']),
+  body('parentTaskId').optional({ nullable: true }).toInt(),
   handleValidation,
   async (req, res) => {
     try {
@@ -83,6 +84,7 @@ router.patch(
   body('status').optional().isIn(['TODO', 'IN_PROGRESS', 'DONE']),
   body('afterTaskId').optional({ nullable: true }).toInt(),
   body('beforeTaskId').optional({ nullable: true }).toInt(),
+  body('parentTaskId').optional({ nullable: true }).toInt(),
   handleValidation,
   async (req, res) => {
     try {
@@ -115,6 +117,53 @@ router.delete(
       const taskId = parseInt(req.params.taskId, 10);
       const result = await tasksService.softDeleteTask(projectId, taskId, req.user.role);
       return res.status(200).json({ success: true, data: result });
+    } catch (error) {
+      return res.status(error.status || 500).json({ success: false, error: error.message });
+    }
+  }
+);
+
+router.post(
+  '/:taskId/dependencies',
+  param('taskId').toInt().isInt({ min: 1 }),
+  body('blockerId').notEmpty().withMessage('blockerId is required').toInt().isInt({ min: 1 }),
+  handleValidation,
+  requireRole('ADMIN', 'MANAGER'),
+  async (req, res) => {
+    try {
+      const projectId = parseInt(req.params.projectId, 10);
+      const taskId = parseInt(req.params.taskId, 10);
+      const task = await tasksService.addDependency(
+        projectId,
+        taskId,
+        req.body.blockerId,
+        req.user.role
+      );
+      return res.status(201).json({ success: true, data: { task } });
+    } catch (error) {
+      return res.status(error.status || 500).json({ success: false, error: error.message });
+    }
+  }
+);
+
+router.delete(
+  '/:taskId/dependencies/:blockerId',
+  param('taskId').toInt().isInt({ min: 1 }),
+  param('blockerId').toInt().isInt({ min: 1 }),
+  handleValidation,
+  requireRole('ADMIN', 'MANAGER'),
+  async (req, res) => {
+    try {
+      const projectId = parseInt(req.params.projectId, 10);
+      const taskId = parseInt(req.params.taskId, 10);
+      const blockerId = parseInt(req.params.blockerId, 10);
+      const task = await tasksService.removeDependency(
+        projectId,
+        taskId,
+        blockerId,
+        req.user.role
+      );
+      return res.status(200).json({ success: true, data: { task } });
     } catch (error) {
       return res.status(error.status || 500).json({ success: false, error: error.message });
     }
