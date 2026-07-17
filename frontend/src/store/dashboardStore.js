@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import * as calendarService from '../services/calendar.service';
 import * as messagesService from '../services/messages.service';
+import * as aiService from '../services/ai.service';
 import useAuthStore from './authStore';
 import useMessagesStore from './messagesStore';
 import useProjectsStore from './projectsStore';
@@ -22,8 +23,25 @@ const useDashboardStore = create((set, get) => ({
   hasFetchedUpcoming: false,
   hasFetchedAnnouncements: false,
   error: null,
+  catchUpDigest: null,
+  isGeneratingDigest: false,
 
   clearError: () => set({ error: null }),
+
+  generateCatchUpDigest: async () => {
+    set({ isGeneratingDigest: true, error: null });
+    try {
+      const { digest } = await aiService.getCatchUpDigest();
+      set({ isGeneratingDigest: false, catchUpDigest: digest });
+      return digest;
+    } catch (err) {
+      set({
+        isGeneratingDigest: false,
+        error: err.response?.data?.error || 'Failed to generate digest',
+      });
+      throw err;
+    }
+  },
 
   fetchUpcomingEvents: async () => {
     const { start, end } = getTodayEventsRange();

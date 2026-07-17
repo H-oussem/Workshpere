@@ -2,6 +2,7 @@ const express = require('express');
 const { param, body, validationResult } = require('express-validator');
 const rateLimit = require('express-rate-limit');
 const { verifyToken, requireActiveWorkspace } = require('../middleware/auth.middleware');
+const { requireProjectMember } = require('../middleware/projectMember.middleware');
 const aiService = require('../services/ai.service');
 
 const router = express.Router();
@@ -96,6 +97,38 @@ router.post(
         parseInt(req.params.messageId, 10),
         req.user.userId,
         req.user.activeWorkspaceId
+      );
+      return res.status(200).json({ success: true, data });
+    } catch (error) {
+      return res.status(error.status || 500).json({ success: false, error: error.message });
+    }
+  }
+);
+
+router.post('/catch-up', aiLimiter, async (req, res) => {
+  try {
+    const data = await aiService.generateCatchUpDigest(
+      req.user.userId,
+      req.user.activeWorkspaceId
+    );
+    return res.status(200).json({ success: true, data });
+  } catch (error) {
+    return res.status(error.status || 500).json({ success: false, error: error.message });
+  }
+});
+
+router.post(
+  '/projects/:projectId/check-duplicate-task',
+  aiLimiter,
+  param('projectId').toInt().isInt({ min: 1 }),
+  body('title').trim().notEmpty().withMessage('Task title is required').isLength({ max: 200 }),
+  handleValidation,
+  requireProjectMember,
+  async (req, res) => {
+    try {
+      const data = await aiService.checkDuplicateTask(
+        parseInt(req.params.projectId, 10),
+        req.body.title
       );
       return res.status(200).json({ success: true, data });
     } catch (error) {

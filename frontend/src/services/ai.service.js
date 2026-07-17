@@ -19,3 +19,13 @@ export async function parseSearchQuery(q) {
   const { data } = await api.post('/api/ai/search/parse-query', { q });
   return data.data; // { keywords, senderName, dateFrom, dateTo }
 }
+
+export async function getCatchUpDigest() {
+  const { data } = await api.post('/api/ai/catch-up');
+  return data.data; // { digest }
+}
+
+export async function checkDuplicateTask(projectId, title) {
+  const { data } = await api.post(`/api/ai/projects/${projectId}/check-duplicate-task`, { title });
+  return data.data; // { isDuplicate, matchedTaskId, matchedTitle }
+}

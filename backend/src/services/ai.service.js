@@ -1,5 +1,6 @@
 const { GoogleGenAI, Type } = require('@google/genai');
 const prisma = require('../utils/prisma');
+const tasksService = require('./tasks.service');
 
 const MAX_SUMMARY_MESSAGES = 40;
 const MAX_REPLY_CONTEXT_MESSAGES = 10;
@@ -7,6 +8,11 @@ const MAX_MESSAGE_CHARS = 500;
 const MAX_TRANSCRIPT_CHARS = 8000;
 const MAX_REPLY_SUGGESTIONS = 3;
 const MAX_REPLY_SUGGESTION_CHARS = 80;
+const MAX_DIGEST_TASKS = 8;
+const MAX_DIGEST_EVENTS = 5;
+const MAX_DIGEST_UNREAD_CHANNELS = 5;
+const DIGEST_EVENT_WINDOW_MS = 48 * 60 * 60 * 1000;
+const MAX_DUPLICATE_CANDIDATE_TASKS = 50;
 const GEMINI_OVERLOADED_STATUS = 503;
 const GEMINI_RETRY_DELAY_MS = 1500;
 
@@ -73,6 +79,28 @@ const SEARCH_QUERY_SCHEMA = {
     },
   },
   required: ['keywords'],
+};
+
+const DUPLICATE_TASK_SCHEMA = {
+  type: Type.OBJECT,
+  properties: {
+    isDuplicate: {
+      type: Type.BOOLEAN,
+      description:
+        'True only if the draft title is a genuine near-duplicate in meaning of one of the existing tasks, not just sharing a common word.',
+    },
+    matchedTaskId: {
+      type: Type.INTEGER,
+      nullable: true,
+      description: 'The id of the matched existing task, or null if isDuplicate is false.',
+    },
+    matchedTitle: {
+      type: Type.STRING,
+      nullable: true,
+      description: 'The title of the matched existing task, or null if isDuplicate is false.',
+    },
+  },
+  required: ['isDuplicate'],
 };
 
 const SMART_REPLY_SCHEMA = {
@@ -417,9 +445,187 @@ Query: "${trimmed}"`,
   };
 }
 
+async function getUnreadChannelSummaries(userId, workspaceId) {
+  const memberships = await prisma.channelMember.findMany({
+    where: { userId, channel: { workspaceId, deletedAt: null } },
+    select: {
+      lastReadAt: true,
+      channel: { select: { id: true, type: true, name: true } },
+    },
+  });
+
+  const summaries = [];
+  for (const membership of memberships) {
+    const latestMessage = await prisma.message.findFirst({
+      where: {
+        channelId: membership.channel.id,
+        deletedAt: null,
+        type: 'TEXT',
+        senderId: { not: userId },
+        createdAt: { gt: membership.lastReadAt },
+      },
+      select: { content: true, createdAt: true, sender: { select: { name: true } } },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    if (latestMessage) {
+      summaries.push({
+        channelName:
+          membership.channel.type === 'DM'
+            ? latestMessage.sender?.name || 'Someone'
+            : membership.channel.name || 'Channel',
+        preview: (latestMessage.content || '').trim().slice(0, MAX_MESSAGE_CHARS),
+        createdAt: latestMessage.createdAt,
+      });
+    }
+  }
+
+  return summaries
+    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+    .slice(0, MAX_DIGEST_UNREAD_CHANNELS);
+}
+
+async function generateCatchUpDigest(userId, workspaceId) {
+  const now = new Date();
+  const in48h = new Date(now.getTime() + DIGEST_EVENT_WINDOW_MS);
+
+  const [tasks, events, unreadChannels] = await Promise.all([
+    prisma.task.findMany({
+      where: {
+        assigneeId: userId,
+        status: { not: 'DONE' },
+        parentTaskId: null,
+        deletedAt: null,
+        project: { workspaceId, deletedAt: null },
+      },
+      select: { title: true, deadline: true, priority: true, project: { select: { name: true } } },
+      orderBy: { deadline: 'asc' },
+      take: MAX_DIGEST_TASKS,
+    }),
+    prisma.calendarEvent.findMany({
+      where: {
+        workspaceId,
+        deletedAt: null,
+        participants: { some: { userId } },
+        startTime: { gte: now, lte: in48h },
+      },
+      select: { title: true, startTime: true, type: true },
+      orderBy: { startTime: 'asc' },
+      take: MAX_DIGEST_EVENTS,
+    }),
+    getUnreadChannelSummaries(userId, workspaceId),
+  ]);
+
+  if (tasks.length === 0 && events.length === 0 && unreadChannels.length === 0) {
+    return {
+      digest:
+        "You're all caught up — no open tasks, no meetings in the next 48 hours, and no unread messages.",
+    };
+  }
+
+  const lines = [];
+  if (tasks.length > 0) {
+    lines.push('Assigned tasks (not done):');
+    for (const t of tasks) {
+      const due = t.deadline ? new Date(t.deadline).toISOString().slice(0, 10) : 'no deadline';
+      lines.push(`- "${t.title}" in ${t.project?.name || 'a project'}, priority ${t.priority}, due ${due}`);
+    }
+  }
+  if (events.length > 0) {
+    lines.push('Upcoming meetings (next 48h):');
+    for (const e of events) {
+      lines.push(`- "${e.title}" (${e.type}) at ${new Date(e.startTime).toISOString()}`);
+    }
+  }
+  if (unreadChannels.length > 0) {
+    lines.push('Unread messages:');
+    for (const u of unreadChannels) {
+      lines.push(`- ${u.channelName}: "${u.preview || '(no text)'}"`);
+    }
+  }
+
+  const response = await callGemini({
+    model: getModel(),
+    contents: `You are writing a short "catch me up" digest for a user returning to a work chat/task app. Given the data below, write 3-5 short bullet points in plain friendly language, prioritizing anything urgent (overdue or due-soon tasks, unread messages, imminent meetings). Do not invent anything not listed below.
+
+${lines.join('\n')}`,
+  });
+
+  const digest = (response.text || '').trim();
+  if (!digest) {
+    const error = new Error('AI request failed, please try again');
+    error.status = 502;
+    throw error;
+  }
+
+  return { digest };
+}
+
+async function checkDuplicateTask(projectId, draftTitle) {
+  const trimmedTitle = String(draftTitle || '').trim();
+  if (!trimmedTitle) {
+    const error = new Error('Task title is required');
+    error.status = 400;
+    throw error;
+  }
+
+  const existingTasks = await tasksService.listTasks(projectId);
+  const candidates = existingTasks
+    .filter((t) => t.status !== 'DONE')
+    .slice(0, MAX_DUPLICATE_CANDIDATE_TASKS)
+    .map((t) => ({ id: t.id, title: (t.title || '').slice(0, 200) }));
+
+  if (candidates.length === 0) {
+    return { isDuplicate: false, matchedTaskId: null, matchedTitle: null };
+  }
+
+  const response = await callGemini({
+    model: getModel(),
+    contents: `A user is about to create a new task titled "${trimmedTitle}" in a project. Here is the list of existing open tasks in the same project (id: title):
+
+${candidates.map((c) => `${c.id}: ${c.title}`).join('\n')}
+
+Determine if the new task is a genuine near-duplicate in meaning of one of these existing tasks (not just sharing a common word). If so, return isDuplicate true with the matched task's id and title. Otherwise return isDuplicate false.`,
+    config: {
+      responseMimeType: 'application/json',
+      responseSchema: DUPLICATE_TASK_SCHEMA,
+    },
+  });
+
+  let parsed;
+  try {
+    parsed = JSON.parse(response.text || '');
+  } catch {
+    const error = new Error('AI request failed, please try again');
+    error.status = 502;
+    throw error;
+  }
+
+  if (!parsed || typeof parsed.isDuplicate !== 'boolean') {
+    const error = new Error('AI request failed, please try again');
+    error.status = 502;
+    throw error;
+  }
+
+  if (!parsed.isDuplicate) {
+    return { isDuplicate: false, matchedTaskId: null, matchedTitle: null };
+  }
+
+  // Never trust the model's id/title directly — only accept a match that's actually
+  // in the candidate list we sent it, same defensive posture as the priority enum check.
+  const matched = candidates.find((c) => c.id === Number(parsed.matchedTaskId));
+  if (!matched) {
+    return { isDuplicate: false, matchedTaskId: null, matchedTitle: null };
+  }
+
+  return { isDuplicate: true, matchedTaskId: matched.id, matchedTitle: matched.title };
+}
+
 module.exports = {
   summarizeChannel,
   extractTaskFromMessage,
   suggestReplies,
   parseSearchQuery,
+  generateCatchUpDigest,
+  checkDuplicateTask,
 };

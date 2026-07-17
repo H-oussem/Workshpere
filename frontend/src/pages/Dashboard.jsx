@@ -7,6 +7,7 @@ import MyTasksWidget from '../components/dashboard/MyTasksWidget';
 import UnreadMessagesWidget from '../components/dashboard/UnreadMessagesWidget';
 import AnnouncementsWidget from '../components/dashboard/AnnouncementsWidget';
 import ProjectsSummaryWidget from '../components/dashboard/ProjectsSummaryWidget';
+import CatchUpWidget from '../components/dashboard/CatchUpWidget';
 import RecentActivityPanel from '../components/dashboard/RecentActivityPanel';
 import EventDetailModal from '../components/calendar/EventDetailModal';
 import NewEventModal from '../components/calendar/NewEventModal';
@@ -74,6 +75,7 @@ function Dashboard() {
       <div className="flex flex-col gap-6 p-6 xl:flex-row xl:items-start">
         <div className="min-w-0 flex-1">
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+            <CatchUpWidget />
             <UpcomingEventsWidget />
             <MyTasksWidget />
             <UnreadMessagesWidget />

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import useProjectsStore from '../../store/projectsStore';
+import { checkDuplicateTask } from '../../services/ai.service';
 import {
   PRIORITY_OPTIONS,
   TASK_STATUS_OPTIONS,
@@ -22,6 +23,8 @@ function NewTaskModal() {
   const [status, setStatus] = useState('TODO');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState(null);
+  const [isCheckingDuplicate, setIsCheckingDuplicate] = useState(false);
+  const [duplicateWarning, setDuplicateWarning] = useState(null);
 
   const members = activeProject?.members || [];
   const assigneeOptions = useMemo(() => buildAssigneeOptions(members), [members]);
@@ -45,15 +48,14 @@ function NewTaskModal() {
       setStatus('TODO');
       setIsSubmitting(false);
       setSubmitError(null);
+      setIsCheckingDuplicate(false);
+      setDuplicateWarning(null);
     }
   }, [isOpen]);
 
   if (!isOpen || !projectId) return null;
 
-  async function handleSubmit(e) {
-    e.preventDefault();
-    if (!title.trim() || isSubmitting) return;
-
+  async function performCreate() {
     setIsSubmitting(true);
     setSubmitError(null);
     try {
@@ -69,6 +71,36 @@ function NewTaskModal() {
       setSubmitError(err.response?.data?.error || 'Failed to create task');
       setIsSubmitting(false);
     }
+  }
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    if (!title.trim() || isSubmitting || isCheckingDuplicate) return;
+
+    setIsCheckingDuplicate(true);
+    setSubmitError(null);
+    try {
+      const result = await checkDuplicateTask(projectId, title.trim());
+      setIsCheckingDuplicate(false);
+      if (result.isDuplicate) {
+        setDuplicateWarning(result);
+        return;
+      }
+    } catch {
+      // Fail open: an AI hiccup (quota, network, etc.) must never block task creation.
+      setIsCheckingDuplicate(false);
+    }
+
+    await performCreate();
+  }
+
+  function handleCreateAnyway() {
+    setDuplicateWarning(null);
+    performCreate();
+  }
+
+  function handleCancelDuplicate() {
+    setDuplicateWarning(null);
   }
 
   return (
@@ -155,13 +187,40 @@ function NewTaskModal() {
 
           {submitError && <p className="text-sm text-semantic-error">{submitError}</p>}
 
-          <button
-            type="submit"
-            disabled={isSubmitting || !title.trim()}
-            className="rounded-lg bg-accent-warm px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-60"
-          >
-            {isSubmitting ? 'Creating...' : 'Create Task'}
-          </button>
+          {duplicateWarning && (
+            <div className="rounded-lg border border-semantic-warning/30 bg-semantic-warning/5 px-3 py-2.5">
+              <p className="text-sm text-ink-primary">
+                This looks similar to <span className="font-medium">"{duplicateWarning.matchedTitle}"</span> — create anyway?
+              </p>
+              <div className="mt-2 flex gap-2">
+                <button
+                  type="button"
+                  onClick={handleCreateAnyway}
+                  disabled={isSubmitting}
+                  className="rounded-lg bg-accent-warm px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-60"
+                >
+                  {isSubmitting ? 'Creating...' : 'Create anyway'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCancelDuplicate}
+                  className="rounded-lg border border-stone-200/60 px-3 py-1.5 text-xs font-medium text-ink-primary hover:bg-warm-surface"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+
+          {!duplicateWarning && (
+            <button
+              type="submit"
+              disabled={isSubmitting || isCheckingDuplicate || !title.trim()}
+              className="rounded-lg bg-accent-warm px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-60"
+            >
+              {isSubmitting ? 'Creating...' : isCheckingDuplicate ? 'Checking...' : 'Create Task'}
+            </button>
+          )}
         </form>
       </div>
     </div>
