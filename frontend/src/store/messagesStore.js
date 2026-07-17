@@ -171,31 +171,32 @@ const useMessagesStore = create((set, get) => ({
   },
 
   extractTaskFromMessage: async (messageId) => {
+    // Errors deliberately aren't written to the shared `error` field here —
+    // ExtractedTaskModal.jsx doesn't read it (it shows its own generic message),
+    // so doing so only duplicated this into MessageThread.jsx's persistent,
+    // non-dismissing banner for no reason. Re-thrown so the caller can still react.
     set({ isExtractingTask: true, extractedTask: null });
     try {
       const task = await aiService.extractTaskFromMessage(messageId);
       set({ isExtractingTask: false, extractedTask: task });
       return task;
     } catch (err) {
-      set({
-        isExtractingTask: false,
-        error: err.response?.data?.error || 'Failed to extract task',
-      });
+      set({ isExtractingTask: false });
       throw err;
     }
   },
 
   suggestReplies: async (channelId) => {
+    // Same reasoning as extractTaskFromMessage above — MessageComposer.jsx already
+    // shows this error locally (sendError), so it shouldn't also duplicate into
+    // MessageThread.jsx's shared, persistent error banner.
     set({ isSuggestingReplies: true, replySuggestions: [] });
     try {
       const { suggestions } = await aiService.suggestReplies(channelId);
       set({ isSuggestingReplies: false, replySuggestions: suggestions });
       return suggestions;
     } catch (err) {
-      set({
-        isSuggestingReplies: false,
-        error: err.response?.data?.error || 'Failed to suggest replies',
-      });
+      set({ isSuggestingReplies: false });
       throw err;
     }
   },

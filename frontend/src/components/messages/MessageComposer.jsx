@@ -71,6 +71,23 @@ function MessageComposer({
   const audioContextRef = useRef(null);
   const analyserRef = useRef(null);
   const waveformIntervalRef = useRef(null);
+  const sendErrorTimerRef = useRef(null);
+
+  const SEND_ERROR_AUTO_CLEAR_MS = 5000;
+
+  const showSendError = useCallback((message) => {
+    if (sendErrorTimerRef.current) {
+      clearTimeout(sendErrorTimerRef.current);
+      sendErrorTimerRef.current = null;
+    }
+    setSendError(message);
+    if (message) {
+      sendErrorTimerRef.current = setTimeout(() => {
+        setSendError('');
+        sendErrorTimerRef.current = null;
+      }, SEND_ERROR_AUTO_CLEAR_MS);
+    }
+  }, []);
 
   const sendTypingStart = useMessagesStore((state) => state.sendTypingStart);
   const sendTypingStop = useMessagesStore((state) => state.sendTypingStop);
@@ -96,6 +113,10 @@ function MessageComposer({
       if (typingStopTimerRef.current) {
         clearTimeout(typingStopTimerRef.current);
         typingStopTimerRef.current = null;
+      }
+      if (sendErrorTimerRef.current) {
+        clearTimeout(sendErrorTimerRef.current);
+        sendErrorTimerRef.current = null;
       }
       isTypingRef.current = false;
 
@@ -257,7 +278,7 @@ function MessageComposer({
 
   const startRecording = useCallback(async () => {
     if (pendingFiles.length >= MAX_FILES || isSending || isUploading) return;
-    setSendError('');
+    showSendError('');
     setRecordingState('requesting-permission');
     try {
       const stream = await getLocalAudioStream();
@@ -291,7 +312,7 @@ function MessageComposer({
       }, 250);
     } catch (err) {
       setRecordingState('idle');
-      setSendError(err instanceof MediaPermissionError ? err.message : 'Could not start recording');
+      showSendError(err instanceof MediaPermissionError ? err.message : 'Could not start recording');
       stopMediaTracks();
     }
   }, [
@@ -315,7 +336,7 @@ function MessageComposer({
 
     if (!content && !hasPending) return;
 
-    setSendError('');
+    showSendError('');
 
     let attachments = [];
     if (hasPending) {
@@ -324,7 +345,7 @@ function MessageComposer({
         const results = await Promise.all(pendingFiles.map((entry) => uploadSingleFile(entry)));
         const failed = results.find((result) => !result.ok);
         if (failed) {
-          setSendError(failed.error || 'One or more files failed to upload');
+          showSendError(failed.error || 'One or more files failed to upload');
           return;
         }
         attachments = results
@@ -363,17 +384,17 @@ function MessageComposer({
         textareaRef.current?.focus();
       });
     } catch (err) {
-      setSendError(err.response?.data?.error || err.message || 'Failed to send message');
+      showSendError(err.response?.data?.error || err.message || 'Failed to send message');
     }
   }, [onSend, isReadOnly, isSending, isUploading, recordingState, draftText, pendingFiles, uploadSingleFile, sendTypingStop, revokePendingVoiceUrl, clearReplySuggestions]);
 
   const handleSuggestReplies = useCallback(async () => {
     if (isSuggestingReplies || !activeChannelId) return;
-    setSendError('');
+    showSendError('');
     try {
       await suggestReplies(activeChannelId);
     } catch (err) {
-      setSendError(err.response?.data?.error || 'Failed to suggest replies');
+      showSendError(err.response?.data?.error || 'Failed to suggest replies');
     }
   }, [isSuggestingReplies, activeChannelId, suggestReplies]);
 
@@ -479,7 +500,7 @@ function MessageComposer({
   const handleFileSelect = (e) => {
     const selected = Array.from(e.target.files || []);
     e.target.value = '';
-    setSendError('');
+    showSendError('');
 
     setPendingFiles((prev) => {
       const remaining = MAX_FILES - prev.length;
@@ -497,7 +518,7 @@ function MessageComposer({
   };
 
   const handleRetryFile = async (entry) => {
-    setSendError('');
+    showSendError('');
     await uploadSingleFile(entry);
   };
 
