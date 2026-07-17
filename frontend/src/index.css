@@ -6,6 +6,7 @@
 
 @layer base {
   :root {
+    color-scheme: light;
     --color-warm-canvas: 250 250 249;
     --color-warm-surface: 245 245 244;
     --color-card-base: 255 255 255;
@@ -34,21 +35,22 @@
   }
 
   .dark {
-    --color-warm-canvas: 23 19 15;
-    --color-warm-surface: 33 28 24;
-    --color-card-base: 42 36 32;
-    --color-ink-primary: 242 238 234;
-    --color-ink-muted: 166 156 148;
-    --color-accent-warm: 217 119 87;
-    --color-accent-hover: 232 148 118;
+    color-scheme: dark;
+    --color-warm-canvas: 17 14 11;
+    --color-warm-surface: 30 25 21;
+    --color-card-base: 50 42 37;
+    --color-ink-primary: 245 241 237;
+    --color-ink-muted: 173 162 153;
+    --color-accent-warm: 224 129 96;
+    --color-accent-hover: 237 156 126;
 
-    --color-stone-50: 33 28 24;
-    --color-stone-100: 45 39 34;
-    --color-stone-200: 61 53 46;
-    --color-stone-300: 90 80 71;
-    --color-stone-400: 122 111 101;
-    --color-stone-500: 150 140 130;
-    --color-stone-600: 184 172 160;
+    --color-stone-50: 30 25 21;
+    --color-stone-100: 42 35 30;
+    --color-stone-200: 70 60 52;
+    --color-stone-300: 98 87 77;
+    --color-stone-400: 128 116 105;
+    --color-stone-500: 156 145 134;
+    --color-stone-600: 190 178 166;
   }
 
   body {
@@ -62,5 +64,32 @@
   h5,
   h6 {
     @apply font-display;
+  }
+
+  /* Dark-aware scrollbars — the OS default is a light bar that clashes
+     badly with a dark canvas, since it doesn't follow the color-scheme. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--color-stone-300) / 0.7) transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: rgb(var(--color-stone-300) / 0.7);
+    border-radius: 9999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: rgb(var(--color-stone-400) / 0.9);
   }
 }
