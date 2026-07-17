@@ -65,16 +65,16 @@ Must succeed before App Service deploy.
 
 ### 2.1 App Service Plan
 
-- Name: `worksphere-plan`, OS: **Linux**, Region: **West Europe**, Tier: **Basic B1** (not Free F1)
+- Name: `worksphere-plan`, OS: **Linux**, Region: **France Central**, Tier: **Basic B1** (not Free F1)
 
 ### 2.2 Web App
 
-- Name: `worksphere-api` → `https://worksphere-api.azurewebsites.net`
+- Name: `worksphere-api-houssem` → `https://worksphere-api-houssem-hbg4hvhbhvekh0eg.francecentral-01.azurewebsites.net` (Azure's unique default hostname — the bare `worksphere-api-houssem.azurewebsites.net` short form does **not** resolve; always use the full regional host)
 - Runtime: **Node 20 LTS**, Linux, plan `worksphere-plan`
 
 ### 2.3 GitHub deploy
 
-1. **Deployment Center** → GitHub → repo `Workshpere` → branch **`develop`**
+1. **Deployment Center** → GitHub → repo `Workshpere` → branch **`main`** (all work happens on `main`; `develop` exists but is stale and not part of the workflow — see `.github/workflows/deploy.yml`, which is the source of truth)
 2. **Monorepo path** — check UI for "Application root" / working directory:
    - If present: set `backend`
    - If absent: edit generated `.github/workflows/*.yml` → `working-directory: backend`
@@ -121,7 +121,7 @@ Do not set `PORT` — Azure injects it.
 
 ### 2.6 Verify backend
 
-Open `https://worksphere-api.azurewebsites.net/health` → `{ "success": true }`
+Open `https://worksphere-api-houssem-hbg4hvhbhvekh0eg.francecentral-01.azurewebsites.net/health` → `{ "success": true, "message": "WorkSphere API running" }`
 
 Check **Log stream** if 503/timeout.
 
