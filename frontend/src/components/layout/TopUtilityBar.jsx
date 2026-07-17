@@ -12,6 +12,7 @@ import { canManageProjects } from '../../utils/projectPermissions';
 import NavIcon from './NavIcon';
 import UserAvatar from '../shared/UserAvatar';
 import SocketStatusDot from './SocketStatusDot';
+import { ThemeToggleButton } from '../shared/ThemeToggle';
 
 const PAGE_TITLES = {
   '/dashboard': 'Dashboard',
@@ -187,6 +188,8 @@ function TopUtilityBar({ title }) {
         </button>
 
         <SearchModal isOpen={searchOpen} onClose={() => setSearchOpen(false)} />
+
+        <ThemeToggleButton />
 
         <SocketStatusDot />
 

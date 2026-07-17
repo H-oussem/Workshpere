@@ -1,28 +1,42 @@
 /** @type {import('tailwindcss').Config} */
 export default {
+  darkMode: 'class',
   content: ['./index.html', './src/**/*.{js,jsx}'],
   theme: {
     extend: {
       colors: {
-        'warm-canvas': '#FAFAF9',
-        'warm-surface': '#F5F5F4',
-        surface: '#F5F5F4',
-        'card-base': '#FFFFFF',
-        'ink-primary': '#1C1917',
-        'ink-muted': '#78716C',
-        'accent-warm': '#B4532C',
-        'accent-hover': '#9A4222',
+        'warm-canvas': 'rgb(var(--color-warm-canvas) / <alpha-value>)',
+        'warm-surface': 'rgb(var(--color-warm-surface) / <alpha-value>)',
+        surface: 'rgb(var(--color-warm-surface) / <alpha-value>)',
+        'card-base': 'rgb(var(--color-card-base) / <alpha-value>)',
+        'ink-primary': 'rgb(var(--color-ink-primary) / <alpha-value>)',
+        'ink-muted': 'rgb(var(--color-ink-muted) / <alpha-value>)',
+        'accent-warm': 'rgb(var(--color-accent-warm) / <alpha-value>)',
+        'accent-hover': 'rgb(var(--color-accent-hover) / <alpha-value>)',
         semantic: {
-          error: '#EF4444',
-          success: '#10B981',
-          warning: '#D97706',
+          error: 'rgb(var(--color-semantic-error) / <alpha-value>)',
+          success: 'rgb(var(--color-semantic-success) / <alpha-value>)',
+          warning: 'rgb(var(--color-semantic-warning) / <alpha-value>)',
         },
         status: {
-          available: '#10B981',
-          busy: '#F59E0B',
-          meeting: '#EF4444',
-          remote: '#3B82F6',
-          offline: '#9CA3AF',
+          available: 'rgb(var(--color-status-available) / <alpha-value>)',
+          busy: 'rgb(var(--color-status-busy) / <alpha-value>)',
+          meeting: 'rgb(var(--color-status-meeting) / <alpha-value>)',
+          remote: 'rgb(var(--color-status-remote) / <alpha-value>)',
+          offline: 'rgb(var(--color-status-offline) / <alpha-value>)',
+        },
+        // Only the light "chrome" shades (borders, skeletons, muted dots) are
+        // overridden so they flip with the theme. 700+ (e.g. the stone-900
+        // modal backdrops) deliberately stay the stock Tailwind palette,
+        // since those are meant to stay dark in both themes.
+        stone: {
+          50: 'rgb(var(--color-stone-50) / <alpha-value>)',
+          100: 'rgb(var(--color-stone-100) / <alpha-value>)',
+          200: 'rgb(var(--color-stone-200) / <alpha-value>)',
+          300: 'rgb(var(--color-stone-300) / <alpha-value>)',
+          400: 'rgb(var(--color-stone-400) / <alpha-value>)',
+          500: 'rgb(var(--color-stone-500) / <alpha-value>)',
+          600: 'rgb(var(--color-stone-600) / <alpha-value>)',
         },
       },
       fontFamily: {

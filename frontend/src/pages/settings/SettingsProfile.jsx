@@ -3,6 +3,7 @@ import useAuthStore from '../../store/authStore';
 import useDirectoryStore from '../../store/directoryStore';
 import useWorkspaceStore, { selectWorkspaceDepartments } from '../../store/workspaceStore';
 import UserAvatar from '../../components/shared/UserAvatar';
+import { ThemeSegmentedControl } from '../../components/shared/ThemeToggle';
 import { usePresenceStatus } from '../../hooks/usePresenceStatus';
 import { OVERRIDE_STATUS_OPTIONS } from '../../utils/presenceDisplay';
 import { updateProfile, uploadAvatar, changePassword } from '../../services/users.service';
@@ -170,6 +171,14 @@ function SettingsProfile() {
 
   return (
     <div className="mx-auto max-w-2xl px-6 py-8">
+      <div className={CARD_CLASS}>
+        <h2 className="font-display text-lg font-semibold text-ink-primary">Appearance</h2>
+        <p className="mb-4 mt-2 text-sm text-ink-muted">
+          Choose how CentraSpace looks on this device. System matches your OS setting.
+        </p>
+        <ThemeSegmentedControl />
+      </div>
+
       <div className={CARD_CLASS}>
         <h2 className="font-display text-lg font-semibold text-ink-primary">
           Profile Information

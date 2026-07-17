@@ -5,6 +5,52 @@
 @tailwind utilities;
 
 @layer base {
+  :root {
+    --color-warm-canvas: 250 250 249;
+    --color-warm-surface: 245 245 244;
+    --color-card-base: 255 255 255;
+    --color-ink-primary: 28 25 23;
+    --color-ink-muted: 120 113 108;
+    --color-accent-warm: 180 83 44;
+    --color-accent-hover: 154 66 34;
+    --color-semantic-error: 239 68 68;
+    --color-semantic-success: 16 185 129;
+    --color-semantic-warning: 217 119 6;
+    --color-status-available: 16 185 129;
+    --color-status-busy: 245 158 11;
+    --color-status-meeting: 239 68 68;
+    --color-status-remote: 59 130 246;
+    --color-status-offline: 156 163 175;
+
+    /* Mirrors Tailwind's stock stone-50..600 so components using bg-stone-200
+       etc. get a light-mode-identical default and still flip under .dark. */
+    --color-stone-50: 250 250 249;
+    --color-stone-100: 245 245 244;
+    --color-stone-200: 231 229 228;
+    --color-stone-300: 214 211 209;
+    --color-stone-400: 168 162 158;
+    --color-stone-500: 120 113 108;
+    --color-stone-600: 87 83 78;
+  }
+
+  .dark {
+    --color-warm-canvas: 23 19 15;
+    --color-warm-surface: 33 28 24;
+    --color-card-base: 42 36 32;
+    --color-ink-primary: 242 238 234;
+    --color-ink-muted: 166 156 148;
+    --color-accent-warm: 217 119 87;
+    --color-accent-hover: 232 148 118;
+
+    --color-stone-50: 33 28 24;
+    --color-stone-100: 45 39 34;
+    --color-stone-200: 61 53 46;
+    --color-stone-300: 90 80 71;
+    --color-stone-400: 122 111 101;
+    --color-stone-500: 150 140 130;
+    --color-stone-600: 184 172 160;
+  }
+
   body {
     @apply bg-warm-canvas font-body text-ink-primary antialiased;
   }
