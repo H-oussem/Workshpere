@@ -40,6 +40,10 @@ const useWorkspaceStore = create((set, get) => ({
     }
   },
 
+  dismissOnboarding: async () => {
+    return get().updateWorkspace({ dismissOnboarding: true });
+  },
+
   getDisplayName: () => get().workspace?.name || WORKSPACE_FALLBACK.name,
 
   getDepartments: () => {

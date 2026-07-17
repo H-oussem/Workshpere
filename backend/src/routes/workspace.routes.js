@@ -41,12 +41,14 @@ router.patch(
   body('name').optional().isString().trim().isLength({ min: 1, max: 100 }),
   body('departments').optional().isArray({ min: 1, max: 20 }),
   body('departments.*').optional().isString().trim().notEmpty(),
+  body('dismissOnboarding').optional().isBoolean(),
   handleValidation,
   async (req, res) => {
     try {
       const workspace = await workspaceService.updateWorkspace(req.user.activeWorkspaceId, {
         name: req.body.name,
         departments: req.body.departments,
+        dismissOnboarding: req.body.dismissOnboarding,
       });
       return res.status(200).json({ success: true, data: { workspace } });
     } catch (error) {

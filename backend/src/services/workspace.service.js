@@ -35,7 +35,7 @@ async function getWorkspace(workspaceId) {
   return workspace;
 }
 
-async function updateWorkspace(workspaceId, { name, departments }) {
+async function updateWorkspace(workspaceId, { name, departments, dismissOnboarding }) {
   const workspace = await getWorkspace(workspaceId);
   const data = {};
 
@@ -57,6 +57,10 @@ async function updateWorkspace(workspaceId, { name, departments }) {
       throw error;
     }
     data.departments = cleanedDepartments;
+  }
+
+  if (dismissOnboarding === true) {
+    data.onboardingDismissedAt = new Date();
   }
 
   if (Object.keys(data).length === 0) {

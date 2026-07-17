@@ -8,6 +8,7 @@ import UnreadMessagesWidget from '../components/dashboard/UnreadMessagesWidget';
 import AnnouncementsWidget from '../components/dashboard/AnnouncementsWidget';
 import ProjectsSummaryWidget from '../components/dashboard/ProjectsSummaryWidget';
 import CatchUpWidget from '../components/dashboard/CatchUpWidget';
+import OnboardingChecklist from '../components/dashboard/OnboardingChecklist';
 import RecentActivityPanel from '../components/dashboard/RecentActivityPanel';
 import EventDetailModal from '../components/calendar/EventDetailModal';
 import NewEventModal from '../components/calendar/NewEventModal';
@@ -71,6 +72,8 @@ function Dashboard() {
           </button>
         </div>
       )}
+
+      <OnboardingChecklist />
 
       <div className="flex flex-col gap-6 p-6 xl:flex-row xl:items-start">
         <div className="min-w-0 flex-1">
