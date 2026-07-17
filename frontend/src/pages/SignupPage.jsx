@@ -81,6 +81,24 @@ function LockIcon(props) {
 const FIELD_INPUT_CLASS =
   'h-12 w-full rounded-lg border border-stone-200/60 bg-warm-surface pl-12 pr-4 text-base text-ink-primary placeholder:text-ink-muted focus:outline-none focus:ring-2 focus:ring-accent-warm';
 
+const TEMPLATE_OPTIONS = [
+  {
+    value: 'software',
+    title: 'Software team',
+    description: '"general" & "random" channels, a starter project',
+  },
+  {
+    value: 'marketing',
+    title: 'Marketing team',
+    description: '"general" channel, a campaign project',
+  },
+  {
+    value: 'solo',
+    title: 'Just us',
+    description: 'Start with a blank workspace',
+  },
+];
+
 function SignupPage() {
   const navigate = useNavigate();
   const establishSession = useAuthStore((state) => state.establishSession);
@@ -90,6 +108,7 @@ function SignupPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [workspaceName, setWorkspaceName] = useState('');
+  const [template, setTemplate] = useState('solo');
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -104,7 +123,7 @@ function SignupPage() {
 
     setIsSubmitting(true);
     try {
-      const response = await authService.signup({ name, email, password, workspaceName });
+      const response = await authService.signup({ name, email, password, workspaceName, template });
       if (!response.success) {
         setError(response.error || 'Sign up failed');
         return;
@@ -216,6 +235,30 @@ function SignupPage() {
                     required
                     className={FIELD_INPUT_CLASS}
                   />
+                </div>
+              </div>
+
+              <div className="border-t border-stone-200/60 pt-6">
+                <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-ink-muted">
+                  Starting point
+                </p>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  {TEMPLATE_OPTIONS.map((option) => (
+                    <button
+                      key={option.value}
+                      type="button"
+                      onClick={() => setTemplate(option.value)}
+                      aria-pressed={template === option.value}
+                      className={`flex min-h-11 flex-col items-start gap-0.5 rounded-lg border px-3 py-2.5 text-left transition-colors ${
+                        template === option.value
+                          ? 'border-accent-warm bg-accent-warm/10'
+                          : 'border-stone-200/60 hover:bg-warm-surface'
+                      }`}
+                    >
+                      <span className="text-sm font-medium text-ink-primary">{option.title}</span>
+                      <span className="text-xs text-ink-muted">{option.description}</span>
+                    </button>
+                  ))}
                 </div>
               </div>
 

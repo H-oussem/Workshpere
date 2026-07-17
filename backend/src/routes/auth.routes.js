@@ -89,6 +89,7 @@ router.post(
     body('email').isEmail().withMessage('Valid email is required'),
     body('password').isLength({ min: 8 }).withMessage('Password must be at least 8 characters'),
     body('workspaceName').trim().notEmpty().withMessage('Workspace name is required'),
+    body('template').optional().isIn(['software', 'marketing', 'solo']),
   ],
   async (req, res) => {
     const errors = validationResult(req);
@@ -97,12 +98,13 @@ router.post(
     }
 
     try {
-      const { name, email, password, workspaceName } = req.body;
+      const { name, email, password, workspaceName, template } = req.body;
       const { user, workspace } = await authService.registerUser({
         name,
         email,
         password,
         workspaceName,
+        template,
       });
 
       const token = authService.generateToken(user.id, workspace.id, user.role);

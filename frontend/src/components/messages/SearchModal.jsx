@@ -1,7 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { searchMessages } from '../../services/messages.service';
 import { parseSearchQuery } from '../../services/ai.service';
+import useAuthStore from '../../store/authStore';
+import useMessagesStore from '../../store/messagesStore';
+import useProjectsStore from '../../store/projectsStore';
+import useDirectoryStore from '../../store/directoryStore';
+import { getChannelTitle } from '../../utils/channelDisplay';
 
 function describeParsedFilters(filters) {
   if (!filters) return '';
@@ -43,6 +48,17 @@ function SearchSkeleton() {
 function SearchModal({ isOpen, onClose }) {
   const navigate = useNavigate();
   const inputRef = useRef(null);
+
+  const currentUserId = useAuthStore((s) => s.user?.id);
+  const channels = useMessagesStore((s) => s.channels);
+  const setActiveChannel = useMessagesStore((s) => s.setActiveChannel);
+  const openDm = useMessagesStore((s) => s.openDm);
+  const projects = useProjectsStore((s) => s.projects);
+  const hasFetchedProjects = useProjectsStore((s) => s.hasFetchedProjects);
+  const fetchProjects = useProjectsStore((s) => s.fetchProjects);
+  const directoryUsers = useDirectoryStore((s) => s.users);
+  const fetchDirectoryUsers = useDirectoryStore((s) => s.fetchUsers);
+
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -75,6 +91,14 @@ function SearchModal({ isOpen, onClose }) {
     const timer = setTimeout(() => inputRef.current?.focus(), 50);
     return () => clearTimeout(timer);
   }, [isOpen, resetState]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    // channels are already fetched globally on login — only projects/directory need a
+    // lazy fetch here, and only once (each store's own state guards a duplicate call).
+    if (!hasFetchedProjects) fetchProjects().catch(() => {});
+    if (directoryUsers.length === 0) fetchDirectoryUsers().catch(() => {});
+  }, [isOpen, hasFetchedProjects, fetchProjects, directoryUsers.length, fetchDirectoryUsers]);
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -157,6 +181,48 @@ function SearchModal({ isOpen, onClose }) {
     }
   }, []);
 
+  const trimmedForJump = query.trim();
+  const jumpResults = useMemo(() => {
+    if (isNlMode || trimmedForJump.length < 1) return [];
+    const q = trimmedForJump.toLowerCase();
+
+    const channelMatches = channels
+      .filter((c) => getChannelTitle(c, currentUserId).toLowerCase().includes(q))
+      .slice(0, 5)
+      .map((c) => ({
+        kind: 'channel',
+        key: `channel-${c.id}`,
+        id: c.id,
+        title: getChannelTitle(c, currentUserId),
+        subtitle: c.type === 'DM' ? 'Direct message' : c.type === 'ANNOUNCEMENT' ? 'Announcements' : 'Group channel',
+      }));
+
+    const projectMatches = projects
+      .filter((p) => p.name?.toLowerCase().includes(q))
+      .slice(0, 5)
+      .map((p) => ({ kind: 'project', key: `project-${p.id}`, id: p.id, title: p.name, subtitle: 'Project' }));
+
+    const peopleMatches = directoryUsers
+      .filter((u) => Number(u.id) !== Number(currentUserId) && u.name?.toLowerCase().includes(q))
+      .slice(0, 5)
+      .map((u) => ({ kind: 'person', key: `person-${u.id}`, id: u.id, title: u.name, subtitle: u.department || 'Team member' }));
+
+    return [...channelMatches, ...projectMatches, ...peopleMatches];
+  }, [isNlMode, trimmedForJump, channels, projects, directoryUsers, currentUserId]);
+
+  async function handleSelectJumpResult(item) {
+    onClose();
+    if (item.kind === 'channel') {
+      await setActiveChannel(item.id);
+      navigate('/messages');
+    } else if (item.kind === 'project') {
+      navigate(`/projects/${item.id}`);
+    } else if (item.kind === 'person') {
+      const channel = await openDm(item.id);
+      if (channel) navigate('/messages');
+    }
+  }
+
   function handleToggleNlMode() {
     setIsNlMode((prev) => !prev);
     setResults([]);
@@ -172,15 +238,19 @@ function SearchModal({ isOpen, onClose }) {
   }
 
   function handleKeyDown(event) {
+    const combinedLength = results.length + jumpResults.length;
     if (event.key === 'ArrowDown') {
       event.preventDefault();
-      setHighlightIndex((prev) => Math.min(prev + 1, results.length - 1));
+      setHighlightIndex((prev) => Math.min(prev + 1, combinedLength - 1));
     } else if (event.key === 'ArrowUp') {
       event.preventDefault();
       setHighlightIndex((prev) => Math.max(prev - 1, 0));
-    } else if (event.key === 'Enter' && highlightIndex >= 0 && results[highlightIndex]) {
+    } else if (event.key === 'Enter' && highlightIndex >= 0 && highlightIndex < results.length) {
       event.preventDefault();
       handleSelectResult(results[highlightIndex]);
+    } else if (event.key === 'Enter' && highlightIndex >= results.length && jumpResults[highlightIndex - results.length]) {
+      event.preventDefault();
+      handleSelectJumpResult(jumpResults[highlightIndex - results.length]);
     } else if (event.key === 'Enter' && isNlMode && results.length === 0 && !isLoading) {
       event.preventDefault();
       runNaturalLanguageSearch(query);
@@ -312,6 +382,32 @@ function SearchModal({ isOpen, onClose }) {
                   </button>
                 </li>
               ))}
+            </ul>
+          )}
+
+          {!isNlMode && jumpResults.length > 0 && (
+            <ul className="border-t border-stone-200/60 p-2" role="listbox" aria-label="Jump to">
+              <li className="px-3 pb-1 pt-2 text-xs font-medium uppercase tracking-wide text-ink-muted" role="presentation">
+                Jump to
+              </li>
+              {jumpResults.map((item, index) => {
+                const combinedIndex = results.length + index;
+                return (
+                  <li key={item.key} role="option" aria-selected={combinedIndex === highlightIndex}>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectJumpResult(item)}
+                      onMouseEnter={() => setHighlightIndex(combinedIndex)}
+                      className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left transition-colors ${
+                        combinedIndex === highlightIndex ? 'bg-warm-surface' : 'hover:bg-warm-surface/60'
+                      }`}
+                    >
+                      <span className="truncate text-sm font-medium text-ink-primary">{item.title}</span>
+                      <span className="shrink-0 text-xs text-ink-muted">{item.subtitle}</span>
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>

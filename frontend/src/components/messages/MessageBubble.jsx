@@ -4,6 +4,7 @@ import MessageAttachments from './MessageAttachments';
 import MentionText from './MentionText';
 import MessageActionsMenu from './MessageActionsMenu';
 import { QUICK_REACTIONS } from '../../utils/reactions';
+import EmojiPickerPopover from './EmojiPickerPopover';
 import { isAudioAttachment } from '../../utils/fileDisplay';
 
 const LONG_PRESS_MS = 450;
@@ -78,6 +79,7 @@ const PICKER_PADDING_PX = 12;
 
 function ReactionTriggerButton({ myEmoji, onSelect }) {
   const [isOpen, setIsOpen] = useState(false);
+  const [showFullPicker, setShowFullPicker] = useState(false);
   const [position, setPosition] = useState({ top: 0, left: 0 });
   const containerRef = useRef(null);
   const triggerRef = useRef(null);
@@ -107,6 +109,10 @@ function ReactionTriggerButton({ myEmoji, onSelect }) {
     };
   }, [isOpen]);
 
+  useEffect(() => {
+    if (!isOpen) setShowFullPicker(false);
+  }, [isOpen]);
+
   useLayoutEffect(() => {
     if (!isOpen || !triggerRef.current || !popoverRef.current) return;
     const tRect = triggerRef.current.getBoundingClientRect();
@@ -127,7 +133,7 @@ function ReactionTriggerButton({ myEmoji, onSelect }) {
     }
 
     setPosition({ top, left });
-  }, [isOpen]);
+  }, [isOpen, showFullPicker]);
 
   return (
     <div className="relative" ref={containerRef}>
@@ -159,25 +165,49 @@ function ReactionTriggerButton({ myEmoji, onSelect }) {
         createPortal(
           <div
             ref={popoverRef}
-            className="fixed z-50 flex items-center gap-1.5 rounded-full border border-stone-200/60 bg-card-base px-3 py-2 shadow-premium-lg"
+            className={`fixed z-50 border border-stone-200/60 bg-card-base shadow-premium-lg ${
+              showFullPicker ? 'rounded-xl p-3' : 'flex items-center gap-1.5 rounded-full px-3 py-2'
+            }`}
             style={{ top: position.top, left: position.left }}
           >
-            {QUICK_REACTIONS.map((emoji) => (
-              <button
-                key={emoji}
-                type="button"
-                onClick={() => {
+            {showFullPicker ? (
+              <EmojiPickerPopover
+                onSelect={(emoji) => {
                   onSelect(emoji);
                   setIsOpen(false);
                 }}
-                aria-label={`React with ${emoji}`}
-                className={`flex h-11 w-11 items-center justify-center rounded-full text-2xl transition-transform hover:scale-125 ${
-                  myEmoji === emoji ? 'bg-accent-warm/10' : ''
-                }`}
-              >
-                {emoji}
-              </button>
-            ))}
+              />
+            ) : (
+              <>
+                {QUICK_REACTIONS.map((emoji) => (
+                  <button
+                    key={emoji}
+                    type="button"
+                    onClick={() => {
+                      onSelect(emoji);
+                      setIsOpen(false);
+                    }}
+                    aria-label={`React with ${emoji}`}
+                    className={`flex h-11 w-11 items-center justify-center rounded-full text-2xl transition-transform hover:scale-125 ${
+                      myEmoji === emoji ? 'bg-accent-warm/10' : ''
+                    }`}
+                  >
+                    {emoji}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setShowFullPicker(true)}
+                  aria-label="More emoji"
+                  title="More emoji"
+                  className="flex h-11 w-11 items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-warm-surface hover:text-accent-warm"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden="true">
+                    <path d="M12 5v14M5 12h14" />
+                  </svg>
+                </button>
+              </>
+            )}
           </div>,
           document.body
         )}

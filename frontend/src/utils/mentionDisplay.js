@@ -21,6 +21,20 @@ export function splitMentionSegments(content, members = []) {
   const matchedSpans = [];
   const mentionSpans = [];
 
+  // @here/@channel highlights the same way a real @name mention does — mirrors the
+  // backend's mentionParser.js order (checked before per-name matching).
+  const channelWidePattern = /@(here|channel)(?=\s|$|[.,!?])/gi;
+  let channelWideMatch = channelWidePattern.exec(content);
+  while (channelWideMatch) {
+    const start = channelWideMatch.index;
+    const end = start + channelWideMatch[0].length;
+    if (!spansOverlap(matchedSpans, start, end)) {
+      matchedSpans.push({ start, end });
+      mentionSpans.push({ start, end });
+    }
+    channelWideMatch = channelWidePattern.exec(content);
+  }
+
   for (const { name } of names) {
     const pattern = new RegExp(`@${escapeRegex(name)}(?=\\s|$|[.,!?])`, 'gi');
     let match = pattern.exec(content);

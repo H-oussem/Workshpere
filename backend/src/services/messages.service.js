@@ -2,7 +2,22 @@ const prisma = require('../utils/prisma');
 const { MESSAGE_SELECT } = require('../utils/messageSelect');
 const { validateAttachments } = require('../utils/attachmentValidation');
 
-const REACTION_EMOJI_SET = new Set(['👍', '❤️', '😂', '😮', '😢', '🙏']);
+// Matches a single emoji: a flag (two regional-indicator codepoints), or a base
+// pictograph with an optional skin-tone modifier (no ZWJ between them, e.g. a
+// thumbs-up with a skin tone), optionally ZWJ-joined to more pictograph+modifier
+// pairs (e.g. family/profession emoji), with an optional trailing variation selector.
+// Built via fromCharCode/RegExp rather than literal escapes in source, since ZWJ
+// (U+200D) and VS-16 (U+FE0F) are themselves invisible and easy to mis-paste.
+const ZERO_WIDTH_JOINER = String.fromCharCode(0x200d);
+const VARIATION_SELECTOR_16 = String.fromCharCode(0xfe0f);
+const SINGLE_EMOJI_PATTERN = new RegExp(
+  '^(\\p{Regional_Indicator}{2}|\\p{Extended_Pictographic}\\p{Emoji_Modifier}?(' +
+    ZERO_WIDTH_JOINER +
+    '\\p{Extended_Pictographic}\\p{Emoji_Modifier}?)*' +
+    VARIATION_SELECTOR_16 +
+    '?)$',
+  'u'
+);
 
 async function listMessages(channelId, userId, { beforeMessageId, limit = 50 }) {
   const takeLimit = Math.min(parseInt(limit, 10) || 50, 100);
@@ -325,7 +340,7 @@ async function setMessagePinned(messageId, userId, role, pinned, workspaceId) {
 }
 
 async function setMessageReaction(messageId, userId, emoji, workspaceId) {
-  if (!REACTION_EMOJI_SET.has(emoji)) {
+  if (typeof emoji !== 'string' || !SINGLE_EMOJI_PATTERN.test(emoji)) {
     const error = new Error('Invalid reaction emoji');
     error.status = 400;
     throw error;

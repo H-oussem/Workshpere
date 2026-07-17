@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { QUICK_REACTIONS } from '../../utils/reactions';
+import EmojiPickerPopover from './EmojiPickerPopover';
 
 const MENU_PADDING_PX = 16;
 
@@ -94,6 +95,11 @@ function MessageActionsMenu({
 }) {
   const menuRef = useRef(null);
   const [position, setPosition] = useState({ top: y, left: x });
+  const [showFullPicker, setShowFullPicker] = useState(false);
+
+  useEffect(() => {
+    if (!open) setShowFullPicker(false);
+  }, [open]);
 
   useLayoutEffect(() => {
     if (!open || !menuRef.current) return;
@@ -113,7 +119,7 @@ function MessageActionsMenu({
     top = Math.max(MENU_PADDING_PX, top);
 
     setPosition({ top, left });
-  }, [open, x, y]);
+  }, [open, x, y, showFullPicker]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -159,23 +165,45 @@ function MessageActionsMenu({
         style={{ top: position.top, left: position.left }}
         role="menu"
       >
-        <div className="flex items-center justify-center gap-1 border-b border-stone-200/60 px-2 py-2">
-          {QUICK_REACTIONS.map((emoji) => (
-            <button
-              key={emoji}
-              type="button"
-              onClick={() => {
+        <div className="border-b border-stone-200/60 px-2 py-2">
+          {showFullPicker ? (
+            <EmojiPickerPopover
+              onSelect={(emoji) => {
                 onReactionToggle?.(message.id, emoji);
                 onClose();
               }}
-              aria-label={`React with ${emoji}`}
-              className={`flex h-8 w-8 items-center justify-center rounded-full text-lg transition-transform hover:scale-125 ${
-                myReaction?.emoji === emoji ? 'bg-accent-warm/10' : ''
-              }`}
-            >
-              {emoji}
-            </button>
-          ))}
+            />
+          ) : (
+            <div className="flex items-center justify-center gap-1">
+              {QUICK_REACTIONS.map((emoji) => (
+                <button
+                  key={emoji}
+                  type="button"
+                  onClick={() => {
+                    onReactionToggle?.(message.id, emoji);
+                    onClose();
+                  }}
+                  aria-label={`React with ${emoji}`}
+                  className={`flex h-8 w-8 items-center justify-center rounded-full text-lg transition-transform hover:scale-125 ${
+                    myReaction?.emoji === emoji ? 'bg-accent-warm/10' : ''
+                  }`}
+                >
+                  {emoji}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setShowFullPicker(true)}
+                aria-label="More emoji"
+                title="More emoji"
+                className="flex h-8 w-8 items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-warm-surface hover:text-accent-warm"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true">
+                  <path d="M12 5v14M5 12h14" />
+                </svg>
+              </button>
+            </div>
+          )}
         </div>
 
         {!isCallEvent && onReply && (

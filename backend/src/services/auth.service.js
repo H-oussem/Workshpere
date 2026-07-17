@@ -3,7 +3,8 @@ const jwt = require('jsonwebtoken');
 const prisma = require('../utils/prisma');
 const { PROFILE_SELECT, composeUserWithMembership } = require('../utils/userSelect');
 const { provisionUser } = require('../utils/userProvisioning');
-const { createWorkspaceAnnouncementChannel } = require('./channels.service');
+const { createWorkspaceAnnouncementChannel, createGroupChannel } = require('./channels.service');
+const { createProject } = require('./projects.service');
 const emailTokenService = require('./emailToken.service');
 const { sendPasswordResetEmail } = require('./email.service');
 
@@ -31,11 +32,43 @@ async function createWorkspaceForUser(tx, userId, workspaceName) {
   return workspace;
 }
 
+// Optional starter content for a brand-new workspace. Not part of the atomic
+// signup transaction below — createGroupChannel/createProject each open their
+// own internal transaction, so they can't participate in an outer one without
+// duplicating them as transaction-aware variants. Run as best-effort follow-ups
+// once the workspace genuinely exists: a failure here never undoes the account.
+async function seedWorkspaceTemplate(template, userId, workspaceId) {
+  if (!template || template === 'solo') return;
+
+  try {
+    if (template === 'software') {
+      await createGroupChannel(userId, { name: 'general', memberIds: [] }, workspaceId);
+      await createGroupChannel(userId, { name: 'random', memberIds: [] }, workspaceId);
+      await createProject(
+        userId,
+        'ADMIN',
+        { name: 'First Sprint', description: 'Your team\'s first project — add tasks to get started.' },
+        workspaceId
+      );
+    } else if (template === 'marketing') {
+      await createGroupChannel(userId, { name: 'general', memberIds: [] }, workspaceId);
+      await createProject(
+        userId,
+        'ADMIN',
+        { name: 'Campaign Launch', description: 'Plan and track your first campaign.' },
+        workspaceId
+      );
+    }
+  } catch (err) {
+    console.error('[signup] template seeding failed', { workspaceId, template, err });
+  }
+}
+
 // Anonymous signup — always creates a brand-new workspace with the
 // signer-upper as its first ADMIN. If the email already has an account,
 // this rejects rather than silently reusing it (they should log in and use
 // "+ New workspace" instead — see decision #3 in the pivot plan).
-async function registerUser({ name, email, password, workspaceName }) {
+async function registerUser({ name, email, password, workspaceName, template }) {
   const normalizedEmail = String(email).trim().toLowerCase();
 
   const existing = await prisma.user.findUnique({ where: { email: normalizedEmail } });
@@ -52,6 +85,8 @@ async function registerUser({ name, email, password, workspaceName }) {
     const createdWorkspace = await createWorkspaceForUser(tx, createdUser.id, workspaceName);
     return { user: createdUser, workspace: createdWorkspace };
   });
+
+  await seedWorkspaceTemplate(template, user.id, workspace.id);
 
   return {
     user: composeUserWithMembership(user, { role: 'ADMIN', department: null }),

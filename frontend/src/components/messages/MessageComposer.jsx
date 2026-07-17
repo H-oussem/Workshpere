@@ -124,10 +124,17 @@ function MessageComposer({
   const mentionCandidates = useMemo(() => {
     if (!mentionPicker) return [];
     const q = mentionPicker.query.toLowerCase();
-    return channelMembers
+
+    const channelWideCandidates = [
+      { id: 'here', name: 'here' },
+      { id: 'channel', name: 'channel' },
+    ].filter((c) => !q || c.name.includes(q));
+
+    const memberCandidates = channelMembers
       .filter((m) => m?.id && Number(m.id) !== Number(currentUserId))
-      .filter((m) => !q || m.name?.toLowerCase().includes(q))
-      .slice(0, 8);
+      .filter((m) => !q || m.name?.toLowerCase().includes(q));
+
+    return [...channelWideCandidates, ...memberCandidates].slice(0, 8);
   }, [channelMembers, currentUserId, mentionPicker]);
 
   const updateFileEntry = useCallback((id, patch) => {

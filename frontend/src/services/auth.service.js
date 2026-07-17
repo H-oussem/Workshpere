@@ -23,8 +23,8 @@ export async function getMe() {
   return data;
 }
 
-export async function signup({ name, email, password, workspaceName }) {
-  const { data } = await api.post('/api/auth/signup', { name, email, password, workspaceName });
+export async function signup({ name, email, password, workspaceName, template }) {
+  const { data } = await api.post('/api/auth/signup', { name, email, password, workspaceName, template });
   return data;
 }
 

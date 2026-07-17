@@ -83,7 +83,8 @@ async function dispatchNewMessage(io, { channelId, message, sender }) {
   const mentionedUserIds = parseMentionedUserIds(
     message.content,
     channel.members,
-    sender.userId
+    sender.userId,
+    channel.type
   );
 
   if (mentionedUserIds.length > 0) {
